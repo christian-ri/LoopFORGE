@@ -9,7 +9,13 @@ using LoopForge.Core;
 namespace LoopForge.Application;
 
 public record Project(Network Network, bool Balance, DesignInput? Catalog = null, FloorInput? Panel = null,
-    WorkPlan? Plan = null, Scenario? Scenario = null, double? AcceptedDiameterM = null);
+    WorkPlan? Plan = null, Scenario? Scenario = null, double? AcceptedDiameterM = null)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Schematic? Layout { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string[]? StartingValues { get; init; }
+}
 public record Run(string Version, string InputSha256, string DesignSha256, Project Original, Network Input, Study Hydraulic,
     HeatBalance? BaselineHeat, HeatBalance Heat, DesignInput? Catalog, DesignResult? Design,
     FloorInput? Panel, FloorResult? Floor, WorkPlan? Plan, WorkSchedule? Work, Inspection? Inspection,

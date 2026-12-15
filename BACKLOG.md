@@ -1,6 +1,6 @@
 # LoopFORGE · prioritized implementation backlog
 
-**Reviewed 2026-12-15 against 0.2.0-preview.1.** See the [section-by-section audit and five reproduced findings](docs/audit.md), [roadmap](ROADMAP.md) and [current acceptance tests](docs/verification.md). See the [delivery review](docs/delivery.md) for implemented scope, limitations and verification by ID. An unchecked item requires the stated evidence before closure.
+**Reviewed 2026-12-15 against 0.3.0-preview.1.** The [desktop milestone and remaining priorities](docs/editor.md) track the four P0 editor items separately from the external release gates below. See the [section-by-section audit and five reproduced findings](docs/audit.md), [roadmap](ROADMAP.md) and [current acceptance tests](docs/verification.md). See the [delivery review](docs/delivery.md) for implemented scope, limitations and verification by ID. An unchecked item requires the stated evidence before closure.
 
 **Next deliverable** · Reproduce the two-pipe reference from a reviewed Revit export, with a recoverable balancing search and separate hydraulic, heat-delivery and overall verdicts. A reviewer must be able to trace every reported assumption back to an element, product or explicit input.
 

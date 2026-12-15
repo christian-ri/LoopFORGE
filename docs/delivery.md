@@ -1,14 +1,14 @@
-# LoopFORGE 0.2.0-preview.1 · delivery review
+# LoopFORGE 0.3.0-preview.1 · delivery review
 
 Review date 2026-12-15. This supersedes the implementation status in the [original brief audit](audit.md). The engineering target remains larger than the executable preview. The [backlog](../BACKLOG.md) retains the full acceptance criteria. The named checks are in [Program.cs](../tests/LoopForge.Tests/Program.cs) and the [independent readers](../tests/interoperability.py). A passing software check is separate from site, product and standards verification.
 
 ## Desktop workflow
 
 1. Unpack the whole archive. Launch LoopFORGE.app on Apple Silicon or LoopFORGE.Desktop.exe on Windows x64. The runtime is bundled. macOS uses a local ad hoc signature. There is no Apple notarization or Windows publisher signature.
-2. The built-in two-pipe demonstration is synthetic. Select a row to inspect or edit its starting data. Change the metric above the table. Use **Varianten** to accept a pipe option and **Zurück** to recover the prior calculation. Editing initial conditions resets the diameter choice.
+2. The [project home and editor](editor.md) support blank drafts, a one-loop template and an optional two-pipe study. Select a row or symbol to edit its starting data. Change the metric above the diagram. Use **Varianten** to accept a pipe option and **Rückgängig** to recover the prior calculation. Editing initial conditions resets the diameter choice.
 3. **Öffnen** accepts a network, a saved .loopforge project, a physical connector snapshot followed by its mapping, IFC STEP or DXF. Try [building-ports.json](../examples/building-ports.json) followed by [enrichment.json](../examples/enrichment.json). For full emitter analysis load [products.json](../examples/products.json) in **Varianten**.
 4. **Heizfläche** accepts [single panels](../examples/floor.json), [manifold zones](../examples/manifold.json) and [thin-sheet studies](../examples/slab.json). The latter is a separate calculation. **Nachweise** accepts scope, work and measurement records. The test chart and design data remain distinct from observed readings.
-5. **Speichern als** writes a new calculation project. **Bericht exportieren** creates a fresh directory with a printable HTML report, XLSX, CSV, GraphML, project and result JSON, SVG and applicable panel exchange files. Keep the directory together. Field evidence belongs to results. Reference drawings are saved separately. Use fresh file names for exports.
+5. **Speichern** writes an open draft or calculated project. **Speichern als** also supports a copy. **Bericht** creates a fresh directory with a printable HTML report, XLSX, CSV, GraphML, project and result JSON, SVG and applicable panel exchange files. Keep the directory together. Field evidence belongs to results. Reference drawings are saved separately. Use fresh file names for exports.
 6. For **IFC & DXF**, load [room.dxf](../examples/room.dxf), then **Trasse aus Vorgaben** and [route.json](../examples/route.json). The proposed centreline runs around the column. Pick the last curve and an existing pipe and choose **Länge übernehmen** to recalculate after review. Zoom with the wheel and drag to pan. Inspect warnings before exporting. A drawing by itself supplies no pipe characteristics or thermal boundary.
 
 ## P0 · integrity and review

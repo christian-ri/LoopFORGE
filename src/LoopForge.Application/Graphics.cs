@@ -31,11 +31,11 @@ public static class Graphics
         return svg.Append("</svg>").ToString();
     }
 
-    private record Part(Link Edge, bool Forward);
+    internal record Part(Link Edge, bool Forward);
 
     // Collapse only series runs. If the network does not have two common headers,
     // use an explicit connection list instead of inferring a fictitious topology.
-    private static List<List<Part>>? Rows(Network n, out string start, out string end)
+    internal static List<List<Part>>? Rows(Network n, out string start, out string end)
     {
         start = end = "";
         var incident = n.Nodes.ToDictionary(v => v.Id, v => n.Links.Where(e => e.From == v.Id || e.To == v.Id).ToArray());

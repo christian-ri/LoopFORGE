@@ -60,6 +60,21 @@ def inventory(dest, desktop, version, runtime):
     (dest / 'sbom.cdx.json').write_text(json.dumps(data,indent=2)+'\n', encoding='utf-8')
 
 
+def arrange_mac_runtime(folder, resources, executable):
+    # Managed PE files in Contents/MacOS can acquire signatures in extended
+    # attributes. Some sync tools drop them. Seal them as regular resources
+    # and keep only native code and the entry assembly link in MacOS.
+    managed = resources / 'Managed'
+    managed.mkdir()
+    for item in list(folder.iterdir()):
+        if item.suffix.lower() in ('.dll', '.json'):
+            item.rename(managed / item.name)
+        elif item != executable:
+            (managed / item.name).symlink_to(Path('../../MacOS') / item.name)
+    entry = executable.name + '.dll'
+    (folder / entry).symlink_to(Path('../Resources/Managed') / entry)
+
+
 def build():
     parser = argparse.ArgumentParser()
     parser.add_argument('runtime',choices=['osx-arm64','win-x64'])
@@ -85,7 +100,9 @@ def build():
     executable = folder / ('LoopFORGE.Desktop' if mac else 'LoopFORGE.Desktop.exe')
     if not executable.is_file():
         raise SystemExit('No executable')
+    output = root / ('LoopFORGE-'+version+'-'+args.runtime+'.zip')
     if mac:
+        arrange_mac_runtime(folder, resources, executable)
         shutil.copyfile(desktop/'App.icns',resources/'App.icns')
         info = dict(CFBundleName='LoopFORGE',CFBundleDisplayName='LoopFORGE',CFBundlePackageType='APPL',
                     CFBundleIdentifier='io.github.christian-ri.loopforge',CFBundleExecutable=executable.name,
@@ -94,6 +111,11 @@ def build():
         (package/'Contents/Info.plist').write_bytes(plistlib.dumps(info))
         run('codesign','--force','--deep','--sign','-',package)
         run('codesign','--verify','--deep','--strict',package)
+        run('ditto','--norsrc','-c','-k','--keepParent',package,stage/output.name)
+        unpacked = stage / 'extracted'
+        run('ditto','--noextattr','-x','-k',stage/output.name,unpacked)
+        run('codesign','--verify','--deep','--strict',unpacked/package.name)
+        executable = unpacked / executable.relative_to(stage)
     if mac or sys.platform == 'win32':
         smoke = stage / 'smoke'
         try:
@@ -101,13 +123,11 @@ def build():
         finally:
             if (smoke/'error.txt').exists():
                 print((smoke/'error.txt').read_text(encoding='utf-8'))
-        for filename in ['desktop.png','ifc.png','dxf.png','design.png','report/results.json']:
+        for filename in ['home.png','blank.png','recent.png','joined.png','circuit.loopforge',
+                         'desktop.png','pipe.png','schedule.png','ifc.png','dxf.png','design.png','report/results.json']:
             if not (smoke/filename).stat().st_size:
                 raise SystemExit('Smoke test output missing')
-    output = root / ('LoopFORGE-'+version+'-'+args.runtime+'.zip')
-    if mac:
-        run('ditto','-c','-k','--keepParent',package,stage/output.name)
-    else:
+    if not mac:
         shutil.make_archive(str(stage/output.name)[:-4],'zip',stage,package.name)
     (stage/output.name).replace(output)
     print(package)

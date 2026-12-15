@@ -55,7 +55,7 @@ public static partial class Engine
         var floor = project.Panel == null ? null : Floor.Route(project.Panel);
         var work = project.Plan == null ? null : Planning.Schedule(project.Plan,hydraulic.Result);
         string version = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
-        string digest = Digest(new { version, method = "coupled-2", project, products = op.Coverage.Select(c => c.Product),
+        string digest = Digest(new { version, method = "coupled-2", project = project with { Layout = null }, products = op.Coverage.Select(c => c.Product),
             settings = hydraulic.Result.Links.Where(f => f.Setting != null).Select(f => new { f.Id,f.Setting }) });
         var field = readings == null ? null : Commissioning.Compare(readings,digest,hydraulic);
         var blocks = new List<string>();
@@ -68,6 +68,8 @@ public static partial class Engine
             blocks.Add(reason);
         }
         Require(hydraulic.Status,$"Hydraulics · {hydraulic.Status}");
+        if(project.StartingValues is {Length:>0} starts)
+            Require(Status.REVIEW_REQUIRED,"Review components created with synthetic starting data · "+string.Join(", ",starts));
         if (hydraulic.Unresolved > 0) Require(Status.REVIEW_REQUIRED,$"{hydraulic.Unresolved} unresolved candidates.");
         foreach (var issue in hydraulic.Diagnostics.Where(x => !x.Code.StartsWith("baseline.",StringComparison.Ordinal)))
             blocks.Add($"{issue.Component} {issue.Message}");

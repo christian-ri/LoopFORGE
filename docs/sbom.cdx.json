@@ -6,7 +6,7 @@
     "component": {
       "type": "application",
       "name": "LoopFORGE Desktop",
-      "version": "0.2.0-preview.1",
+      "version": "0.3.0-preview.1",
       "description": "NuGet restore including build and cross-platform packages plus osx-arm64"
     }
   },

@@ -6,6 +6,10 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Media.Imaging;
 using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
+using Avalonia.VisualTree;
+using LoopForge.Application;
+using LoopForge.Core;
+using Point = Avalonia.Point;
 
 namespace LoopForge.Desktop;
 
@@ -28,7 +32,7 @@ public sealed class App : Avalonia.Application
     {
         if (ApplicationLifetime is IClassicDesktopStyleApplicationLifetime desktop)
         {
-            var window = new Workspace();
+            var window = new Workspace(desktop.Args is ["--smoke",var dir] ? Path.Combine(dir,"preferences"):null);
             desktop.MainWindow = window;
             if (desktop.Args is ["--smoke",var folder])
             {
@@ -67,7 +71,105 @@ internal sealed partial class Workspace
             using var file = File.Open(Path.Combine(folder,name+".png"),FileMode.CreateNew);
             image.Save(file);
         }
+        closing=true;
+        if(current!=null)throw new InvalidDataException("A project was opened at startup.");
+        await Shot("home");
+        CreatePage();
+        await Shot("new");
+        await ReplaceProject(Drafts.Empty("Testprojekt"));
+        await Shot("blank");
+        async Task Draw(PartKind part,Point a,Point b)
+        {
+            tool=part;
+            Section(0);
+            await Dispatcher.UIThread.InvokeAsync(()=>{},DispatcherPriority.Background);
+            int before=Model.Network.Links.Length;
+            var plot=canvas!;
+            plot.Start(a);plot.Finish(a);plot.Start(b);plot.Finish(b);
+            while(working)await Task.Delay(20);
+            if(Model.Network.Links.Length!=before+1)throw new Exception("Connection failed: "+message.Text);
+        }
+        var mid=new Point(canvas!.Bounds.Width/2,canvas.Bounds.Height/2);
+        var a=mid+new Point(-180,-80);var b=mid+new Point(0,-80);
+        var c=mid+new Point(180,-80); var d=mid+new Point(180,80);var e=mid+new Point(0,80);
+        await Draw(PartKind.Source,a,b);
+        await Draw(PartKind.Pump,b,c);
+        await Draw(PartKind.Pipe,c,d);
+        var path=Path.GetFullPath(Path.Combine(folder,"draft.loopforge"));
+        await Store(path,null);
+        Home();await Shot("recent");
+        if(files.Read().Single().Path!=path)throw new Exception("Missing recent project.");
+        await Load(path);
+        if(current?.Result!=null || export.IsEnabled)throw new Exception("Unexpected result for an open circuit.");
+        await Shot("draft");
+        var zoomFocus=new Point(113,170);
+        var center=camera.Center;var scale=camera.Scale;
+        canvas!.Zoom(1.25,zoomFocus);canvas.Zoom(.8,zoomFocus);
+        if(Math.Abs(camera.Center.X-center.X)+Math.Abs(camera.Center.Y-center.Y)>1e-8 ||
+            Math.Abs(camera.Scale-scale)>1e-8)throw new Exception("Zoom drift");
+        canvas.Start(new(14,14));canvas.Finish(new(74,54));
+        if(camera.Center==center)throw new Exception("Panning failed.");
+        canvas.Fit();
+        Point At(Spot p)=>new(mid.X+(p.X-camera.Center.X)*camera.Scale,mid.Y+(p.Y-camera.Center.Y)*camera.Scale);
+        var end=At(Model.Layout!.Nodes["N-04"]);
+        var start=At(Model.Layout.Nodes["N-01"]);
+        var joint=At(new(0,80));
+        await Draw(PartKind.Valve,end,joint);
+        await Draw(PartKind.Emitter,joint,start);
+        if(current?.Result==null)throw new Exception("Open circuit: "+message.Text);
+        await Shot("joined");
+        var plot=canvas!;
+        var position=At(Model.Layout!.Nodes["N-02"]);
+        plot.Start(position);plot.Finish(position+new Point(0,-40));
+        if(Model.Layout!.Nodes["N-02"]==new Spot(0,-80) || selected!="N-02")throw new Exception("Node drag failed.");
+        Undo(false);
+        await Dispatcher.UIThread.InvokeAsync(()=>{},DispatcherPriority.Background);
+        var symbol=At(Model.Layout!.Center(Model.Network.Links[0]));
+        canvas!.Start(symbol);canvas.Finish(symbol);
+        if(selected!=Model.Network.Links[0].Id)throw new Exception("Pick failed.");
+        Select("E-01");
+        var completed=Model;
+        await RemoveSelected();
+        if(current?.Result!=null || export.IsEnabled)throw new Exception("Stale result.");
+        Undo(false);
+        if(!ReferenceEquals(completed,Model))throw new Exception("Undo failed.");
+        Undo(true);
+        if(current?.Result!=null)throw new Exception("Redo failed.");
+        Undo(false);
+        var unchanged=File.ReadAllText(path);
+        try { ProjectFiles.Save(path,Model,"wrong-hash");throw new Exception("Stale save allowed."); }
+        catch(IOException) {}
+        if(File.ReadAllText(path)!=unchanged)throw new Exception("Original file lost.");
+        await Store(path,originalHash);
+        if(files.Read().Length!=1 || files.Read()[0].Parts!=5)throw new Exception("Duplicate recent file.");
+        await Store(Path.Combine(folder,"circuit.loopforge"),null);
+        Home();
+        await ReplaceProject(Drafts.Circuit("Heizkreis"));
+        await Shot("circuit");
+        await Store(Path.Combine(folder,"template.loopforge"),null);
+        Home();
+        await ReplaceProject(Demo(),example:true);
+        if(Dirty)throw new Exception("Unmodified example marked dirty.");
         await Shot("desktop");
+        Width=MinWidth;Height=MinHeight;
+        await Task.Delay(150);
+        await Shot("compact");
+        Width=1320;Height=844;
+        await Task.Delay(150);
+        metric=1;Section(0);await Shot("temperature");metric=0;
+        mode=2;camera.Fit();Section(0);
+        await Shot("split");
+        Select("S-11",true);
+        await Shot("pipe");
+        var input=frame.GetVisualDescendants().OfType<TextBox>().First(t=>t.Text=="6");
+        input.Text="7,5";
+        if(!pending || export.IsEnabled)throw new Exception("Pending changes not detected.");
+        await commitInputs!();
+        if(((Pipe)Model.Network.Links.Single(l=>l.Id=="S-11")).LengthM!=7.5 || pending)
+            throw new Exception("Inspector failed to update.");
+        Undo(false);
+        mode=1;metric=1;Section(0);await Shot("schedule");
+        mode=0;metric=0;camera.Fit();Section(0);
         var root = Path.Combine(folder,"report");
         EngineExport(root);
         foreach (var ext in new[] {"ifc","dxf"})
@@ -76,6 +178,7 @@ internal sealed partial class Workspace
             if (drawing?.Lines.Length != 2) throw new InvalidDataException(ext);
             await Shot(ext);
         }
+        saved=Model;
         await Load(Path.Combine(root,"project.loopforge"));
         if (run.DesignSha256!=LoopForge.Application.Engine.Calculate(Demo()).DesignSha256)throw new InvalidDataException("Project replay changed the design.");
         await Apply(Model with {AcceptedDiameterM=.019},1);

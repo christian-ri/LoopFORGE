@@ -1,5 +1,13 @@
 # Change log
 
+## 0.3.0-preview.1 · Standalone network editor
+
+- Replaced the automatic example with a project home, recent files, a blank draft and an optional heating circuit template.
+- Added a graphical editor with five two-port tools, junctions, reconnection, splits, inline devices, drag, pan, zoom and undo/redo.
+- Linked the diagram, table and inspector. Added flow arrows, supply/return tracing and seven scalar overlays.
+- Added atomic saves for drafts, stale file checks and a layout-independent calculation revision. Regenerated the synthetic reading fingerprint for this version.
+- Added portable editor checks and native packaging tests. [Editor guide and remaining priorities](docs/editor.md).
+
 ## 0.2.0-preview.1 · Engineering preview
 
 - Added native desktop packaging, a shared application layer and offline project replay.

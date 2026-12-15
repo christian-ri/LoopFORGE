@@ -21,6 +21,8 @@ Each implemented ID below also appears in the console test output. Paths without
 | OPT-01 | P1 | Compare candidate diameters, hydraulic power and scoped cost. Explain rejections. | Design · bounded enumeration |
 | UFH-01 | P1 | Reject illegal spacing, bend radius or panel loss. Emit tangent arcs with continuous endpoints. | Floor · rectangular fixture |
 | VIS-01, REP-01 | P1 | Preserve every connection in SVG. Reproduce numerical results across report languages. | Cli/Graphics, Report · CLI integration |
+| EDIT-01, EDIT-02 | P0 | Open a blank draft, preserve open paths and IDs across saves, create, split, reconnect, remove and undo edits. | Application/Drafts, Desktop/Program · portable tests and packaged smoke path |
+| VIS-03, VIS-04 | P0 | Show all components, synchronize selection and settings, distinguish signed supply, return and shared paths. Layout changes keep the same engineering revision. | Application/Schematic, Desktop/NetworkCanvas · two-pipe, reversed, stagnant and bypass tests |
 | CON-01, COM-01 | P1 | Group independent work by stage, reject cycles, retain unverified field status. | Planning · explicit dependency fixture |
 | COM-02 | P1 | Match measured flow to a calculation mode and network digest. Flag deviations separately. | Commissioning · changed revision test |
 | STD-01, VAL-01, IP-01 | Release gates | Review all active rules, independent validation and distribution rights. | Registers and reviewer records required before release |

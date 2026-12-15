@@ -1,5 +1,8 @@
 using System.Text.Json;
 using Avalonia;
+using Avalonia.Input;
+using Avalonia.Interactivity;
+using Avalonia.Threading;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
@@ -14,7 +17,7 @@ namespace LoopForge.Desktop;
 
 internal sealed partial class Workspace : Window
 {
-    const string Ink = "#14293C", Muted = "#52677D", Accent = "#F48A43", Blue = "#176F87", Line = "#DAE3EC";
+    const string Ink = "#14293C", Muted = "#52677D", Accent = "#FF903F", Blue = "#086E82", Line = "#DAE3EC";
     static readonly string[] Titles = ["Rohrnetz","Varianten","Heizfläche","IFC & DXF","Nachweise"];
     static readonly string[] Icons = [
         "M3 3H9V9H3ZM15 15H21V21H15ZM3 15H9V21H3ZM6 9V15M9 6H18V15",
@@ -58,6 +61,8 @@ internal sealed partial class Workspace : Window
         var button=new Button { Content=label,Foreground=B(Ink),Background=B(primary ? Accent : "#FFFFFF"),
             BorderBrush=B(primary ? Accent : Line),FontSize=13,FontWeight=FontWeight.SemiBold,CornerRadius=new(6),
             Padding=new(14,9),VerticalContentAlignment=VerticalAlignment.Center };
+        button.Resources["ButtonBackgroundPointerOver"]=B(primary?"#FFAA66":"#E8F3F6");
+        button.Resources["ButtonBackgroundPressed"]=B(primary?"#ED7C34":"#DAE9EF");
         button.Click+=(_,_)=>action();return button;
     }
     static Stream Resource(string name)
@@ -72,137 +77,395 @@ internal sealed partial class Workspace : Window
     static Project Demo() => new(Example<Network>("two-pipe"),true,Example<DesignInput>("products"),
         Example<FloorInput>("floor"),Example<WorkPlan>("work"));
 
-    Run run=Engine.Calculate(Demo());
-    Project Model=>run.Original;
+    sealed record Revision(Project Project,Run? Result,string? Selection,string? Error=null);
+    Revision? current;
+    Project? saved;
+    string? filePath,originalHash;
+    Run run=>current?.Result ?? throw new InvalidOperationException("Bitte zuerst das Netz berechnen.");
+    Project Model=>current!.Project;
+    string? selected
+    {
+        get=>current?.Selection;
+        set=>current=current! with { Selection=value };
+    }
+    readonly List<Revision> history=[],future=[];
+    bool Dirty=>current!=null && (!ReferenceEquals(saved,Model) || pending);
+    readonly ProjectFiles files;
     Drawing? drawing;
-    int page, metric;
-    string? selected;
-    bool working;
+    int page,metric,mode;
+    bool working,closing,pending,dialog;
     readonly TextBlock message=T("",13,Muted);
     readonly ContentControl frame=new() {HorizontalContentAlignment=HorizontalAlignment.Stretch,VerticalContentAlignment=VerticalAlignment.Stretch};
-    readonly StackPanel menu=Stack(5);
-    readonly TextBlock projectTitle=T("",16,Ink,true),status=T("",12,"#834613",true);
-    readonly Button undo;
-    readonly Stack<Run> history=new();
-
-    public Workspace()
+    readonly StackPanel menu=Stack(4);
+    readonly TextBlock projectTitle=T("",16,Ink,true),status=T("",12,Muted);
+    readonly Button undo,redo,export;
+    readonly Control shell;
+    readonly Camera camera=new();
+    PartKind? tool;
+    NetworkCanvas? canvas;
+    Func<Task>? commitInputs;
+    const string Navy="#10283C",Paper="#F2F6F9";
+    const string HomeIcon="M2 11L12 2L22 11M5 9V21H10V14H14V21H19V9";
+    const string FolderIcon="M2 6Q2 4 4 4H10L12 7H20Q22 7 22 9V19Q22 21 20 21H4Q2 21 2 19ZM2 10H22";
+    const string PlusIcon="M12 3V21M3 12H21";
+    static Control IconFor(string path,string color=Ink,double size=17)=>new Avalonia.Controls.Shapes.Path {
+        Data=Geometry.Parse(path),Stroke=B(color),StrokeThickness=1.65,Width=size,Height=size,
+        VerticalAlignment=VerticalAlignment.Center,Stretch=Stretch.Uniform};
+    static Button IconButton(string path,string tip,Action action,string text="",bool primary=false)
     {
-        Title="LoopFORGE   ·   Flow Optimization, Routing and Graph Engineering";
-        Width=1220;Height=816;MinWidth=1030;MinHeight=680;Background=B("#F2F5F9");
+        var b=ButtonFor("",action,primary);
+        var icon=IconFor(path,Ink,16);
+        b.Content=text.Length==0?icon:Row(icon,T(text,13,Ink,true));
+        b.Padding=new(10,8);
+        ToolTip.SetTip(b,tip);
+        Avalonia.Automation.AutomationProperties.SetName(b,tip);
+        return b;
+    }
+    static Grid Vertical(string heights,params Control[] children)
+    {
+        var g=new Grid {RowDefinitions=new RowDefinitions(heights)};
+        for(int i=0;i<children.Length;i++){ Grid.SetRow(children[i],i);g.Children.Add(children[i]); }
+        return g;
+    }
+    static Control Logo(double size)
+    {
+        using var image=Resource("Mark.png");
+        return new Image {Source=new Bitmap(image),Width=size,Height=size};
+    }
+
+    public Workspace(string? settingsDirectory=null)
+    {
+        files=new(settingsDirectory??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"LoopFORGE"));
+        Width=1320;Height=844;MinWidth=1060;MinHeight=680;Background=B(Paper);
         WindowStartupLocation=WindowStartupLocation.CenterScreen;
         using var ico=Resource("App.ico"); Icon=new WindowIcon(ico);
-        using var image=Resource("Mark.png");
-        var mark=new Image { Source=new Bitmap(image),Width=44,Height=44 };
-        var logo=Row(mark,T("LoopFORGE",20,"White",true));logo.Spacing=4;
-        var category=T("PLANUNG",11,"#A6B6C5",true);category.LetterSpacing=1.6;category.Margin=new(12,26,0,0);
-        var side=new DockPanel {Margin=new(14,19)};
-        var info=Stack(6,T("VORSCHAU   /   0.2",11,"#A6B6C5",true),Note("Keine Ausführungsfreigabe","#F9B47D"));
-        info.Margin=new(10,0);DockPanel.SetDock(info,Dock.Bottom);side.Children.Add(info);
-        side.Children.Add(Stack(15,logo,category,menu));
-        undo=ButtonFor("Zurück",()=>{run=history.Pop();Section(page);});
-        var tools=Row(undo,ButtonFor("Öffnen",async()=>await Guard(Open)),
-            ButtonFor("Speichern als …",async()=>await Guard(()=>Save("loopforge",null))),
-            ButtonFor("Bericht exportieren",async()=>await Guard(Export),true));
+        var side=new DockPanel {Margin=new(8,15)};
+        var info=T("0.3",12,"#AAC2D4");info.HorizontalAlignment=HorizontalAlignment.Center;
+        DockPanel.SetDock(info,Dock.Bottom);side.Children.Add(info);
+        var home=Nav("Projekte",HomeIcon,async()=>await Guard(async()=>{if(await Leave())Home();}),false);
+        var rule=new Border{Background=B("#2C465B"),Height=1,Margin=new(6,5)};
+        side.Children.Add(Stack(10,Logo(43),home,rule,menu));
+        undo=IconButton("M9 4L2 11L9 18M2 11H15Q22 11 22 19","Rückgängig",()=>Undo(false));
+        redo=IconButton("M15 4L22 11L15 18M22 11H9Q2 11 2 19","Wiederholen",()=>Undo(true));
+        export=IconButton("M12 3V16M6 9L12 3L18 9M3 15V21H21V15","Bericht exportieren",async()=>await Guard(Export),"Bericht");
+        var tools=Row(undo,redo,IconButton(FolderIcon,"Projekt oder Zeichnung öffnen",async()=>await Guard(Open)),
+            ButtonFor("Speichern",async()=>await Guard(async()=>await SaveProject())),
+            ButtonFor("Speichern als …",async()=>await Guard(async()=>await SaveProject(true))),export);
+        tools.Spacing=7;
         var top=GridOf("*,Auto",Stack(3,projectTitle,status),tools);
-        top.VerticalAlignment=VerticalAlignment.Center;
-        var area=new DockPanel {Background=B("#F2F5F9")};
-        var header=new Border {Child=top,Padding=new(24,14),Background=Brushes.White,BorderBrush=B(Line),BorderThickness=new(0,0,0,1)};
-        DockPanel.SetDock(header,Dock.Top);area.Children.Add(header);
-        var footer=new Border{Child=message,Padding=new(24,10),Background=Brushes.White,BorderBrush=B(Line),BorderThickness=new(0,1,0,0)};
-        DockPanel.SetDock(footer,Dock.Bottom);area.Children.Add(footer);
-        area.Children.Add(frame);
-        Content=GridOf("196,*",new Border {Child=side,Background=B("#112337")},area);
-        Section(0);
+        var header=new Border {Child=top,Padding=new(20,12),Background=Brushes.White,BorderBrush=B(Line),BorderThickness=new(0,0,0,1)};
+        shell=GridOf("100,*",new Border {Child=side,Background=B(Navy)},Vertical("Auto,*",header,frame));
+        AddHandler(KeyDownEvent,Shortcuts,RoutingStrategies.Tunnel);
+        Closing+=async (_,e)=>
+        {
+            if(closing)return;
+            if(working || dialog){e.Cancel=true;return;}
+            if(!Dirty)return;
+            e.Cancel=true;
+            await Guard(async()=>{
+                if(!await Leave())return;
+                closing=true;Dispatcher.UIThread.Post(Close);
+            });
+        };
+        Home();
+    }
+
+    static Button Nav(string text,string path,Action go,bool active)
+    {
+        var icon=IconFor(path,active?Accent:"#B9CDDC",19);
+        var label=T(text,12,active?"White":"#CDDBE6",active);
+        label.HorizontalAlignment=HorizontalAlignment.Center;
+        var b=ButtonFor("",go);
+        b.Content=Stack(6,icon,label);
+        b.HorizontalAlignment=HorizontalAlignment.Stretch;b.HorizontalContentAlignment=HorizontalAlignment.Center;
+        b.Resources["ButtonBackgroundPointerOver"]=B("#304C69");
+        b.Resources["ButtonBackgroundPressed"]=B("#263F58");
+        b.Height=63;b.Padding=new(1);b.Background=B(active?"#244861":Navy);b.BorderThickness=new(0);
+        return b;
+    }
+
+    readonly ContentControl host=new(){HorizontalContentAlignment=HorizontalAlignment.Stretch,VerticalContentAlignment=VerticalAlignment.Stretch};
+    void Mount(Control body)
+    {
+        host.Content=body;
+        if(Content!=null)return;
+        var foot=new Border{Child=message,Padding=new(18,9),Background=Brushes.White,BorderBrush=B(Line),BorderThickness=new(0,1,0,0)};
+        var root=Vertical("*,Auto",host,foot);root.Background=B(Paper);Content=root;
+    }
+
+    void Refresh()
+    {
+        if(current==null)return;
+        undo.IsEnabled=history.Count>0 || pending; redo.IsEnabled=!pending && future.Count>0;
+        export.IsEnabled=current.Result!=null && !pending;
+        string name=Model.Network.Name+(Dirty?"  •":"");
+        Title=name+"  ·  LoopFORGE";
+        projectTitle.Text=name+"     /     "+Titles[page];
+        status.Text=(pending?"Eingabe übernehmen":current.Result==null?"Entwurf":run.Status switch {
+            Status.FEASIBLE=>"Berechnet",Status.REVIEW_REQUIRED=>"Berechnet · Prüfung offen",_=>"Prüfen · "+run.Status})+
+            "    ·    "+(filePath==null?"Nicht gespeichert":Dirty?"Geändert":"Gespeichert")+"    ·    Keine Freigabe";
+        status.Foreground=B(current.Result==null||pending?"#93501C":Blue);
+        ToolTip.SetTip(projectTitle,filePath??Model.Network.Name);
     }
 
     void Section(int i)
     {
-        page=i;menu.Children.Clear();undo.IsEnabled=history.Count>0;
+        page=i;menu.Children.Clear();pending=false;commitInputs=null;canvas=null;
+        if(i!=0)tool=null;
+        Refresh();
         for (int k=0;k<Titles.Length;k++)
         {
             int target=k;
-            var icon=new Avalonia.Controls.Shapes.Path { Data=Geometry.Parse(Icons[k]),Stroke=B(i==k ? Accent : "#B9CAD9"),
-                StrokeThickness=1.7,Width=19,Height=19,Stretch=Stretch.Uniform };
-            var b=ButtonFor("",()=>Section(target));b.Content=Row(icon,T(Titles[k],14,i==k?"White":"#CDDBE6",i==k));
-            b.HorizontalAlignment=HorizontalAlignment.Stretch;b.HorizontalContentAlignment=HorizontalAlignment.Left;
-            b.Resources["ButtonBackgroundPointerOver"]=B("#304C69");
-            b.Resources["ButtonBackgroundPressed"]=B("#263F58");
-            b.Height=45;b.Background=B(i==k?"#263F58":"#112337");b.BorderThickness=new(0);
-            menu.Children.Add(b);
+            menu.Children.Add(Nav(Titles[k],Icons[k],()=>{if(Ready())Section(target);},i==k));
         }
-        projectTitle.Text=Model.Network.Name+"    /    "+Titles[i];
-        status.Text=run.Status+"    ·    Keine Freigabe";
-        Tell(Model.Network.Origin);
-        var body=i switch {0=>NetworkPage(),1=>DesignPage(),2=>PanelPage(),3=>CadPage(),_=>ReportPage()};
-        body.Margin=new Thickness(24,20);
-        frame.Content=new ScrollViewer {Content=body};
+        var body=i switch {
+            0=>NetworkPage(),3=>CadPage(),
+            _ when current?.Result==null=>Box(Stack(14,TitleFor(Titles[i]),Note("Hierfür braucht das Projekt einen berechneten Betriebspunkt."),
+                ButtonFor("Zum Rohrnetz",()=>Section(0),true))),
+            1=>DesignPage(),2=>PanelPage(),_=>ReportPage()};
+        body.Margin=i==0?new Thickness(16,12):new Thickness(24,20);
+        frame.Content=i==0?body:new ScrollViewer {Content=body};
+        Tell(current?.Error ?? (tool!=null?DrawHint:Model.StartingValues is {Length:>0}
+            ?"Synthetische Startwerte prüfen   ·   "+string.Join(", ",Model.StartingValues)
+            :Model.Network.Origin.StartsWith("Synthetic",StringComparison.Ordinal)
+            ?"Synthetische Beispieldaten · Kennwerte und Einstellungen vor der Verwendung prüfen."
+            :Model.Network.Origin.StartsWith("User draft",StringComparison.Ordinal)
+            ?"Entwurf · Startwerte sind synthetische Annahmen. Kennwerte und Einheiten prüfen.":Model.Network.Origin),current?.Error!=null);
     }
 
     void Tell(string text,bool error=false)
     {
-        message.Text=text;message.Foreground=B(error?"#B43B2C":Muted);ToolTip.SetTip(message,text);
+        message.Text=text;message.Foreground=B(error?"#AC3527":Muted);ToolTip.SetTip(message,text);
     }
+
+    bool Ready()
+    {
+        if(working||dialog)return false;
+        if(!pending)return true;
+        Tell("Geänderte Eigenschaften erst übernehmen oder mit Esc verwerfen.",true);
+        return false;
+    }
+
+    void Shortcuts(object? sender,KeyEventArgs e)
+    {
+        if(working||dialog)return;
+        bool cmd=(e.KeyModifiers & (KeyModifiers.Meta|KeyModifiers.Control))!=0;
+        bool shift=e.KeyModifiers.HasFlag(KeyModifiers.Shift);
+        bool typing=FocusManager?.GetFocusedElement() is TextBox;
+        if(cmd && e.Key==Key.O) _=Guard(Open);
+        else if(cmd && e.Key==Key.N) _=Guard(async()=>{if(await Leave())CreatePage();});
+        else if(current==null)return;
+        else if(cmd && e.Key==Key.S) _=Guard(async()=>await SaveProject(shift));
+        else if(cmd && !typing && e.Key is Key.Z or Key.Y)Undo(shift || e.Key==Key.Y);
+        else if(e.Key==Key.Escape && page==0){tool=null;Section(0);}
+        else if(page==0 && !typing && e.Key is Key.Delete or Key.Back && selected!=null && Ready()) _=Guard(RemoveSelected);
+        else return;
+        e.Handled=true;
+    }
+
     async Task Guard(Func<Task> work)
     {
-        if(working)return;
-        working=true;undo.IsEnabled=false;
-        try {Tell("Wird verarbeitet …");await work();if(message.Text=="Wird verarbeitet …")Tell(Model.Network.Origin);}
-        catch(Exception ex){Tell(ex.Message,true);}
-        finally {working=false;undo.IsEnabled=history.Count>0;}
+        if(working||dialog)return;
+        working=true;
+        var root=Content as Control;
+        if(root!=null)root.IsHitTestVisible=false;
+        try
+        {
+            string? before=message.Text;
+            Tell("Wird verarbeitet …");await work();
+            if(message.Text=="Wird verarbeitet …")Tell(before??"");
+        }
+        catch(Exception ex){ Tell(Describe(ex),true); }
+        finally {if(root!=null)root.IsHitTestVisible=true;working=false;Refresh();}
     }
+
+    static string Describe(Exception e)=> e switch
+    {
+        EngineeringException ex => (ex.Issue.Component is {} id?id+" · ":"")+(ex.Issue.Code switch {
+            "graph.disconnected"=>"Getrennte Teilnetze verbinden und erneut berechnen.",
+            "graph.cycles"=>"Ein geschlossenes Netz mit 1 bis 64 unabhängigen Kreisen ist erforderlich.",
+            "graph.bridge"=>"Für diesen Abschnitt fehlt der Rückweg.",
+            "edge.endpoint"=>"Zwei unterschiedliche Anschlüsse wählen.",
+            "edge.characteristic"=>"Kennwerte, Durchmesser, Längen und Höhenunterschied prüfen.",
+            "balance.targets"=>"Für den Abgleich werden Ventile, Heizlast, Spreizung und Toleranz benötigt.",
+            "balance.limit"=>"Zu viele Ventilvarianten. Bitte auf höchstens 4.096 Kombinationen reduzieren.",
+            "case.size"=>"Bis zu 256 Knoten und 384 Bauteile sind möglich.",
+            _=>ex.Message}),
+        FileNotFoundException=>"Datei nicht gefunden. Bitte den neuen Speicherort über „Öffnen“ wählen.",
+        JsonException=>"Das Dateiformat ist ungültig oder unvollständig. Bitte die Projektdatei prüfen.",
+        _=>e.Message
+    };
+
+    static async Task<Revision> Evaluate(Project p,string? selection,Measurements? field=null)
+    {
+        if(p.Network.Links.Length==0)return new(p,null,null);
+        var open=Drafts.OpenEnds(p.Network);
+        if(open.Length>0)return new(p,null,selection);
+        try{return new(p,await Task.Run(()=>Engine.Calculate(p,field)),selection);}
+        catch(EngineeringException ex) when(field==null){return new(p,null,selection,Describe(ex));}
+    }
+
+    void Push(Revision revision,int target)
+    {
+        if(history.Count>=100)history.RemoveAt(0);
+        history.Add(current!);future.Clear();
+        current=revision;Section(target);
+    }
+
+    void Undo(bool forward)
+    {
+        if(working || dialog || current==null)return;
+        if(pending){Section(page);Tell("Eingabe verworfen.");return;}
+        var source=forward?future:history;
+        if(source.Count==0)return;
+        (forward?history:future).Add(current);
+        current=source[^1];source.RemoveAt(source.Count-1);tool=null;
+        Section(page);
+        Tell(forward?"Wiederhergestellt.":"Rückgängig gemacht.");
+    }
+
     async Task Apply(Project project,int target,Measurements? field=null)
     {
-        var calculated=await Task.Run(()=>Engine.Calculate(project,field));
-        history.Push(run);run=calculated;Section(target);
+        var result=await Task.Run(()=>Engine.Calculate(project,field));
+        Push(new(project,result,selected),target);
     }
-    async Task<string?> Pick(params string[] types)
+
+    async Task Change(Project project,string? selection)
     {
-        var files=await StorageProvider.OpenFilePickerAsync(new() {AllowMultiple=false,Title="Datei öffnen",
-            FileTypeFilter=[new FilePickerFileType(string.Join(", ",types)){Patterns=types.Select(t=>"*."+t).ToArray()}]});
-        return files.FirstOrDefault()?.TryGetLocalPath();
+        var before=Model;
+        project=Drafts.Prepare(project);
+        var losses=new List<string>();
+        if(before.Catalog!=null && project.Catalog==null)losses.Add("Katalogzuordnung");
+        if(before.Scenario!=null && project.Scenario==null)losses.Add("Szenario");
+        if(before.Plan!=null && project.Plan==null)losses.Add("Arbeitsplan");
+        if(losses.Count>0 && await Ask("Zuordnungen lösen?",
+            "Diese Änderung macht folgende Daten ungültig und entfernt sie aus dem Entwurf: "+string.Join(", ",losses)+".",
+            "Ändern")!=1)return;
+        var next=await Evaluate(project,selection);
+        Push(next,0);
     }
+
+    void Reposition(Schematic layout,string? id)
+    {
+        if(!Ready())return;
+        layout.Check(Model.Network);
+        Push(current! with {Project=Model with {Layout=layout},Selection=id},0);
+    }
+
+    async Task<int> Ask(string title,string text,string yes,string? discard=null)
+    {
+        dialog=true;
+        try
+        {
+            var w=new Window{Title=title,CanResize=false,Width=480,SizeToContent=SizeToContent.Height,
+                Background=Brushes.White,WindowStartupLocation=WindowStartupLocation.CenterOwner,ShowInTaskbar=false};
+            var buttons=Row(ButtonFor("Abbrechen",()=>w.Close(0)));
+            if(discard!=null)buttons.Children.Add(ButtonFor(discard,()=>w.Close(2)));
+            buttons.Children.Add(ButtonFor(yes,()=>w.Close(1),true));
+            buttons.HorizontalAlignment=HorizontalAlignment.Right;
+            var content=Stack(20,TitleFor(title),Note(text),buttons);
+            content.Margin=new(24);
+            w.Content=content;
+            w.KeyDown+=(_,e)=>{if(e.Key==Key.Escape)w.Close(0);};
+            return await w.ShowDialog<int>(this);
+        }
+        finally {dialog=false;}
+    }
+
+    async Task<bool> Leave()
+    {
+        if(!Dirty)return true;
+        var choice=await Ask("Änderungen speichern?",Model.Network.Name+" enthält ungespeicherte Änderungen.","Speichern","Verwerfen");
+        return choice==2 || choice==1 && await SaveProject();
+    }
+
+    async Task<bool> SaveProject(bool copy=false)
+    {
+        if(pending && commitInputs!=null){await commitInputs();if(pending)return false;}
+        string? path=copy?null:filePath;
+        string? expected=copy?null:originalHash;
+        if(path==null)
+        {
+            var name=string.Concat(Model.Network.Name.Select(c=>Path.GetInvalidFileNameChars().Contains(c)?'_':c));
+            var file=await StorageProvider.SaveFilePickerAsync(new(){Title="Projekt speichern",
+                SuggestedFileName=name+(copy?" – Kopie":"")+".loopforge",DefaultExtension="loopforge",ShowOverwritePrompt=true,
+                FileTypeChoices=[new FilePickerFileType("LoopFORGE"){Patterns=["*.loopforge"]}]});
+            if(file?.TryGetLocalPath() is not string destination)return false;
+            path=destination;
+            if(File.Exists(path))expected=path==filePath?originalHash:ProjectFiles.Fingerprint(Engine.Read(path));
+        }
+        await Store(path,expected);
+        return true;
+    }
+
+    async Task Store(string path,string? expected)
+    {
+        var model=Model;
+        originalHash=await Task.Run(()=>ProjectFiles.Save(path,model,expected));
+        filePath=path;saved=model;
+        Tell("Gespeichert   ·   "+path);
+        Remember(path,model);
+        Refresh();
+    }
+
+    void Remember(string path,Project? project)
+    {
+        try{files.Remember(path,project);}
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException)
+        { Tell("Liste der letzten Projekte konnte nicht aktualisiert werden.",true); }
+    }
+
+    async Task ReplaceProject(Project p,string? path=null,byte[]? source=null,bool example=false)
+    {
+        p=Drafts.Prepare(p);
+        var first=p.Network.Links.OfType<Emitter>().FirstOrDefault()?.Id??p.Network.Links.FirstOrDefault()?.Id;
+        var revision=await Evaluate(p,first);
+        var oldHash=originalHash;
+        if(!await Leave())return;
+        if(path!=null && filePath==path && oldHash!=originalHash && originalHash!=ProjectFiles.Fingerprint(source!))
+        {
+            Tell("Die Datei wurde zwischenzeitlich geändert. Bitte nochmals öffnen.",true);
+            return;
+        }
+        current=revision;drawing=null;
+        saved=path!=null || example?p:null;
+        filePath=path!=null && path.EndsWith(".loopforge",StringComparison.OrdinalIgnoreCase)?path:null;
+        originalHash=filePath==null?null:ProjectFiles.Fingerprint(source!);
+        history.Clear();future.Clear();tool=null;metric=BranchView;mode=0;camera.Fit();
+        Mount(shell);Section(0);
+        if(path!=null)Remember(path,p);
+    }
+
     async Task Open()
     {
-        if (await Pick("loopforge","json","ifc","dxf") is string path) await Load(path);
+        if (await Pick("loopforge","json","ifc","dxf") is string path)await Load(path);
     }
+
     public Task OpenPath(string path)=>Guard(()=>Load(path));
+
     async Task Load(string path,double? scale=null)
     {
+        path=Path.GetFullPath(path);
         if(Path.GetExtension(path).ToLowerInvariant() is ".ifc" or ".dxf")
         {
-            drawing=await Task.Run(()=>Drawing.Open(path,scale));Section(3);return;
+            if(pending){Tell("Bitte Änderungen an den Eigenschaften übernehmen oder verwerfen.",true);return;}
+            var input=await Task.Run(()=>Drawing.Open(path,scale));
+            if(current==null)await ReplaceProject(Drafts.Empty(Path.GetFileNameWithoutExtension(path)));
+            drawing=input;Section(3);return;
         }
         var bytes=await Task.Run(()=>Engine.Read(path));
         using var doc=JsonDocument.Parse(bytes.AsMemory(bytes.AsSpan().StartsWith(System.Text.Encoding.UTF8.Preamble)?3:0));
-        if(doc.RootElement.TryGetProperty("network",out _)) await Apply(Engine.Parse<Project>(bytes),0);
-        else if(doc.RootElement.TryGetProperty("ports",out _)) await Compile(Engine.Parse<Snapshot>(bytes));
-        else await Apply(new Project(Engine.Parse<Network>(bytes),false),0);
+        if(doc.RootElement.TryGetProperty("network",out _))await ReplaceProject(Engine.Parse<Project>(bytes),path,bytes);
+        else if(doc.RootElement.TryGetProperty("ports",out _))await Compile(Engine.Parse<Snapshot>(bytes));
+        else await ReplaceProject(new Project(Engine.Parse<Network>(bytes),false),path,bytes);
     }
+
     async Task Compile(Snapshot snapshot)
     {
         Tell("Geprüfte Zuordnung für "+snapshot.Document+" wählen.");
         if(await Pick("json") is not string path)return;
-        var solved=Mapping.Compile(snapshot,Engine.Parse<Enrichment>(await File.ReadAllBytesAsync(path)));
-        if(solved.Network==null) throw new InvalidDataException(string.Join(" ",solved.Issues.Select(x=>x.Message)));
-        await Apply(new(solved.Network,true),0);
-    }
-    async Task Save(string extension,Drawing? data)
-    {
-        var f=await StorageProvider.SaveFilePickerAsync(new(){Title="Neue Datei erstellen",SuggestedFileName="LoopFORGE."+extension,
-            DefaultExtension=extension,FileTypeChoices=[new FilePickerFileType(extension){Patterns=["*."+extension]}]});
-        if(f?.TryGetLocalPath() is not string path)return;
-        if(!path.EndsWith("."+extension,StringComparison.OrdinalIgnoreCase))throw new IOException("Dateiendung prüfen.");
-        if(data==null)Engine.WriteNew(path,JsonSerializer.Serialize(Model,Engine.Json));
-        else if(extension=="json" && data.Ports!=null)Engine.WriteNew(path,JsonSerializer.Serialize(data.Ports,Engine.Json));
-        else await Task.Run(()=>Engine.ExportDrawing(data,path));
-        Tell("Gespeichert   ·   "+path);
-    }
-    void EngineExport(string folder)=>Engine.Export(run,folder,true);
-    async Task Export()
-    {
-        var folders=await StorageProvider.OpenFolderPickerAsync(new(){Title="Ziel für neuen Berichtsordner"});
-        if(folders.FirstOrDefault()?.TryGetLocalPath() is not string path)return;
-        string folder=Path.Combine(path,"LoopFORGE-"+DateTime.Now.ToString("yyyyMMdd-HHmmss"));
-        await Task.Run(()=>EngineExport(folder));Tell("Bericht   ·   "+Path.Combine(folder,"report.html"));
+        var compiled=Mapping.Compile(snapshot,Engine.Parse<Enrichment>(Engine.Read(path)));
+        if(compiled.Network==null)throw new InvalidDataException(string.Join(" ",compiled.Issues.Select(x=>x.Message)));
+        await ReplaceProject(new(compiled.Network,true));
     }
 }

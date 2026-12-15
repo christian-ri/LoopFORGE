@@ -10,6 +10,8 @@ See the [prioritized backlog](BACKLOG.md) for the comparison with the original p
 
 ## Desktop preview
 
+Version **0.3.0-preview.1** opens **Meine Projekte**. Start an empty network, use the one-loop template, reopen a recent project or explicitly launch **Atelier 01**. Place components by clicking their two endpoints. Switch between the diagram, schedule and split view. Drafts with open connections can be saved and reopened. [Using the network editor and outstanding work](docs/editor.md).
+
 Download the two platform archives from a successful [main workflow](https://github.com/christian-ri/LoopFORGE/actions/workflows/verify.yml) within three days. Extract the complete archive. Launch LoopFORGE.app or LoopFORGE.Desktop.exe. These are development builds with a bundled runtime. Apple notarization and Windows publisher signing remain open.
 
 [Desktop and Revit function map](docs/function-map.md) · [Desktop workflow and CLI studies](docs/delivery.md) · [IFC and DXF exchange](docs/exchange.md) · [Revit lab](adapters/LoopForge.Revit2027/README.md)

@@ -19,112 +19,6 @@ internal sealed partial class Workspace
         return GridOf(string.Join(",",metrics.Select(_=>"*")),metrics);
     }
     static string Kind(Link e)=>e switch{Emitter=>"Heizkörper",Source=>"Erzeuger",Pipe=>"Rohr",Pump=>"Pumpe",_=>"Ventil"};
-    Control NetworkPage()
-    {
-        var h=run.Hydraulic;var s=h.Result;var n=Model.Network;
-        var chosen=n.Links.FirstOrDefault(e=>e.Id==selected)??n.Links.OfType<Emitter>().FirstOrDefault()??n.Links[0];
-        var title=GridOf("*,Auto",TitleFor("Betriebspunkt"),ButtonFor(Model.Balance?"Abgleich ausschalten":"Hydraulisch abgleichen",
-            async()=>await Guard(()=>Apply(Model with { Balance=!Model.Balance,AcceptedDiameterM=null },0)),!Model.Balance));
-        var m=Metrics(Metric("Wärmebedarf",$"{run.Coverage.Sum(x=>x.RequestedW):N0} W",$"{run.Coverage.Length} Verbraucher"),
-            Metric("Volumenstrom",$"{s.Links.Where(f=>n.Links.OfType<Pump>().Any(p=>p.Id==f.Id)).Sum(f=>f.FlowM3S)*3.6e6:N1} l/h","Summe der Pumpen"),
-            Metric("Max. Zielabweichung",s.Links.Any(x=>x.TargetM3S!=null)?s.MaxRelativeError.ToString("P3"):"–",
-                h.Baseline is {} initial && Model.Balance ? $"Ausgangswert  {initial.MaxRelativeError:P2}":"Bestand"),
-            Metric("Ventilvarianten",$"{h.Candidates}",$"{h.Rejected} verworfen  ·  {h.Unresolved} offen"));
-        const string widths="1.1*,1.4*,1.45*,1.15*,1.1*";
-        string[] labels=["Volumenstrom","Eintritt","Austritt","Wärme","Knotendruck"];
-        string[] units=["l/h","°C ein","°C aus","W","kPa ein"];
-        var picker=new ComboBox {ItemsSource=labels,SelectedIndex=metric,Width=164,FontSize=13};
-        picker.SelectionChanged+=(_,_)=>{if(picker.SelectedIndex>=0 && metric!=picker.SelectedIndex){metric=picker.SelectedIndex;Section(0);}};
-        var states=run.Heat.Links.ToDictionary(t=>t.Id);
-        var pressures=s.Nodes.ToDictionary(t=>t.Id);
-        double? Value(Link edge,Flow flow)
-        {
-            var temp=states.GetValueOrDefault(edge.Id);
-            return metric switch {1=>temp?.InletK-273.15,2=>temp?.OutletK-273.15,3=>temp?.HeatAddedW,
-                4=>pressures[flow.FlowM3S>=0?edge.From:edge.To].PressurePa/1000,_=>flow.FlowM3S*3.6e6};
-        }
-        var cols=GridOf(widths,T("ID",12,Muted),T("Bauteil",12,Muted),T("Pfad",12,Muted),T(units[metric],12,Muted),T("Δp · kPa",12,Muted));
-        cols.Margin=new(12,4,0,5);
-        var rows=Stack(1,cols);
-        var flows=s.Links.ToDictionary(f=>f.Id);
-        double max=n.Links.Max(e=>Math.Abs(Value(e,flows[e.Id])??0));
-        foreach(var e in n.Links)
-        {
-            var f=flows[e.Id];bool active=e.Id==chosen.Id;
-            double? value=Value(e,f);
-            var flow=Stack(3,T(value?.ToString("N1")??"–",13,Ink,true),new Border {Height=3,CornerRadius=new(2),
-                Background=B(active?"#D46B23":"#3E93A7"),Width=42*Math.Abs(value??0)/Math.Max(max,1e-14),HorizontalAlignment=HorizontalAlignment.Left});
-            var row=ButtonFor("",()=>{selected=e.Id;Section(0);});
-            row.Content=GridOf(widths,T(e.Id,13,active?"#B84B0B":Blue,true),T(Kind(e),13),T(e.From+" → "+e.To,12,Muted),
-                flow,T($"{f.DropPa/1000:N2}",13));
-            row.Background=B(active?"#FFF0E3":"#FFFFFF");row.HorizontalAlignment=HorizontalAlignment.Stretch;
-            row.HorizontalContentAlignment=HorizontalAlignment.Stretch;row.Padding=new(12,7,0,7);row.BorderThickness=new(0);
-            rows.Children.Add(row);
-        }
-        var left=Box(Stack(12,GridOf("*,Auto",T("Bauteile   /   "+n.Links.Length,16,Ink,true),picker),new ScrollViewer {Content=rows,MaxHeight=392}),pad:14);
-        left.Margin=new(0,0,16,0);
-        return Stack(16,title,m,GridOf("*,276",left,Editor(chosen,flows[chosen.Id])));
-    }
-
-    Control Editor(Link link,Flow f)
-    {
-        var heat=run.Heat.Links.FirstOrDefault(t=>t.Id==link.Id);
-        var effective=run.Input.Links.Single(l=>l.Id==link.Id);
-        var box=Stack(13,T($"{Kind(link)}   /   {link.Id}",17,Ink,true),
-            T(link.From+"   →   "+link.To,13,Blue,true),
-            Note(heat==null?"Temperatur offen":$"Eintritt     {heat.InletK-273.15:N1} °C\nAustritt   {heat.OutletK-273.15:N1} °C\nWärme    {heat.HeatAddedW:N1} W"));
-        if(effective is Pipe effectivePipe && link is Pipe raw && raw.DiameterM!=effectivePipe.DiameterM)
-            box.Children.Add(T($"Aktive Variante   {effectivePipe.DiameterM*1000:G4} mm",14,Blue,true));
-        if(f.Setting!=null)box.Children.Add(T("Berechnet   "+f.Setting,14,Blue,true));
-        if(run.Coverage.FirstOrDefault(c=>c.Emitter==link.Id) is {} c)
-            box.Children.Add(Note(c.Product==null?"Produktleistung ungeprüft":$"{c.Room}   /   {c.Product}\nVerfügbar   {c.AvailableW:N1} W\nFehlleistung   {c.UnmetW:N1} W"));
-        var fields=Stack(9);
-        Func<double> Number(string label,double v)
-        {
-            var input=new TextBox {Text=v.ToString("G12"),FontSize=14};
-            fields.Children.Add(Stack(4,T(label,12,Muted),input));
-            return ()=>double.Parse(input.Text!.Replace('.',','),System.Globalization.NumberStyles.Float);
-        }
-        Func<Link>? update=null;
-        switch(link)
-        {
-            case Pipe pipe:
-                var length=Number("Länge in m",pipe.LengthM);var bore=Number("Ausgangsdurchmesser in mm",pipe.DiameterM*1000);
-                if(pipe.Geometry is {} geo)fields.Children.Add(Note($"{geo.Drawing} · {geo.Layer} · {geo.SourceId}"));
-                update=()=>pipe with {LengthM=length(),DiameterM=bore()/1000,
-                    Geometry=Math.Abs(length()-pipe.LengthM)<1e-8?pipe.Geometry:null};break;
-            case Emitter e when e.Design!=null:
-                if(Model.Scenario?.Loads?.Any(l=>l.Emitter==e.Id)==true){fields.Children.Add(Note("Last aus Szenario"));break;}
-                var load=Number("Heizlast in W",e.Design.LoadW);var delta=Number("Spreizung in K",e.Design.DeltaK);
-                update=()=>e with {Design=new(load(),delta())};break;
-            case Pump p:
-                var speed=Number("Drehzahl in %",p.Speed*100);
-                update=()=>p with {Speed=speed()/100};break;
-            case Source src when src.SupplyK!=null:
-                var temp=Number("Vorlauf in °C",src.SupplyK.Value-273.15);
-                update=()=>src with {SupplyK=temp()+273.15};break;
-            case Valve v:
-                var select=new ComboBox {ItemsSource=v.Settings.Select(x=>x.Name).ToArray(),SelectedItem=v.Selected};
-                fields.Children.Add(Stack(5,T("Ausgangsstellung",12,Muted),select));
-                update=()=>v with {Selected=(string)select.SelectedItem!};break;
-        }
-        box.Children.Add(fields);
-        if(update!=null)box.Children.Add(ButtonFor("Neu berechnen",async()=>await Guard(()=>
-        {
-            var n=Model.Network;
-            return Apply(Model with {Network=n with {Links=n.Links.Select(e=>link==e?update():e).ToArray()},AcceptedDiameterM=null},0);
-        }),true));
-        if(Model.AcceptedDiameterM!=null)box.Children.Add(Note("Änderung setzt die Variantenwahl zurück."));
-        if(link.Bim!=null)box.Children.Add(Note(link.Bim.Element));
-        if(link.Bim is {Version:{} revision,LinkInstance:null} host)
-            box.Children.Add(ButtonFor("Revit-Auswahl speichern",async()=>await Guard(async()=>
-            {
-                var file=await StorageProvider.SaveFilePickerAsync(new(){SuggestedFileName="selection.json",DefaultExtension="json"});
-                if(file?.TryGetLocalPath() is string path)Engine.WriteNew(path,System.Text.Json.JsonSerializer.Serialize(
-                    new Highlight(host.Document,host.Element,revision),Engine.Json));
-            })));
-        return Box(box);
-    }
     Button Import<T>(string name,Func<T,Task> apply) where T:class=>ButtonFor(name,async()=>await Guard(async()=>
     {
         if(await Pick("json") is string file)await apply(Engine.Parse<T>(await Task.Run(()=>Engine.Read(file))));
@@ -154,7 +48,7 @@ internal sealed partial class Workspace
     Control PanelPage()
     {
         var body=Stack(14,GridOf("*,Auto",TitleFor("Fußbodenheizung"),Import<FloorInput>("Fläche laden",p=>Apply(Model with {Panel=p},2))));
-        body.Children.Add(Row(Import<Manifold>("Verteilernetz laden",m=>Apply(new(Headers.Compile(m),true),0)),
+        body.Children.Add(Row(Import<Manifold>("Verteilernetz laden",m=>ReplaceProject(new(Headers.Compile(m),true))),
             Import<SlabInput>("Bodenaufbau prüfen",async s=>
             {
                 var result=await Task.Run(()=>Slab.Evaluate(s));
@@ -179,7 +73,7 @@ internal sealed partial class Workspace
         if(drawing is not {} d)
         {
             body.Children.Add(Box(Stack(12,T("Zeichnung laden",18,Ink,true),Note("IFC-Objekte, Achsen und Anschlüsse oder DXF-Linien, Polylinien und Kreisbögen prüfen."),
-                ButtonFor("Heizfläche als Beispiel anzeigen",()=>{if(run.Panel!=null && run.Floor?.Preview is {} c){drawing=Drawing.Panel(run.Panel,c);Section(3);}else Section(2);}))));
+                ButtonFor("Heizfläche als Beispiel anzeigen",()=>{if(current?.Result?.Panel!=null && run.Floor?.Preview is {} c){drawing=Drawing.Panel(run.Panel!,c);Section(3);}else Section(2);}))));
             return body;
         }
         var view = new PlanView(d) {Height=305};
@@ -192,9 +86,8 @@ internal sealed partial class Workspace
         {
             var id=(string)pipes.SelectedItem!;
             var project=Engine.AdoptLength(Model,d,lines.SelectedIndex+1,id);
-            selected=id;
-            await Apply(project,0);
-            Tell("Rohrlänge aktualisiert. Anschlüsse, Höhen und Formstücke prüfen.");
+            await Change(project,id);
+            if(current?.Error==null)Tell("Rohrlänge aktualisiert. Anschlüsse, Höhen und Formstücke prüfen.");
         }),true);
         adopt.IsEnabled=false;
         void Enable()=>adopt.IsEnabled=lines.SelectedIndex>=0 && pipes.SelectedItem!=null;
@@ -226,7 +119,7 @@ internal sealed partial class Workspace
     {
         var body=Stack(14,TitleFor("Prüfprotokoll"),Note("Revision   "+run.DesignSha256),
             Row(Import<Measurements>("Messwerte laden",m=>Apply(Model,4,m)),Import<WorkPlan>("Arbeitsplan laden",p=>Apply(Model with {Plan=p},4)),
-                Import<SiteScope>("Gewerke zuordnen",s=>Apply(Model with {Plan=AssemblyPlanning.Derive(Model.Network,s)},4)),ButtonFor("Beispiel laden",async()=>await Guard(()=>Apply(Demo(),0)))));
+                Import<SiteScope>("Gewerke zuordnen",s=>Apply(Model with {Plan=AssemblyPlanning.Derive(Model.Network,s)},4))));
         foreach(var reason in run.Blockers)body.Children.Add(Box(Note(reason,"#80431A"),"#FFF4E7",12));
         foreach(var x in run.Inspection?.Comparisons??[])body.Children.Add(Note($"{x.Measured.Component}   ·   {x.Measured.FlowM3S*3.6e6:N1} l/h   ·   {x.RelativeError:P2} Abweichung"));
         foreach(var x in run.Work?.Items??[])body.Children.Add(Box(Stack(6,T($"{x.Stage}   /   {x.Definition.Title}",15,Ink,true),
