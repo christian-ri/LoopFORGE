@@ -12,7 +12,7 @@ See the [prioritized backlog](BACKLOG.md) for the comparison with the original p
 
 Download the two platform archives from a successful [main workflow](https://github.com/christian-ri/LoopFORGE/actions/workflows/verify.yml) within three days. Extract the complete archive. Launch LoopFORGE.app or LoopFORGE.Desktop.exe. These are development builds with a bundled runtime. Apple notarization and Windows publisher signing remain open.
 
-[Desktop workflow and CLI studies](docs/delivery.md) · [IFC and DXF exchange](docs/exchange.md) · [Revit lab](adapters/LoopForge.Revit2027/README.md)
+[Desktop and Revit function map](docs/function-map.md) · [Desktop workflow and CLI studies](docs/delivery.md) · [IFC and DXF exchange](docs/exchange.md) · [Revit lab](adapters/LoopForge.Revit2027/README.md)
 
 ![Desktop with synthetic two-pipe study](docs/assets/desktop.png)
 
