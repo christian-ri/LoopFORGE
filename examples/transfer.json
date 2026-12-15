@@ -1,0 +1,408 @@
+{
+  "primary": {
+    "schemaVersion": 1,
+    "name": "Primary",
+    "origin": "Synthetic two-pipe benchmark. All characteristics and settings are fictional.",
+    "fluid": {
+      "densityKgM3": 1000,
+      "viscosityPaS": 0.0005,
+      "heatCapacityJKgK": 4200
+    },
+    "referenceNode": "N01",
+    "targetTolerance": 0.01,
+    "nodes": [
+      {
+        "id": "N01",
+        "elevationM": 0
+      },
+      {
+        "id": "N02",
+        "elevationM": 0
+      },
+      {
+        "id": "N03",
+        "elevationM": 0
+      },
+      {
+        "id": "S",
+        "elevationM": 2
+      },
+      {
+        "id": "A1",
+        "elevationM": 2
+      },
+      {
+        "id": "A2",
+        "elevationM": 2
+      },
+      {
+        "id": "A3",
+        "elevationM": 2
+      },
+      {
+        "id": "B1",
+        "elevationM": 4
+      },
+      {
+        "id": "B2",
+        "elevationM": 4
+      },
+      {
+        "id": "B3",
+        "elevationM": 4
+      },
+      {
+        "id": "R",
+        "elevationM": 2
+      }
+    ],
+    "links": [
+      {
+        "kind": "source",
+        "id": "H-01",
+        "from": "N01",
+        "to": "N02",
+        "resistancePaS2M6": 200000000000.0,
+        "supplyK": 363.15,
+        "capacityW": 7000
+      },
+      {
+        "kind": "pump",
+        "id": "P-01",
+        "from": "N02",
+        "to": "N03",
+        "shutoffPa": 16000,
+        "curvePaS2M6": 800000000000.0
+      },
+      {
+        "kind": "pipe",
+        "id": "S-01",
+        "from": "N03",
+        "to": "S",
+        "lengthM": 6,
+        "diameterM": 0.02,
+        "roughnessM": 1e-05,
+        "localK": 1
+      },
+      {
+        "kind": "pipe",
+        "id": "S-11",
+        "from": "S",
+        "to": "A1",
+        "lengthM": 6,
+        "diameterM": 0.014,
+        "roughnessM": 1e-05,
+        "localK": 1
+      },
+      {
+        "kind": "valve",
+        "id": "V-11",
+        "from": "A1",
+        "to": "A2",
+        "selected": "III",
+        "settings": [
+          {
+            "name": "I",
+            "kvM3H": 0.19
+          },
+          {
+            "name": "II",
+            "kvM3H": 0.32925
+          },
+          {
+            "name": "III",
+            "kvM3H": 0.48
+          }
+        ]
+      },
+      {
+        "kind": "emitter",
+        "id": "E-11",
+        "from": "A2",
+        "to": "A3",
+        "resistancePaS2M6": 2000000000000.0,
+        "design": {
+          "loadW": 1260,
+          "deltaK": 10
+        }
+      },
+      {
+        "kind": "pipe",
+        "id": "R-11",
+        "from": "A3",
+        "to": "R",
+        "lengthM": 6,
+        "diameterM": 0.014,
+        "roughnessM": 1e-05,
+        "localK": 1
+      },
+      {
+        "kind": "pipe",
+        "id": "S-12",
+        "from": "S",
+        "to": "B1",
+        "lengthM": 8.5,
+        "diameterM": 0.012,
+        "roughnessM": 1e-05,
+        "localK": 1
+      },
+      {
+        "kind": "valve",
+        "id": "V-12",
+        "from": "B1",
+        "to": "B2",
+        "selected": "I",
+        "settings": [
+          {
+            "name": "I",
+            "kvM3H": 0.14
+          },
+          {
+            "name": "II",
+            "kvM3H": 0.21625
+          },
+          {
+            "name": "III",
+            "kvM3H": 0.39
+          }
+        ]
+      },
+      {
+        "kind": "emitter",
+        "id": "E-12",
+        "from": "B2",
+        "to": "B3",
+        "resistancePaS2M6": 3000000000000.0,
+        "design": {
+          "loadW": 840,
+          "deltaK": 10
+        }
+      },
+      {
+        "kind": "pipe",
+        "id": "R-12",
+        "from": "B3",
+        "to": "R",
+        "lengthM": 8.5,
+        "diameterM": 0.012,
+        "roughnessM": 1e-05,
+        "localK": 1
+      },
+      {
+        "kind": "pipe",
+        "id": "R-01",
+        "from": "R",
+        "to": "N01",
+        "lengthM": 6,
+        "diameterM": 0.02,
+        "roughnessM": 1e-05,
+        "localK": 1
+      }
+    ]
+  },
+  "secondary": {
+    "schemaVersion": 1,
+    "name": "Secondary",
+    "origin": "Synthetic two-pipe benchmark. All characteristics and settings are fictional.",
+    "fluid": {
+      "densityKgM3": 1000,
+      "viscosityPaS": 0.0005,
+      "heatCapacityJKgK": 4000
+    },
+    "referenceNode": "N01",
+    "targetTolerance": 0.01,
+    "nodes": [
+      {
+        "id": "N01",
+        "elevationM": 0
+      },
+      {
+        "id": "N02",
+        "elevationM": 0
+      },
+      {
+        "id": "N03",
+        "elevationM": 0
+      },
+      {
+        "id": "S",
+        "elevationM": 2
+      },
+      {
+        "id": "A1",
+        "elevationM": 2
+      },
+      {
+        "id": "A2",
+        "elevationM": 2
+      },
+      {
+        "id": "A3",
+        "elevationM": 2
+      },
+      {
+        "id": "B1",
+        "elevationM": 4
+      },
+      {
+        "id": "B2",
+        "elevationM": 4
+      },
+      {
+        "id": "B3",
+        "elevationM": 4
+      },
+      {
+        "id": "R",
+        "elevationM": 2
+      }
+    ],
+    "links": [
+      {
+        "kind": "source",
+        "id": "H-01",
+        "from": "N01",
+        "to": "N02",
+        "resistancePaS2M6": 200000000000.0,
+        "supplyK": 323.15,
+        "capacityW": 2500
+      },
+      {
+        "kind": "pump",
+        "id": "P-01",
+        "from": "N02",
+        "to": "N03",
+        "shutoffPa": 16000,
+        "curvePaS2M6": 800000000000.0
+      },
+      {
+        "kind": "pipe",
+        "id": "S-01",
+        "from": "N03",
+        "to": "S",
+        "lengthM": 6,
+        "diameterM": 0.02,
+        "roughnessM": 1e-05,
+        "localK": 1
+      },
+      {
+        "kind": "pipe",
+        "id": "S-11",
+        "from": "S",
+        "to": "A1",
+        "lengthM": 6,
+        "diameterM": 0.014,
+        "roughnessM": 1e-05,
+        "localK": 1
+      },
+      {
+        "kind": "valve",
+        "id": "V-11",
+        "from": "A1",
+        "to": "A2",
+        "selected": "III",
+        "settings": [
+          {
+            "name": "I",
+            "kvM3H": 0.19
+          },
+          {
+            "name": "II",
+            "kvM3H": 0.32925
+          },
+          {
+            "name": "III",
+            "kvM3H": 0.48
+          }
+        ]
+      },
+      {
+        "kind": "emitter",
+        "id": "E-11",
+        "from": "A2",
+        "to": "A3",
+        "resistancePaS2M6": 2000000000000.0,
+        "design": {
+          "loadW": 1260,
+          "deltaK": 10
+        }
+      },
+      {
+        "kind": "pipe",
+        "id": "R-11",
+        "from": "A3",
+        "to": "R",
+        "lengthM": 6,
+        "diameterM": 0.014,
+        "roughnessM": 1e-05,
+        "localK": 1
+      },
+      {
+        "kind": "pipe",
+        "id": "S-12",
+        "from": "S",
+        "to": "B1",
+        "lengthM": 8.5,
+        "diameterM": 0.012,
+        "roughnessM": 1e-05,
+        "localK": 1
+      },
+      {
+        "kind": "valve",
+        "id": "V-12",
+        "from": "B1",
+        "to": "B2",
+        "selected": "I",
+        "settings": [
+          {
+            "name": "I",
+            "kvM3H": 0.14
+          },
+          {
+            "name": "II",
+            "kvM3H": 0.21625
+          },
+          {
+            "name": "III",
+            "kvM3H": 0.39
+          }
+        ]
+      },
+      {
+        "kind": "emitter",
+        "id": "E-12",
+        "from": "B2",
+        "to": "B3",
+        "resistancePaS2M6": 3000000000000.0,
+        "design": {
+          "loadW": 840,
+          "deltaK": 10
+        }
+      },
+      {
+        "kind": "pipe",
+        "id": "R-12",
+        "from": "B3",
+        "to": "R",
+        "lengthM": 8.5,
+        "diameterM": 0.012,
+        "roughnessM": 1e-05,
+        "localK": 1
+      },
+      {
+        "kind": "pipe",
+        "id": "R-01",
+        "from": "R",
+        "to": "N01",
+        "lengthM": 6,
+        "diameterM": 0.02,
+        "roughnessM": 1e-05,
+        "localK": 1
+      }
+    ]
+  },
+  "primarySink": "E-11",
+  "secondarySource": "H-01",
+  "conductanceWK": 500,
+  "minimumApproachK": 3
+}

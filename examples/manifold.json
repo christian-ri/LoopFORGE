@@ -1,0 +1,112 @@
+{
+  "name": "Two independent panels",
+  "origin": "Synthetic equal zones, ideal headers and specified lead lengths",
+  "shutoffPa": 20000,
+  "curvePaS2M6": 200000000000.0,
+  "sourceLossPaS2M6": 100000000000.0,
+  "supplyK": 311.15,
+  "capacityW": 1800,
+  "targetTolerance": 0.15,
+  "zones": [
+    {
+      "id": "West",
+      "panel": {
+        "schemaVersion": 1,
+        "room": "West",
+        "origin": "Synthetic rectangular test panel. No obstacles or joints.",
+        "widthM": 4.8,
+        "heightM": 3.2,
+        "wallClearanceM": 0.1,
+        "minBendRadiusM": 0.075,
+        "minSpacingM": 0.1,
+        "maxSpacingM": 0.2,
+        "spacingOptionsM": [
+          0.1,
+          0.15,
+          0.18,
+          0.2
+        ],
+        "boreM": 0.012,
+        "outerDiameterM": 0.016,
+        "roughnessM": 1e-05,
+        "bendK": 0.8,
+        "loadW": 650,
+        "deltaK": 5,
+        "maxDropPa": 25000,
+        "fluid": {
+          "densityKgM3": 1000,
+          "viscosityPaS": 0.0008,
+          "heatCapacityJKgK": 4200
+        }
+      },
+      "supplyLeadM": 2,
+      "returnLeadM": 2,
+      "leadLossK": 2,
+      "portResistancePaS2M6": 300000000000.0,
+      "presets": [
+        {
+          "name": "A",
+          "kvM3H": 0.24
+        },
+        {
+          "name": "B",
+          "kvM3H": 0.31
+        },
+        {
+          "name": "C",
+          "kvM3H": 0.4
+        }
+      ]
+    },
+    {
+      "id": "East",
+      "panel": {
+        "schemaVersion": 1,
+        "room": "East",
+        "origin": "Synthetic rectangular test panel. No obstacles or joints.",
+        "widthM": 4.8,
+        "heightM": 3.2,
+        "wallClearanceM": 0.1,
+        "minBendRadiusM": 0.075,
+        "minSpacingM": 0.1,
+        "maxSpacingM": 0.2,
+        "spacingOptionsM": [
+          0.1,
+          0.15,
+          0.18,
+          0.2
+        ],
+        "boreM": 0.012,
+        "outerDiameterM": 0.016,
+        "roughnessM": 1e-05,
+        "bendK": 0.8,
+        "loadW": 650,
+        "deltaK": 5,
+        "maxDropPa": 25000,
+        "fluid": {
+          "densityKgM3": 1000,
+          "viscosityPaS": 0.0008,
+          "heatCapacityJKgK": 4200
+        }
+      },
+      "supplyLeadM": 2,
+      "returnLeadM": 2,
+      "leadLossK": 2,
+      "portResistancePaS2M6": 300000000000.0,
+      "presets": [
+        {
+          "name": "A",
+          "kvM3H": 0.24
+        },
+        {
+          "name": "B",
+          "kvM3H": 0.31
+        },
+        {
+          "name": "C",
+          "kvM3H": 0.4
+        }
+      ]
+    }
+  ]
+}

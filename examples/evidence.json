@@ -1,0 +1,14 @@
+{
+  "category": "radiator",
+  "units": "SI",
+  "sourceSha256": "853f9a212fd04e55dd3173c5784e301584fd06134fcb42cebd1f60628bf52122",
+  "from": "2026-01-01",
+  "until": "2026-12-31",
+  "useAuthorized": true,
+  "revoked": false,
+  "reviewer": "Synthetic fixture",
+  "reference": "Synthetic import only",
+  "modes": [
+    "hydronic"
+  ]
+}

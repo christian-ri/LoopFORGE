@@ -1,0 +1,57 @@
+{
+  "origin": "Synthetic review groups",
+  "assemblies": [
+    {
+      "id": "plant",
+      "trade": "Heating",
+      "access": "Plant assembly",
+      "method": "Method awaiting review",
+      "components": [
+        "H-01",
+        "P-01"
+      ],
+      "requires": []
+    },
+    {
+      "id": "mains",
+      "trade": "Heating",
+      "access": "Distribution headers",
+      "method": "Method awaiting review",
+      "components": [
+        "S-01",
+        "R-01"
+      ],
+      "requires": []
+    },
+    {
+      "id": "zone-a",
+      "trade": "Heating",
+      "access": "Drafting room branch",
+      "method": "Method awaiting review",
+      "components": [
+        "S-11",
+        "V-11",
+        "E-11",
+        "R-11"
+      ],
+      "requires": [
+        "mains"
+      ]
+    },
+    {
+      "id": "zone-b",
+      "trade": "Heating",
+      "access": "Library branch",
+      "method": "Method awaiting review",
+      "components": [
+        "S-12",
+        "V-12",
+        "E-12",
+        "R-12"
+      ],
+      "requires": [
+        "mains"
+      ]
+    }
+  ]
+}

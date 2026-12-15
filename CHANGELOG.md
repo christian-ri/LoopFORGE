@@ -1,5 +1,12 @@
 # Change log
 
+## 0.2.0-preview.1 · Engineering preview
+
+- Added native desktop packaging, a shared application layer and offline project replay.
+- Added IFC and DXF reference exchange, planar routing, reviewed port mapping and a host selection prototype.
+- Extended balancing, thermal coupling, product evidence, slab, manifold, transfer, load, field and work studies.
+- Added workbook, CSV and GraphML exports. See the [delivery review](docs/delivery.md) for the limits of each implementation.
+
 ## 0.1.0-preview.1 · Unreleased
 
 - Added the LoopFORGE solution, case format, mathematical notes, governance, synthetic benchmarks and local CLI.

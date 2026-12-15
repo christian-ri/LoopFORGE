@@ -1,7 +1,9 @@
 namespace LoopForge.Core;
 
-public sealed record Observation(string Component, DateTimeOffset RecordedAt, double FlowM3S, string? Setting);
-public sealed record Measurements(int SchemaVersion, string NetworkSha256, bool Balanced, string Origin,
+public sealed record Observation(string Component, DateTimeOffset RecordedAt, double FlowM3S, string? Setting,
+    string? InstalledProduct = null,double? InletK = null,double? OutletK = null,string? EvidenceSha256 = null,
+    string? Inspector = null,string? ObservationNote = null);
+public sealed record Measurements(int SchemaVersion, string DesignSha256, bool Balanced, string Origin,
     double Tolerance, Observation[] Readings);
 public sealed record Comparison(Observation Measured, double CalculatedM3S, string? CalculatedSetting,
     double RelativeError, bool WithinTolerance, bool? SettingMatches);
@@ -12,13 +14,16 @@ public static class Commissioning
     // Comparing readings never changes the design or marks an inspection as complete.
     public static Inspection Compare(Measurements data, string digest, Study study)
     {
-        if (data.SchemaVersion != 1 || string.IsNullOrWhiteSpace(data.Origin) ||
-            !string.Equals(data.NetworkSha256, digest, StringComparison.OrdinalIgnoreCase) ||
+        if (data.SchemaVersion != 2 || string.IsNullOrWhiteSpace(data.Origin) ||
+            !string.Equals(data.DesignSha256, digest, StringComparison.OrdinalIgnoreCase) ||
             data.Balanced != (study.Candidates > 0) || !double.IsFinite(data.Tolerance) || data.Tolerance is < 0 or >= 1 ||
             data.Readings is not { Length: > 0 } || data.Readings.Any(r => r == null ||
-                !Validation.Key(r.Component) || r.RecordedAt == default || !double.IsFinite(r.FlowM3S)))
+                !Validation.Key(r.Component) || r.RecordedAt == default || !double.IsFinite(r.FlowM3S) ||
+                r.InletK is double inlet && !Validation.Positive(inlet) || r.OutletK is double outlet && !Validation.Positive(outlet) ||
+                r.EvidenceSha256 is string digestValue && (digestValue.Length!=64 || !digestValue.All(Uri.IsHexDigit) ||
+                    string.IsNullOrWhiteSpace(r.Inspector))))
             throw new EngineeringException(Status.INVALID_INPUT, "field.revision",
-                "Check network digest, calculation mode, timestamp, tolerance and reading values.");
+                "Check design digest, calculation mode, timestamp, tolerance and reading values.");
 
         var results = study.Result.Links.ToDictionary(f => f.Id);
         var comparisons = new List<Comparison>();

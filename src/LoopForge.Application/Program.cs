@@ -1,0 +1,211 @@
+using System.Globalization;
+using System.Reflection;
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using System.Text.Json.Serialization;
+using LoopForge.Core;
+
+namespace LoopForge.Application;
+
+public record Project(Network Network, bool Balance, DesignInput? Catalog = null, FloorInput? Panel = null,
+    WorkPlan? Plan = null, Scenario? Scenario = null, double? AcceptedDiameterM = null);
+public record Run(string Version, string InputSha256, string DesignSha256, Project Original, Network Input, Study Hydraulic,
+    HeatBalance? BaselineHeat, HeatBalance Heat, DesignInput? Catalog, DesignResult? Design,
+    FloorInput? Panel, FloorResult? Floor, WorkPlan? Plan, WorkSchedule? Work, Inspection? Inspection,
+    Coverage[] Coverage, PlantReview Review,int Passes,Status Status,string[] Blockers)
+{
+    public Status EngineeringApproval => Status.NOT_VERIFIED;
+    public string StandardsProfile => Original.Scenario?.Rules?.Id ?? "none";
+}
+
+internal sealed class TimestampConverter : JsonConverter<DateTimeOffset>
+{
+    public override DateTimeOffset Read(ref Utf8JsonReader reader, Type type, JsonSerializerOptions options)
+    {
+        if (reader.TokenType == JsonTokenType.String && reader.GetString() is { } text &&
+            (text.EndsWith('Z') || text.Length >= 6 && text[^6] is '+' or '-' && text[^3] == ':') &&
+            reader.TryGetDateTimeOffset(out var value)) return value;
+        throw new JsonException("Include Z or an explicit offset on the measurement timestamp.");
+    }
+
+    public override void Write(Utf8JsonWriter writer, DateTimeOffset value, JsonSerializerOptions options) =>
+        writer.WriteStringValue(value);
+}
+
+public static partial class Engine
+{
+    private const string Usage = """
+        LoopFORGE  |  Flow Optimization, Routing and Graph Engineering
+        loopforge ports <snapshot.json>
+        loopforge compile <snapshot.json> <enrichment.json> <new-network.json>
+        loopforge products <radiators.csv|xml> <evidence.json> <YYYY-MM-DD> <new-batch.json>
+        loopforge transfer <domains.json> <new-study.json>
+        loopforge manifold <zones.json> <new-network.json>
+        loopforge slab <assembly.json> <new-study.json>
+        loopforge scope <network.json> <scope.json> <new-work.json>
+        loopforge route <drawing.ifc|dxf> <route.json> <new.ifc|dxf|json>
+        loopforge cad <drawing.ifc|dxf> <new.json|ifc|dxf> [unitless-metres-per-unit]
+        loopforge <network.json> <new-directory> [--balance] [--lang en|de]
+                  [--design products.json] [--floor panel.json] [--work tasks.json] [--readings field.json]
+                  [--scenario conditions.json] [--accept-mm diameter]
+        """;
+
+    public static readonly JsonSerializerOptions Json = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        Converters = { new TimestampConverter(), new JsonStringEnumConverter(allowIntegerValues: false) },
+        WriteIndented = true,
+        UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
+        AllowDuplicateProperties = false,
+        AllowOutOfOrderMetadataProperties = true,
+        RespectNullableAnnotations = true,
+        RespectRequiredConstructorParameters = true
+    };
+
+    public static T Parse<T>(byte[] bytes) where T : class =>
+        JsonSerializer.Deserialize<T>(bytes.AsSpan().StartsWith(Encoding.UTF8.Preamble) ? bytes.AsSpan(3) : bytes, Json)
+        ?? throw new JsonException("Expected a JSON object.");
+
+    public static byte[] Read(string path)
+    {
+        using var file = File.OpenRead(path);
+        if (file.Length > 4_194_304) throw new InvalidDataException("Input exceeds the prototype limit of 4 MiB.");
+        var bytes = new byte[file.Length];
+        file.ReadExactly(bytes);
+        return bytes;
+    }
+
+    public static int Execute(string[] args)
+    {
+        CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
+        if (args is ["--help"] or ["-h"]) { Console.WriteLine(Usage); return 0; }
+        try
+        {
+            if (args is ["compile", var source, var bindings, var target])
+            {
+                var compiled = Mapping.Compile(Parse<Snapshot>(Read(source)),Parse<Enrichment>(Read(bindings)));
+                if (compiled.Network == null)
+                {
+                    Console.Error.WriteLine(JsonSerializer.Serialize(compiled.Issues,Json));
+                    return 2;
+                }
+                WriteNew(target,JsonSerializer.Serialize(compiled.Network,Json));
+                return 0;
+            }
+            if (args is ["products",var file,var evidence,var asOf,var productFile])
+            {
+                var batch=CatalogImport.Stage(file,Parse<ProductEvidence>(Read(evidence)),
+                    DateOnly.ParseExact(asOf,"yyyy-MM-dd",CultureInfo.InvariantCulture));
+                WriteNew(productFile,JsonSerializer.Serialize(batch,Json));
+                Console.WriteLine($"{batch.Products.Length} admitted for review · {batch.Rejected.Length} quarantined");
+                return batch.Rejected.Length==0?0:2;
+            }
+            if (args is ["transfer",var domains,var exchangeFile])
+            {
+                var boundary=Parse<TransferCase>(Read(domains));
+                var outcome=Transfer.Solve(boundary);
+                WriteNew(exchangeFile,JsonSerializer.Serialize(new{boundary,outcome},Json));
+                Console.WriteLine($"{outcome.Status} · {outcome.TransferW:F2} W · {outcome.RequiredConductanceWK:F2} W/K");
+                return outcome.Status==Status.INFEASIBLE?2:0;
+            }
+            if (args is ["manifold",var zones,var manifoldFile])
+            {
+                WriteNew(manifoldFile,JsonSerializer.Serialize(Headers.Compile(Parse<Manifold>(Read(zones))),Json));
+                return 0;
+            }
+            if (args is ["scope",var casePath,var scopePath,var workPath])
+            {
+                var system=Parse<Network>(Read(casePath));
+                var tasks=AssemblyPlanning.Derive(system,Parse<SiteScope>(Read(scopePath)));
+                _=Planning.Schedule(tasks,NetworkSolver.Solve(system));
+                WriteNew(workPath,JsonSerializer.Serialize(tasks,Json));
+                return 0;
+            }
+            if (args is ["slab",var assembly,var results])
+            {
+                var inputCase=Parse<SlabInput>(Read(assembly));
+                var study=Slab.Evaluate(inputCase);
+                WriteNew(results,JsonSerializer.Serialize(new{inputCase,study},Json));
+                Console.WriteLine($"{study.Status} · {study.Fine.UpW:F2} W up · {study.Fine.DownW:F2} W down · {study.Fine.PeakK:F2} K peak");
+                return study.Status==Status.INFEASIBLE?2:0;
+            }
+            if (args is ["route",var planFile,var spec,var destination])
+            {
+                var job = Exchange.Routing.Find(Exchange.Drawing.Open(planFile),Parse<Exchange.RouteSpec>(Read(spec)));
+                ExportDrawing(job.Drawing,destination);
+                Console.WriteLine($"{job.Status} · {job.Route.LengthM:F3} m · {job.Bends} bends · {job.MinDistanceM:F3} m minimum separation");
+                return 0;
+            }
+            if (args.Length is 3 or 4 && args[0] == "cad")
+            {
+                var drawing = Exchange.Drawing.Open(args[1],args.Length == 4 ? double.Parse(args[3],CultureInfo.InvariantCulture) : null);
+                ExportDrawing(drawing,args[2]);
+                Console.WriteLine($"{drawing.Lines.Length} curves, {drawing.Assets.Length} products.");
+                foreach (var warning in drawing.Warnings) Console.Error.WriteLine(warning);
+                return 0;
+            }
+            if (args is ["ports", var snapshot])
+            {
+                var physical = Physical.Compile(Parse<Snapshot>(Read(snapshot)));
+                Console.WriteLine(JsonSerializer.Serialize(physical, Json));
+                return 0;
+            }
+            if (args.Length < 2) throw new ArgumentException(Usage);
+            var options = new Dictionary<string, string>();
+            for (int i = 2; i < args.Length; i++)
+            {
+                string key = args[i];
+                if (key == "--balance") options.Add(key, "yes");
+                else if (key is "--design" or "--floor" or "--work" or "--readings" or "--scenario" or "--accept-mm" or "--lang" && i + 1 < args.Length)
+                    options.Add(key, args[++i]);
+                else throw new ArgumentException(Usage);
+            }
+            string language = options.GetValueOrDefault("--lang", "en");
+            if (language is not ("en" or "de")) throw new ArgumentException(Usage);
+            bool balance = options.ContainsKey("--balance");
+            if (options.ContainsKey("--design") && !balance) throw new ArgumentException("--design requires --balance.");
+            T? Load<T>(string option) where T : class =>
+                options.TryGetValue(option, out string? path) ? Parse<T>(Read(path)) : null;
+
+            string output = Path.GetFullPath(args[1]);
+            if (Directory.Exists(output) || File.Exists(output))
+                throw new IOException("Choose a new output directory. Existing files are preserved.");
+            byte[] input = Read(args[0]);
+            if (Path.GetExtension(args[0]).Equals(".loopforge",StringComparison.OrdinalIgnoreCase))
+            {
+                if (options.Keys.Any(key=>key is not ("--lang" or "--readings"))) throw new ArgumentException("Reopen a project with --lang and --readings only.");
+                var replay = Calculate(Parse<Project>(input),Load<Measurements>("--readings"));
+                Export(replay,output,language=="de");
+                Console.WriteLine($"{replay.Status} · {replay.DesignSha256}");
+                return replay.Status is Status.FEASIBLE or Status.REVIEW_REQUIRED ? 0 : 2;
+            }
+            var network = Parse<Network>(input);
+            var catalog = Load<DesignInput>("--design");
+            var panel = Load<FloorInput>("--floor");
+            var plan = Load<WorkPlan>("--work");
+            var readings = Load<Measurements>("--readings");
+            double? selected = options.TryGetValue("--accept-mm",out string? mm) ? double.Parse(mm,CultureInfo.InvariantCulture)/1000 : null;
+            var run = Calculate(new(network,balance,catalog,panel,plan,Load<Scenario>("--scenario"),selected),readings,
+                Convert.ToHexString(SHA256.HashData(input)));
+            var hydraulic = run.Hydraulic;
+            Export(run,output,language == "de");
+            Console.WriteLine($"{run.Status}  {network.Name}  |  {hydraulic.Result.CycleCount} cycles  |  {hydraulic.Result.MaxLoopResidualPa:G4} Pa");
+            if (balance)
+                Console.WriteLine($"Flow deviation {hydraulic.Baseline?.MaxRelativeError:P4} → {hydraulic.Result.MaxRelativeError:P4} ({hydraulic.Candidates} combinations)");
+            Console.WriteLine(Path.Combine(output, "report.html"));
+            return run.Status is Status.FEASIBLE or Status.REVIEW_REQUIRED ? 0 : 2;
+        }
+        catch (EngineeringException e) { return Error(e.Issue); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or ArgumentException or InvalidDataException or NotSupportedException or FormatException or OverflowException or System.Xml.XmlException or Microsoft.VisualBasic.FileIO.MalformedLineException)
+        {
+            return Error(new(Status.INVALID_INPUT, "cli.input", e.Message));
+        }
+    }
+
+    private static int Error(Diagnostic issue)
+    {
+        Console.Error.WriteLine(JsonSerializer.Serialize(issue, Json));
+        return 1;
+    }
+}

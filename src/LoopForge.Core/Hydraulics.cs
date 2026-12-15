@@ -43,7 +43,7 @@ public static class Hydraulics
     public static double Drop(Fluid fluid, Link edge, double q) => edge switch
     {
         Pipe p => PipeLoss(fluid, p, q).DropPa,
-        Pump p => p.CurvePaS2M6 * q * Math.Abs(q) - p.ShutoffPa,
+        Pump p => p.CurvePaS2M6 * q * Math.Abs(q) - p.ShutoffPa * p.Speed * p.Speed,
         Emitter r => r.ResistancePaS2M6 * q * Math.Abs(q),
         Source h => h.ResistancePaS2M6 * q * Math.Abs(q),
         Valve v => 1e5 * (fluid.DensityKgM3 / 1000) *

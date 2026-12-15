@@ -1,5 +1,7 @@
 # Revit 2027 · read-only extraction spike
 
+**Preview 0.2 lab extension.** The manifest includes export and selection commands. Add test room, door, wall and equipment IDs to the piping selection. If a link instance is selected, the exporter includes supported linked categories and bounding corners transformed to host coordinates. Test a rotated and translated link twice under different instances. Use anonymized fixtures. Check unloaded links, missing bounds and element version strings. In the desktop app open the snapshot, choose the reviewed mapping and save a Revit selection from the matching row. Run Show reviewed component and verify exact host selection. Check rejection after a version change or in another document. No model transaction or parameter update is implemented. Both commands await a licensed host test.
+
 **Unverified host build.** This optional Windows project is deliberately outside the portable solution. The extraction source has not been built against Autodesk assemblies or exercised inside Revit on the macOS development host. No Autodesk assembly is bundled.
 
 ## Lab procedure

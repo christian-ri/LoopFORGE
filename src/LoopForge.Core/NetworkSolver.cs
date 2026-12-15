@@ -5,7 +5,7 @@ public static class NetworkSolver
     public const double PressureTolerancePa = 1e-5;
     public const double MassToleranceKgS = 1e-9;
 
-    public static Solution Solve(Network n, int iterationLimit = 80)
+    public static Solution Solve(Network n, int iterationLimit = 80, bool sparse = false)
     {
         Validation.Check(n);
         var graph = new Topology(n);
@@ -23,7 +23,7 @@ public static class NetworkSolver
             Enumerable.Range(0, m).Select(i => cycles.Select((c, j) => c[i] * dx[j]).Sum()).ToArray();
 
         // A nonzero probe gives quadratic paths a finite trial slope at rest.
-        double[,] Jacobian()
+        double[] Correction(double[] residual)
         {
             var slope = new double[m];
             for (int i = 0; i < m; i++)
@@ -33,6 +33,7 @@ public static class NetworkSolver
                 double At(double x) => Hydraulics.Drop(n.Fluid, n.Links[i], x);
                 slope[i] = (At(q[i] + h) - At(q[i] - h)) / (2 * h);
             }
+            if (sparse) return LinearSystem.Sparse(cycles,slope,residual);
             var matrix = new double[cycles.Count, cycles.Count];
             for (int a = 0; a < cycles.Count; a++)
                 for (int b = 0; b <= a; b++)
@@ -41,7 +42,7 @@ public static class NetworkSolver
                     for (int i = 0; i < m; i++) entry += cycles[a][i] * cycles[b][i] * slope[i];
                     matrix[a, b] = matrix[b, a] = entry;
                 }
-            return matrix;
+            return LinearSystem.Solve(matrix,residual);
         }
 
         for (int iteration = 0; iteration <= iterationLimit; iteration++)
@@ -53,11 +54,11 @@ public static class NetworkSolver
             if (error <= PressureTolerancePa)
             {
                 // Check rank even for an apparently balanced system of ideal pressure sources.
-                if (iteration == 0) LinearSystem.Solve(Jacobian(), residual);
+                if (iteration == 0) Correction(residual);
                 return Recover(n, graph, q, drops, error, iteration);
             }
             if (iteration == iterationLimit) break;
-            var delta = Project(LinearSystem.Solve(Jacobian(), residual));
+            var delta = Project(Correction(residual));
             bool improved = false;
             for (double alpha = 1; alpha >= 1.0 / (1 << 24); alpha /= 2)
             {

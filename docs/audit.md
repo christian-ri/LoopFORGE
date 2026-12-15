@@ -1,5 +1,7 @@
 # Project brief audit · 2026-12-15
 
+**Historical record.** For the follow-up to these findings and the updated item-by-item comparison, see [delivery review](delivery.md).
+
 **Baseline** · LoopFORGE 0.1.0-preview.1. This review compares the original 25-section development brief with the portable application, optional host source, documentation and tests in this repository. [Prioritized work](../BACKLOG.md) is tracked separately from the [eleven-stage roadmap](../ROADMAP.md).
 
 The smallest end-to-end prototype in section 25 works for the supplied synthetic two-pipe system. The application still requires an explicitly authored hydraulic network. A port export cannot yet be used as that network. The thermal solver transports specified loads, the product screen evaluates alternatives separately, and the floor example is an independent panel. The program does not yet produce one validated building design from BIM data.

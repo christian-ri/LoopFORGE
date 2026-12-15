@@ -3,3 +3,5 @@
 
 # Preserve benchmark digests across checkouts
 examples/*.json text eol=lf
+examples/*.csv text eol=lf
+examples/*.dxf text eol=lf

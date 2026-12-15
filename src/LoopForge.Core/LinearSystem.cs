@@ -2,6 +2,42 @@ namespace LoopForge.Core;
 
 internal static class LinearSystem
 {
+    // Sparse upper triangle of C diag(slope) C^T. For monotone edges the matrix is
+    // positive definite unless a cycle has zero incremental resistance.
+    internal static double[] Sparse(List<int[]> cycles, double[] slope, double[] rhs)
+    {
+        int n = cycles.Count;
+        var rows = Enumerable.Range(0, n).Select(_ => new SortedDictionary<int, double>()).ToArray();
+        for (int e = 0; e < slope.Length; e++)
+        {
+            var active = Enumerable.Range(0, n).Where(k => cycles[k][e] != 0).ToArray();
+            foreach (int i in active)
+                foreach (int j in active.Where(j => j >= i))
+                    rows[i][j] = rows[i].GetValueOrDefault(j) + cycles[i][e] * cycles[j][e] * slope[e];
+        }
+        double scale = rows.Max(row => row.Values.Max(Math.Abs));
+        for (int i = 0; i < n; i++)
+        {
+            var pivot = rows[i][i];
+            if (!double.IsFinite(scale) || pivot <= scale * 1e-14)
+                throw new EngineeringException(Status.NON_CONVERGED, "solver.singular", "Zero or ill-conditioned sparse pivot.");
+            foreach (var (j, coefficient) in rows[i])
+            {
+                if (j == i || coefficient == 0) continue;
+                double ratio = coefficient / pivot;
+                foreach (var (k, value) in rows[i])
+                    if (k >= j) rows[j][k] = rows[j].GetValueOrDefault(k) - ratio * value;
+                rhs[j] -= ratio * rhs[i];
+            }
+        }
+        for (int i = n - 1; i >= 0; i--)
+        {
+            foreach (var (j, value) in rows[i]) if (j > i) rhs[i] -= value * rhs[j];
+            rhs[i] /= rows[i][i];
+        }
+        return rhs;
+    }
+
     // Gaussian elimination with partial pivoting for small dense systems.
     internal static double[] Solve(double[,] matrix, double[] right)
     {

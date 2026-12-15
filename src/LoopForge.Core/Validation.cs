@@ -41,10 +41,11 @@ internal static class Validation
             bool valid = e switch
             {
                 Pipe p => Positive(p.DiameterM) && Positive(p.LengthM) && double.IsFinite(p.LocalK) &&
+                    (p.HeatLoss is null || (Positive(p.HeatLoss.UaWK) && Positive(p.HeatLoss.AdjacentK))) &&
                     p.LocalK >= 0 && p.RoughnessM >= 0 && p.RoughnessM / p.DiameterM <= 0.05 &&
                     p.LengthM >= Math.Abs(n.Nodes.First(v => v.Id == p.From).ElevationM -
                                           n.Nodes.First(v => v.Id == p.To).ElevationM),
-                Pump p => Positive(p.ShutoffPa) && double.IsFinite(p.CurvePaS2M6) && p.CurvePaS2M6 >= 0,
+                Pump p => Positive(p.ShutoffPa) && Positive(p.Speed) && (p.Efficiency == null || p.Efficiency is > 0 and <= 1) && double.IsFinite(p.CurvePaS2M6) && p.CurvePaS2M6 >= 0,
                 Valve v => v.Settings is { Length: > 0 and <= 100 } &&
                     v.Settings.All(s => s != null && Key(s.Name) && Positive(s.KvM3H)) &&
                     v.Settings.Select(s => s.Name).Distinct().Count() == v.Settings.Length &&

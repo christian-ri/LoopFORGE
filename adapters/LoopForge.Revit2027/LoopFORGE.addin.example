@@ -8,4 +8,12 @@
     <VendorId>LFGE</VendorId>
     <VisibilityMode>NotVisibleInFamily</VisibilityMode>
   </AddIn>
+  <AddIn Type="Command">
+    <Assembly>REPLACE_WITH_ABSOLUTE_PATH\LoopForge.Revit2027.dll</Assembly>
+    <AddInId>7c05c58f-cb8f-43d2-8c29-7c107ffda917</AddInId>
+    <FullClassName>LoopForge.Revit2027.HighlightCommand</FullClassName>
+    <Text>LoopFORGE · Show reviewed component</Text>
+    <VendorId>LFGE</VendorId>
+    <VisibilityMode>NotVisibleInFamily</VisibilityMode>
+  </AddIn>
 </RevitAddIns>

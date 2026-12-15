@@ -1,0 +1,23 @@
+{
+  "boundary": 1,
+  "exclusions": [
+    2
+  ],
+  "anchors": [
+    {
+      "x": 0.5,
+      "y": 1.8,
+      "z": 0
+    },
+    {
+      "x": 5.9,
+      "y": 1.8,
+      "z": 0
+    }
+  ],
+  "outsideDiameterM": 0.032,
+  "insulationM": 0.02,
+  "clearanceM": 0.08,
+  "stepM": 0.1,
+  "turnPenaltyM": 0.4
+}

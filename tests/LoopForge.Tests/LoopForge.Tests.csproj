@@ -3,8 +3,8 @@
     <OutputType>Exe</OutputType>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../../src/LoopForge.Cli/LoopForge.Cli.csproj" />
-    <None Include="../../examples/*.json" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
+    <ProjectReference Include="../../src/LoopForge.Application/LoopForge.Application.csproj" />
+    <None Include="../../examples/*.json;../../examples/*.dxf;../../examples/*.csv;../cases/*.json" CopyToOutputDirectory="PreserveNewest" Link="%(Filename)%(Extension)" />
   </ItemGroup>
   <Target Name="VerifyLoopForge" AfterTargets="VSTest" DependsOnTargets="Build">
     <Exec Command="dotnet &quot;$(TargetPath)&quot;" />

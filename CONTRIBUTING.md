@@ -8,6 +8,4 @@ Only supply work you are authorized to share. Do not include proprietary models,
 
 ## GitHub Actions budget
 
-[Verify](.github/workflows/verify.yml) runs a single Linux job for portable build inputs on pushes to main and pull requests targeting main. Ordinary documentation edits, standalone feature branch pushes, tags and adapter-only changes skip that job. The embedded logo is a build input. Superseded runs for the same event, ref and platform are cancelled. Each job has an eight-minute timeout. Dependency updates are grouped by ecosystem.
-
-Use the manual workflow to select one OS for platform-specific verification. Windows and macOS are opt-in. The portable Windows job still requires a separate [Revit lab check](adapters/LoopForge.Revit2027/README.md) for host changes. Run local tests before pushing and group related changes into a single push.
+[Verify](.github/workflows/verify.yml) uses one portable Linux job on matching pull requests and main pushes. Standard macOS and Windows jobs run on qualifying public main pushes after verification. Both package and test the actual executable. Manual verification defaults to Linux only. Enable the desktop checkbox to request both packages. No desktop build validates the proprietary Revit host. [Details](docs/delivery.md#delivery-and-cost-control).

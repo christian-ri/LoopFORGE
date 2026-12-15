@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../LoopForge.Exchange/LoopForge.Exchange.csproj" />
+    <EmbeddedResource Include="../../docs/assets/LoopFORGE.svg" />
+    <EmbeddedResource Include="Report.css;Report.js" />
+  </ItemGroup>
+</Project>

@@ -1,7 +1,10 @@
 namespace LoopForge.Core;
 
 public sealed record Port(string Key, string Element, string Category, double XMetres, double YMetres, double ZMetres, string[] References);
-public sealed record Snapshot(int SchemaVersion, string Document, Port[] Ports);
+public sealed record Position(double X,double Y,double Z);
+public sealed record ModelObject(string Id,string Version,string Category,string Name,Position[] Bounds,string? Link = null);
+public sealed record Snapshot(int SchemaVersion, string Document, Port[] Ports,ModelObject[]? Context = null);
+public sealed record Highlight(string Document,string Element,string Version);
 public sealed record Connection(string A, string B);
 public sealed record PhysicalGraph(Status Status, Snapshot Input, Connection[] Connections,
     Diagnostic[] Diagnostics);
@@ -13,6 +16,10 @@ public static class Physical
     {
         if (snapshot.SchemaVersion != 1 || string.IsNullOrWhiteSpace(snapshot.Document) ||
             snapshot.Ports is not { Length: > 0 } ||
+            snapshot.Context != null && (snapshot.Context.Any(o=>o==null || string.IsNullOrWhiteSpace(o.Id) ||
+                string.IsNullOrWhiteSpace(o.Version) || o.Bounds is not {Length:0 or 8} ||
+                o.Bounds.Any(p=>p==null || !double.IsFinite(p.X+p.Y+p.Z))) ||
+                snapshot.Context.DistinctBy(o=>(o.Link,o.Id)).Count()!=snapshot.Context.Length) ||
             snapshot.Ports.Any(p => p == null || string.IsNullOrWhiteSpace(p.Element) ||
                 string.IsNullOrWhiteSpace(p.Key) || p.References == null ||
                 p.References.Any(string.IsNullOrWhiteSpace) || !double.IsFinite(p.XMetres + p.YMetres + p.ZMetres)) ||

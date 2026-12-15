@@ -1,0 +1,3 @@
+id,model,manufacturer,revision,origin,license,familyKey,widthM,heightM,ratedW,ratedExcessK,exponent,minExcessK,maxExcessK,resistancePaS2M6,connection
+TEST1,Example,Fixture,1,Synthetic,Test only,FamilyFixture,1,0.6,2200,50,1.3,15,55,3e12,side
+TEST2,Invalid,Fixture,1,Synthetic,Test only,FamilyFixture,1,0.6,-5,50,1.3,15,55,3e12,side

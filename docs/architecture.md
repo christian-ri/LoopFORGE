@@ -6,17 +6,18 @@
 
 At intake, commit `8886248` contained only Git line-ending policy. There were no dependencies, build targets, domain models, releases or prior architecture to preserve. The inspection host was macOS arm64 with SDKs 6 and 7. A separate .NET 10 SDK can run the cross-platform solution. Windows, Visual Studio and a licensed Revit test host are separate verification environments.
 
-Start with two assemblies plus tests. The arrows below denote compile-time dependencies. Keep future capabilities in logical modules until an independent release, platform, data licence or performance constraint warrants separation.
+The current compile-time dependencies keep the host outside the portable solution.
 
 ```text
-CLI (file I/O, JSON, reporting) ──→ Core (SI records, diagnostics,
-                                       topology, laws, solve, balance)
-Tests ───────────────────────────→ both
-Future Revit UI → versioned adapter → application use cases → Core
-Future product and rules providers → versioned contracts ← use cases
+Desktop (Avalonia) ──┐
+CLI ─────────────────┼→ Application → Exchange (IFC, DXF) → Core
+Portable tests ──────┘          └──────────────────────────→ Core
+Revit adapter (Windows lab only) ───────────────────────────→ Core
 ```
 
-Core owns no Autodesk types, files, UI state, clock or database. A case specifies a fluid, reference node, nodes, typed two-port edges and optional design data. Inputs are snapshots, treated as immutable. A solve reads one snapshot. Balancing varies a copy of the valve choices, retaining the original run. Results carry stable IDs, residuals, settings and diagnostics. The CLI envelopes them with input, digest and software version. Renderers read that same result. Serialization contracts and units are documented in [the case format](case-format.md). Interpret status independently of engineering approval.
+The application layer freezes calculation data and coordinates revisions, reporting and file exchange. Exchange isolates xBIM and IxMilia.Dxf. [Interchange rules](exchange.md) describe supported geometry. Host selections use files and document identity. No background process owns a live host document.
+
+Core owns no Autodesk types, files, UI state, clock or database. A case specifies a fluid, reference node, nodes, typed two-port edges and optional design data. Inputs are snapshots, treated as immutable. A solve reads one snapshot. Balancing varies a copy of the valve choices, retaining the original run. Results carry stable IDs, residuals, settings and diagnostics. The application envelopes them with input, digest and software version. Renderers read that same result. Serialization contracts and units are documented in [the case format](case-format.md). Interpret status independently of engineering approval.
 
 ## Related graphs
 

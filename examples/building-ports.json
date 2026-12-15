@@ -1,0 +1,336 @@
+{
+  "schemaVersion": 1,
+  "document": "SYN-network-01",
+  "ports": [
+    {
+      "key": "H-01-N01",
+      "element": "asset-H-01",
+      "category": "Synthetic",
+      "xMetres": 0,
+      "yMetres": 0,
+      "zMetres": 0,
+      "references": [
+        "R-01-N01"
+      ]
+    },
+    {
+      "key": "R-01-N01",
+      "element": "asset-R-01",
+      "category": "Synthetic",
+      "xMetres": 0,
+      "yMetres": 0,
+      "zMetres": 0,
+      "references": [
+        "H-01-N01"
+      ]
+    },
+    {
+      "key": "H-01-N02",
+      "element": "asset-H-01",
+      "category": "Synthetic",
+      "xMetres": 1,
+      "yMetres": 0,
+      "zMetres": 0,
+      "references": [
+        "P-01-N02"
+      ]
+    },
+    {
+      "key": "P-01-N02",
+      "element": "asset-P-01",
+      "category": "Synthetic",
+      "xMetres": 1,
+      "yMetres": 0,
+      "zMetres": 0,
+      "references": [
+        "H-01-N02"
+      ]
+    },
+    {
+      "key": "P-01-N03",
+      "element": "asset-P-01",
+      "category": "Synthetic",
+      "xMetres": 2,
+      "yMetres": 0,
+      "zMetres": 0,
+      "references": [
+        "S-01-N03"
+      ]
+    },
+    {
+      "key": "S-01-N03",
+      "element": "asset-S-01",
+      "category": "Synthetic",
+      "xMetres": 2,
+      "yMetres": 0,
+      "zMetres": 0,
+      "references": [
+        "P-01-N03"
+      ]
+    },
+    {
+      "key": "joint-S-0",
+      "element": "joint-S",
+      "category": "Synthetic",
+      "xMetres": 3,
+      "yMetres": 0,
+      "zMetres": 2,
+      "references": [
+        "S-01-S"
+      ]
+    },
+    {
+      "key": "S-01-S",
+      "element": "asset-S-01",
+      "category": "Synthetic",
+      "xMetres": 3,
+      "yMetres": 0,
+      "zMetres": 2,
+      "references": [
+        "joint-S-0"
+      ]
+    },
+    {
+      "key": "joint-S-1",
+      "element": "joint-S",
+      "category": "Synthetic",
+      "xMetres": 3,
+      "yMetres": 0,
+      "zMetres": 2,
+      "references": [
+        "S-11-S"
+      ]
+    },
+    {
+      "key": "S-11-S",
+      "element": "asset-S-11",
+      "category": "Synthetic",
+      "xMetres": 3,
+      "yMetres": 0,
+      "zMetres": 2,
+      "references": [
+        "joint-S-1"
+      ]
+    },
+    {
+      "key": "joint-S-2",
+      "element": "joint-S",
+      "category": "Synthetic",
+      "xMetres": 3,
+      "yMetres": 0,
+      "zMetres": 2,
+      "references": [
+        "S-12-S"
+      ]
+    },
+    {
+      "key": "S-12-S",
+      "element": "asset-S-12",
+      "category": "Synthetic",
+      "xMetres": 3,
+      "yMetres": 0,
+      "zMetres": 2,
+      "references": [
+        "joint-S-2"
+      ]
+    },
+    {
+      "key": "S-11-A1",
+      "element": "asset-S-11",
+      "category": "Synthetic",
+      "xMetres": 4,
+      "yMetres": 0,
+      "zMetres": 2,
+      "references": [
+        "V-11-A1"
+      ]
+    },
+    {
+      "key": "V-11-A1",
+      "element": "asset-V-11",
+      "category": "Synthetic",
+      "xMetres": 4,
+      "yMetres": 0,
+      "zMetres": 2,
+      "references": [
+        "S-11-A1"
+      ]
+    },
+    {
+      "key": "V-11-A2",
+      "element": "asset-V-11",
+      "category": "Synthetic",
+      "xMetres": 5,
+      "yMetres": 0,
+      "zMetres": 2,
+      "references": [
+        "E-11-A2"
+      ]
+    },
+    {
+      "key": "E-11-A2",
+      "element": "asset-E-11",
+      "category": "Synthetic",
+      "xMetres": 5,
+      "yMetres": 0,
+      "zMetres": 2,
+      "references": [
+        "V-11-A2"
+      ]
+    },
+    {
+      "key": "E-11-A3",
+      "element": "asset-E-11",
+      "category": "Synthetic",
+      "xMetres": 6,
+      "yMetres": 0,
+      "zMetres": 2,
+      "references": [
+        "R-11-A3"
+      ]
+    },
+    {
+      "key": "R-11-A3",
+      "element": "asset-R-11",
+      "category": "Synthetic",
+      "xMetres": 6,
+      "yMetres": 0,
+      "zMetres": 2,
+      "references": [
+        "E-11-A3"
+      ]
+    },
+    {
+      "key": "S-12-B1",
+      "element": "asset-S-12",
+      "category": "Synthetic",
+      "xMetres": 7,
+      "yMetres": 0,
+      "zMetres": 4,
+      "references": [
+        "V-12-B1"
+      ]
+    },
+    {
+      "key": "V-12-B1",
+      "element": "asset-V-12",
+      "category": "Synthetic",
+      "xMetres": 7,
+      "yMetres": 0,
+      "zMetres": 4,
+      "references": [
+        "S-12-B1"
+      ]
+    },
+    {
+      "key": "V-12-B2",
+      "element": "asset-V-12",
+      "category": "Synthetic",
+      "xMetres": 8,
+      "yMetres": 0,
+      "zMetres": 4,
+      "references": [
+        "E-12-B2"
+      ]
+    },
+    {
+      "key": "E-12-B2",
+      "element": "asset-E-12",
+      "category": "Synthetic",
+      "xMetres": 8,
+      "yMetres": 0,
+      "zMetres": 4,
+      "references": [
+        "V-12-B2"
+      ]
+    },
+    {
+      "key": "E-12-B3",
+      "element": "asset-E-12",
+      "category": "Synthetic",
+      "xMetres": 9,
+      "yMetres": 0,
+      "zMetres": 4,
+      "references": [
+        "R-12-B3"
+      ]
+    },
+    {
+      "key": "R-12-B3",
+      "element": "asset-R-12",
+      "category": "Synthetic",
+      "xMetres": 9,
+      "yMetres": 0,
+      "zMetres": 4,
+      "references": [
+        "E-12-B3"
+      ]
+    },
+    {
+      "key": "joint-R-0",
+      "element": "joint-R",
+      "category": "Synthetic",
+      "xMetres": 10,
+      "yMetres": 0,
+      "zMetres": 2,
+      "references": [
+        "R-11-R"
+      ]
+    },
+    {
+      "key": "R-11-R",
+      "element": "asset-R-11",
+      "category": "Synthetic",
+      "xMetres": 10,
+      "yMetres": 0,
+      "zMetres": 2,
+      "references": [
+        "joint-R-0"
+      ]
+    },
+    {
+      "key": "joint-R-1",
+      "element": "joint-R",
+      "category": "Synthetic",
+      "xMetres": 10,
+      "yMetres": 0,
+      "zMetres": 2,
+      "references": [
+        "R-12-R"
+      ]
+    },
+    {
+      "key": "R-12-R",
+      "element": "asset-R-12",
+      "category": "Synthetic",
+      "xMetres": 10,
+      "yMetres": 0,
+      "zMetres": 2,
+      "references": [
+        "joint-R-1"
+      ]
+    },
+    {
+      "key": "joint-R-2",
+      "element": "joint-R",
+      "category": "Synthetic",
+      "xMetres": 10,
+      "yMetres": 0,
+      "zMetres": 2,
+      "references": [
+        "R-01-R"
+      ]
+    },
+    {
+      "key": "R-01-R",
+      "element": "asset-R-01",
+      "category": "Synthetic",
+      "xMetres": 10,
+      "yMetres": 0,
+      "zMetres": 2,
+      "references": [
+        "joint-R-2"
+      ]
+    }
+  ]
+}

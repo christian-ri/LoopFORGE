@@ -18,7 +18,7 @@ public sealed class EngineeringException(Status status, string code, string mess
 
 public sealed record Fluid(double DensityKgM3, double ViscosityPaS, double HeatCapacityJKgK);
 public sealed record Node(string Id, double ElevationM);
-public sealed record BimReference(string Document, string Element, string? LinkInstance = null);
+public sealed record BimReference(string Document, string Element, string? LinkInstance = null,string? Version = null);
 public sealed record Network(int SchemaVersion, string Name, string Origin, Fluid Fluid,
     string ReferenceNode, Node[] Nodes, Link[] Links, double? TargetTolerance = null);
 
@@ -33,11 +33,12 @@ public abstract record Link(string Id, string From, string To)
     public BimReference? Bim { get; init; }
 }
 
+public sealed record ExchangeLoss(double UaWK, double AdjacentK);
 public sealed record Pipe(string Id, string From, string To, double LengthM, double DiameterM,
-    double RoughnessM, double LocalK) : Link(Id, From, To);
+    double RoughnessM, double LocalK, ExchangeLoss? HeatLoss = null) : Link(Id, From, To);
 
 public sealed record Pump(string Id, string From, string To, double ShutoffPa,
-    double CurvePaS2M6) : Link(Id, From, To);
+    double CurvePaS2M6, double Speed = 1, double? Efficiency = null) : Link(Id, From, To);
 
 public sealed record Setting(string Name, double KvM3H);
 public sealed record Valve(string Id, string From, string To, string Selected, Setting[] Settings)
@@ -60,5 +61,5 @@ public sealed record Solution(int Iterations, int CycleCount, double MaxLoopResi
     public double MaxRelativeError => Links.Max(l => Math.Abs(l.RelativeError ?? 0));
 }
 
-public sealed record Study(Status Status, Solution Baseline, Solution Result,
-    int Candidates, Diagnostic[] Diagnostics);
+public sealed record Study(Status Status, Solution? Baseline, Solution Result,
+    int Candidates, Diagnostic[] Diagnostics, int Rejected = 0, int Unresolved = 0);

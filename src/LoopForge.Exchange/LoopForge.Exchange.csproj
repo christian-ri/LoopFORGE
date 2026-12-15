@@ -1,0 +1,7 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../LoopForge.Core/LoopForge.Core.csproj" />
+    <PackageReference Include="Xbim.Ifc" Version="6.1.605" />
+    <PackageReference Include="IxMilia.Dxf" Version="0.8.4" />
+  </ItemGroup>
+</Project>

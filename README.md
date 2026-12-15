@@ -2,11 +2,19 @@
 
 # LoopFORGE
 
-**Flow Optimization, Routing and Graph Engineering** is a manufacturer-independent C# research prototype for closed hydronic heating networks. The portable core works without Revit. A separate experimental Revit command exports physical piping ports for review.
+**Flow Optimization, Routing and Graph Engineering** is a manufacturer-independent C# research prototype for closed hydronic heating networks. A standalone desktop app for macOS on Apple Silicon and Windows x64 shares its calculation and exchange libraries with the CLI. Experimental Revit commands export selected piping ports and support reviewed element selection.
 
 The example below compares nine settings of two valves, solves pressure and flow for each, mixes return temperatures and shows the selected operating point in a local interactive report. All example data are synthetic. This preview carries no engineering approval, standards certification or authorization for construction.
 
-See the [prioritized backlog](BACKLOG.md) for the comparison with the original project brief, known limitations and acceptance criteria. The [audit cases](docs/audit.md) include a two-pump case that the current balancing search misses.
+See the [prioritized backlog](BACKLOG.md) for the comparison with the original project brief, known limitations and acceptance criteria. The [current delivery review](docs/delivery.md) covers each P0–P2 item and the [historical audit](docs/audit.md) records the first five findings.
+
+## Desktop preview
+
+Download the two platform archives from a successful [main workflow](https://github.com/christian-ri/LoopFORGE/actions/workflows/verify.yml) within three days. Extract the complete archive. Launch LoopFORGE.app or LoopFORGE.Desktop.exe. These are development builds with a bundled runtime. Apple notarization and Windows publisher signing remain open.
+
+[Desktop workflow and CLI studies](docs/delivery.md) · [IFC and DXF exchange](docs/exchange.md) · [Revit lab](adapters/LoopForge.Revit2027/README.md)
+
+![Desktop with synthetic two-pipe study](docs/assets/desktop.png)
 
 ## Run locally
 
@@ -15,6 +23,7 @@ Use a [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0). Op
 ```sh
 dotnet build -c Release
 dotnet test -c Release
+dotnet run --project src/LoopForge.Desktop -c Release
 dotnet run --project src/LoopForge.Cli -c Release -- examples/two-pipe.json artifacts/demo --balance --design examples/products.json --floor examples/floor.json --work examples/work.json --readings examples/readings.json --lang en
 ```
 
@@ -22,6 +31,9 @@ Open `artifacts/demo/report.html` in a browser. Switch between the two states, s
 
 | Output | Contents |
 | --- | --- |
+| `project.loopforge` | Reopen the calculation, with its options and accepted bore |
+| `schedule.xlsx`, `schedule.csv`, `network.graphml` | Component data, operating point and topology |
+| `panel.ifc`, `panel.dxf` | Optional reference curves in metres |
 | `results.json` | Input snapshot and SHA-256, software version, hydraulic and thermal states, options, constraints, diagnostics and field comparisons |
 | `network.svg`, `initial.svg` | Final and pre-adjustment connectivity and operating points. Initial diagram requires balancing. |
 | `panel.svg` | Optional standalone rectangular panel preview. No connection to the reference network is implied. |
@@ -40,7 +52,7 @@ The Python check uses only the standard library and brackets a scalar pressure d
 
 ### Read the result
 
-For the two-pipe fixture, design loads of 1,260 W and 840 W at a 10 K water drop imply 108 and 72 L/h. The best tested settings are both II. The pump provides about 14 kPa at 180 L/h. These numbers belong only to the fixture. The input describes a constant-property liquid. The thermal model imposes loads and separately screens radiator capacity.
+For the two-pipe fixture, design loads of 1,260 W and 840 W at a 10 K water drop imply 108 and 72 L/h. The best tested settings are both II. The pump provides about 14 kPa at 180 L/h. These numbers belong only to the fixture. The input describes a constant-property liquid. Where curves are available, the thermal model limits withdrawn heat to the available capacity. Without them the load remains an unverified assumption.
 
 The hydraulic status concerns the requested solve or balance. The overall run may still require review. Exit 0 means the calculation completed, including explicit review states. Exit 1 indicates an input, execution or solver exception with a diagnostic on stderr. Exit 2 indicates a produced report containing an unresolved or infeasible study. Always check individual statuses, diagnostics and residuals.
 

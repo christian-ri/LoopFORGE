@@ -3,7 +3,7 @@ using System.Text;
 using System.Net;
 using LoopForge.Core;
 
-namespace LoopForge.Cli;
+namespace LoopForge.Application;
 
 public static class Graphics
 {
@@ -64,7 +64,7 @@ public static class Graphics
         return used.Count == n.Links.Length ? [.. paths.OrderByDescending(row => row.Any(p => p.Edge is Pump))] : null;
     }
 
-    public static string Network(Network n, Solution solved, bool de)
+    public static string Network(Network n, Solution solved, bool de, Status? status = null)
     {
         var flows = solved.Links.ToDictionary(f => f.Id);
         var rows = Rows(n, out var from, out var to);
@@ -73,7 +73,7 @@ public static class Graphics
         int margin = table ? 180 : 90;
         int width = Math.Max(940, rows.Max(r => r.Count) * 218 + margin * 2);
         int right = width - margin;
-        int height = rows.Count * 142 + 12;
+        int height = rows.Count * 142 + 12 + (status == null ? 0 : 28);
         var svg = Canvas(width, height, n.Name);
         void Text(int x, int y, string value, int size, string color = Ink, int weight = 500)
         {
@@ -84,7 +84,7 @@ public static class Graphics
         void Dot(int x, int y) => svg.Append($"<circle cx='{x}' cy='{y}' r='4.5' fill='{Ink}'/>");
         if (!table)
         {
-            int last = height - 83;
+            int last = 71 + (rows.Count - 1) * 142;
             svg.Append($"<path d='M{margin} 71V{last}M{right} 71V{last}' stroke='{Ink}' stroke-width='3'/>");
         }
         for (int row = 0; row < rows.Count; row++)
@@ -135,6 +135,7 @@ public static class Graphics
             }
             Dot(right, y);
         }
+        if (status != null) svg.Append($"<text x='{width/2}' y='{height-12}' font-size='15'>{status} · NOT_VERIFIED · {Escape(de ? "Keine Montagefreigabe" : "No installation release")}</text>");
         return svg.Append("</svg>").ToString();
     }
 }

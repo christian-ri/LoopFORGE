@@ -4,8 +4,6 @@
     <AssemblyName>loopforge</AssemblyName>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../LoopForge.Core/LoopForge.Core.csproj" />
-    <EmbeddedResource Include="../../docs/assets/LoopFORGE.svg" />
-    <EmbeddedResource Include="Report.css;Report.js" />
+    <ProjectReference Include="../LoopForge.Application/LoopForge.Application.csproj" />
   </ItemGroup>
 </Project>

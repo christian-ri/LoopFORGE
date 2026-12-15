@@ -4,23 +4,785 @@
   "version": 1,
   "metadata": {
     "component": {
-      "type": "application", "bom-ref": "loopforge", "name": "LoopFORGE", "version": "0.1.0-preview.1",
-      "description": "Portable CLI reference build on macOS arm64. Excludes optional Revit host and build tools."
+      "type": "application",
+      "name": "LoopFORGE Desktop",
+      "version": "0.2.0-preview.1",
+      "description": "NuGet restore including build and cross-platform packages plus osx-arm64"
     }
   },
   "components": [
-    { "type": "library", "bom-ref": "core", "name": "LoopForge.Core", "version": "0.1.0-preview.1" },
     {
-      "type": "framework", "bom-ref": "net10", "name": "Microsoft.NETCore.App", "version": "10.0.16",
-      "licenses": [{"license":{"id":"MIT"}}],
-      "description": "Platform and System.Text.Json. Retain the runtime's separate third-party notices."
+      "type": "library",
+      "name": "Avalonia.Angle.Windows.Natives",
+      "version": "2.1.25547.20250602",
+      "purl": "pkg:nuget/Avalonia.Angle.Windows.Natives/2.1.25547.20250602",
+      "bom-ref": "Avalonia.Angle.Windows.Natives/2.1.25547.20250602",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "2c4fe510d007a6d9b3eaddd3fc0a09c2786975afb1b3b3eaae2346cdd71f83c3"
+        }
+      ]
     },
-    { "type": "file", "bom-ref": "logo", "name": "LoopFORGE.svg", "description": "User-supplied artwork, distribution terms pending." }
-  ],
-  "dependencies": [
-    {"ref":"loopforge","dependsOn":["core","net10","logo"]},
-    {"ref":"core","dependsOn":["net10"]},
-    {"ref":"net10","dependsOn":[]},
-    {"ref":"logo","dependsOn":[]}
+    {
+      "type": "library",
+      "name": "Avalonia.BuildServices",
+      "version": "11.3.2",
+      "purl": "pkg:nuget/Avalonia.BuildServices/11.3.2",
+      "bom-ref": "Avalonia.BuildServices/11.3.2",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "eb0c74ead8d229640e957d9ccdda7a5a1d27bb055aa71e6a7ffb3c423e707b8d"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "Avalonia.Desktop",
+      "version": "11.3.23",
+      "purl": "pkg:nuget/Avalonia.Desktop/11.3.23",
+      "bom-ref": "Avalonia.Desktop/11.3.23",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "84872214704d362b8865e7ec36dde9285d5f5bbcc69d708abc6e2b861adcfdfb"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "Avalonia.Fonts.Inter",
+      "version": "11.3.23",
+      "purl": "pkg:nuget/Avalonia.Fonts.Inter/11.3.23",
+      "bom-ref": "Avalonia.Fonts.Inter/11.3.23",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "a28145bbbe1aade8d18e14d57de23817828f8e7435493eaf0711d7ef478c36b0"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "Avalonia.FreeDesktop",
+      "version": "11.3.23",
+      "purl": "pkg:nuget/Avalonia.FreeDesktop/11.3.23",
+      "bom-ref": "Avalonia.FreeDesktop/11.3.23",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "97ecedb736757c276ba6b37d3126c0316f1337f056972b403bf94c45a4d0d999"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "Avalonia.Native",
+      "version": "11.3.23",
+      "purl": "pkg:nuget/Avalonia.Native/11.3.23",
+      "bom-ref": "Avalonia.Native/11.3.23",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "3ce55f2c9493a4d7b2aed1baa8fa27638336407e32bbf692f0ddfc9b34687bf0"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "Avalonia.Remote.Protocol",
+      "version": "11.3.23",
+      "purl": "pkg:nuget/Avalonia.Remote.Protocol/11.3.23",
+      "bom-ref": "Avalonia.Remote.Protocol/11.3.23",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "260574660f1ff878fd6d94e657fcdbdb4dffabb7c27785083cdedf08064adcfc"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "Avalonia.Skia",
+      "version": "11.3.23",
+      "purl": "pkg:nuget/Avalonia.Skia/11.3.23",
+      "bom-ref": "Avalonia.Skia/11.3.23",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "acf3903dd6631e4bf013bef1211a551f392b5726f1589971f47fbbacc7dc8c9f"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "Avalonia.Themes.Fluent",
+      "version": "11.3.23",
+      "purl": "pkg:nuget/Avalonia.Themes.Fluent/11.3.23",
+      "bom-ref": "Avalonia.Themes.Fluent/11.3.23",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "1ec983d3638bce88bdb9b26546e86646a648a2ab13d65ef70d441bd5c4f1000a"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "Avalonia.Win32",
+      "version": "11.3.23",
+      "purl": "pkg:nuget/Avalonia.Win32/11.3.23",
+      "bom-ref": "Avalonia.Win32/11.3.23",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "2d103441508894ad739753ba1744c283692d720eca5b9cf8b88856d6a5b7ae18"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "Avalonia.X11",
+      "version": "11.3.23",
+      "purl": "pkg:nuget/Avalonia.X11/11.3.23",
+      "bom-ref": "Avalonia.X11/11.3.23",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "91219e89694daef6fb3ac9a72785abbc99dbff57d5d0dfd02ec8e4a1e8d70ebd"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "Avalonia",
+      "version": "11.3.23",
+      "purl": "pkg:nuget/Avalonia/11.3.23",
+      "bom-ref": "Avalonia/11.3.23",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "7e46511fa687ea6e78d36f595d3864d3b4908fc71db0ac46a1da98b494e3bc74"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "HarfBuzzSharp.NativeAssets.Linux",
+      "version": "8.3.1.1",
+      "purl": "pkg:nuget/HarfBuzzSharp.NativeAssets.Linux/8.3.1.1",
+      "bom-ref": "HarfBuzzSharp.NativeAssets.Linux/8.3.1.1",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "b016decfa7dcf5ac5572c05b2076e9421fcc33934794c2604aee85cae6735725"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "HarfBuzzSharp.NativeAssets.macOS",
+      "version": "8.3.1.1",
+      "purl": "pkg:nuget/HarfBuzzSharp.NativeAssets.macOS/8.3.1.1",
+      "bom-ref": "HarfBuzzSharp.NativeAssets.macOS/8.3.1.1",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "84adb429b5f63a97b020ee6a1b9816c39221e86a0b7080e014ea822488d747f4"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "HarfBuzzSharp.NativeAssets.WebAssembly",
+      "version": "8.3.1.1",
+      "purl": "pkg:nuget/HarfBuzzSharp.NativeAssets.WebAssembly/8.3.1.1",
+      "bom-ref": "HarfBuzzSharp.NativeAssets.WebAssembly/8.3.1.1",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "98b2a82ea238ed91d7a9330bc0fd540a6edf683a6d51f42e90dbddabac3fc71c"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "HarfBuzzSharp.NativeAssets.Win32",
+      "version": "8.3.1.1",
+      "purl": "pkg:nuget/HarfBuzzSharp.NativeAssets.Win32/8.3.1.1",
+      "bom-ref": "HarfBuzzSharp.NativeAssets.Win32/8.3.1.1",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "526e22c0b773f57b5a0d202cb6135975ebfa74c8b2ece0681ceae8accacc632a"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "HarfBuzzSharp",
+      "version": "8.3.1.1",
+      "purl": "pkg:nuget/HarfBuzzSharp/8.3.1.1",
+      "bom-ref": "HarfBuzzSharp/8.3.1.1",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "eb5e32bfa6caf729e17549ef5b8c08920a417b6b2a4e1dbc53d7036737613dcd"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "IxMilia.Dxf",
+      "version": "0.8.4",
+      "purl": "pkg:nuget/IxMilia.Dxf/0.8.4",
+      "bom-ref": "IxMilia.Dxf/0.8.4",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "3b08f5b604c958ea6c29f107f751d75abdf3328713ec586bc4fdbf0302e24c81"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "MicroCom.Runtime",
+      "version": "0.11.0",
+      "purl": "pkg:nuget/MicroCom.Runtime/0.11.0",
+      "bom-ref": "MicroCom.Runtime/0.11.0",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "55dc293f97ec725bcda89ba9a5a3afc04c2fda87e7008e594b3d95f9411d2c5d"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "Microsoft.Database.ManagedEsent",
+      "version": "2.0.3",
+      "purl": "pkg:nuget/Microsoft.Database.ManagedEsent/2.0.3",
+      "bom-ref": "Microsoft.Database.ManagedEsent/2.0.3",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "49a473b41ebcf3597b71d89b1240e8c9d31f79f8f74acb3136b0895efb2a6131"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "Microsoft.Extensions.DependencyInjection.Abstractions",
+      "version": "10.0.9",
+      "purl": "pkg:nuget/Microsoft.Extensions.DependencyInjection.Abstractions/10.0.9",
+      "bom-ref": "Microsoft.Extensions.DependencyInjection.Abstractions/10.0.9",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "633429180b2b8cb535f2cd35e8b98cec33092a69743332a5d5b3cf609fdeac49"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "Microsoft.Extensions.DependencyInjection",
+      "version": "10.0.9",
+      "purl": "pkg:nuget/Microsoft.Extensions.DependencyInjection/10.0.9",
+      "bom-ref": "Microsoft.Extensions.DependencyInjection/10.0.9",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "608aa00e49f04eae3c5fcf0899dadf6afded990ead67020e62c2ede9d4f8d0cf"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "Microsoft.Extensions.Logging.Abstractions",
+      "version": "10.0.9",
+      "purl": "pkg:nuget/Microsoft.Extensions.Logging.Abstractions/10.0.9",
+      "bom-ref": "Microsoft.Extensions.Logging.Abstractions/10.0.9",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "b2edaafce66e1bb9c1df09d44d57229b2de81d275eb458788619a32377ffca6f"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "Microsoft.Extensions.Options",
+      "version": "10.0.9",
+      "purl": "pkg:nuget/Microsoft.Extensions.Options/10.0.9",
+      "bom-ref": "Microsoft.Extensions.Options/10.0.9",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "fdf735835483248f359ce6514bb5b82d92000b4b2c99ab2a69686024afbdad1b"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "Microsoft.Extensions.Primitives",
+      "version": "10.0.9",
+      "purl": "pkg:nuget/Microsoft.Extensions.Primitives/10.0.9",
+      "bom-ref": "Microsoft.Extensions.Primitives/10.0.9",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "5843ed9a511ec66e904854782139411ee503e7f6ea31f79c3b115ee6191b00f5"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "Microsoft.NETCore.App.Runtime.osx-arm64",
+      "version": "10.0.16",
+      "purl": "pkg:nuget/Microsoft.NETCore.App.Runtime.osx-arm64/10.0.16",
+      "bom-ref": "Microsoft.NETCore.App.Runtime.osx-arm64/10.0.16",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "b5abaf56d9c784e9e07571b513cd2c5ad51cfb637c745320e915e4096805386f"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "SkiaSharp.NativeAssets.Linux",
+      "version": "2.88.9",
+      "purl": "pkg:nuget/SkiaSharp.NativeAssets.Linux/2.88.9",
+      "bom-ref": "SkiaSharp.NativeAssets.Linux/2.88.9",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "990fe805aa9147bd567d2eba9890af71cdee296ec23441e83cdd898a50dbc3f0"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "SkiaSharp.NativeAssets.macOS",
+      "version": "2.88.9",
+      "purl": "pkg:nuget/SkiaSharp.NativeAssets.macOS/2.88.9",
+      "bom-ref": "SkiaSharp.NativeAssets.macOS/2.88.9",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "aaf1ae0268d71a318a33338f06f3fd55645538809219beda3557a353494b7bf8"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "SkiaSharp.NativeAssets.WebAssembly",
+      "version": "2.88.9",
+      "purl": "pkg:nuget/SkiaSharp.NativeAssets.WebAssembly/2.88.9",
+      "bom-ref": "SkiaSharp.NativeAssets.WebAssembly/2.88.9",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "be014be0f772dced51281a7e4fd3775b89e41fdcaead9d2cba8f2ede03e69a16"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "SkiaSharp.NativeAssets.Win32",
+      "version": "2.88.9",
+      "purl": "pkg:nuget/SkiaSharp.NativeAssets.Win32/2.88.9",
+      "bom-ref": "SkiaSharp.NativeAssets.Win32/2.88.9",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "90fe573391a0c0719f3497dee13db23b934866d885ef50dda74a5dd6f1b957fe"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "SkiaSharp",
+      "version": "2.88.9",
+      "purl": "pkg:nuget/SkiaSharp/2.88.9",
+      "bom-ref": "SkiaSharp/2.88.9",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "8d9ff89d55d826daf3f5205feac61cfecd05c52ed178860ce24324ae1652fb6e"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "Tmds.DBus.Protocol",
+      "version": "0.21.3",
+      "purl": "pkg:nuget/Tmds.DBus.Protocol/0.21.3",
+      "bom-ref": "Tmds.DBus.Protocol/0.21.3",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "1d51081d27927b6f5eae01f1b0dbd662ede8ec08bc5592a8d3dc859fe9a24e72"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "Xbim.Common",
+      "version": "6.1.605",
+      "purl": "pkg:nuget/Xbim.Common/6.1.605",
+      "bom-ref": "Xbim.Common/6.1.605",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "fd8ed9c30c12ebad09844c51a92ac8c0574205830d7e6c8a825fea4c085e6c27"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "CDDL-1.0"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "Xbim.Ifc",
+      "version": "6.1.605",
+      "purl": "pkg:nuget/Xbim.Ifc/6.1.605",
+      "bom-ref": "Xbim.Ifc/6.1.605",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "e26abf8f336507261281122d41779f9fcc583ed29ce2e3e126f4ff0da73bf57a"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "CDDL-1.0"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "Xbim.Ifc2x3",
+      "version": "6.1.605",
+      "purl": "pkg:nuget/Xbim.Ifc2x3/6.1.605",
+      "bom-ref": "Xbim.Ifc2x3/6.1.605",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "48d3a974f42e89963a4aaaafdbd792aa2a8c5dafa57ad3ef30d9eea01d16eacd"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "CDDL-1.0"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "Xbim.Ifc4",
+      "version": "6.1.605",
+      "purl": "pkg:nuget/Xbim.Ifc4/6.1.605",
+      "bom-ref": "Xbim.Ifc4/6.1.605",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "74389cb93652585cedce03c929d64c68a6e7e1cc8a0e82c2c70b17ad2c37cb7b"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "CDDL-1.0"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "Xbim.Ifc4x3",
+      "version": "6.1.605",
+      "purl": "pkg:nuget/Xbim.Ifc4x3/6.1.605",
+      "bom-ref": "Xbim.Ifc4x3/6.1.605",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "bccaa1059cc0ffbd658c41b79790a0329a610d5d11cc728bfcda978ed2e5769c"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "CDDL-1.0"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "Xbim.IO.Esent",
+      "version": "6.1.605",
+      "purl": "pkg:nuget/Xbim.IO.Esent/6.1.605",
+      "bom-ref": "Xbim.IO.Esent/6.1.605",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "c78339b5e0089bea3e79c64deebdaa301f67057667a19817e0495fa2f54bd510"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "CDDL-1.0"
+          }
+        }
+      ]
+    },
+    {
+      "type": "library",
+      "name": "Xbim.IO.MemoryModel",
+      "version": "6.1.605",
+      "purl": "pkg:nuget/Xbim.IO.MemoryModel/6.1.605",
+      "bom-ref": "Xbim.IO.MemoryModel/6.1.605",
+      "hashes": [
+        {
+          "alg": "SHA-256",
+          "content": "87e1981b17dc62d3f05c4ba4022049f5ad9a8faa773af4b5644b70ec8b2f9351"
+        }
+      ],
+      "licenses": [
+        {
+          "license": {
+            "id": "CDDL-1.0"
+          }
+        }
+      ]
+    }
   ]
 }

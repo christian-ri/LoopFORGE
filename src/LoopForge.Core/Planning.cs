@@ -3,7 +3,7 @@ namespace LoopForge.Core;
 public sealed record TaskSpec(string Id, string Phase, string Title, string[] Components, string[] Requires);
 public sealed record WorkPlan(int SchemaVersion, string Origin, TaskSpec[] Tasks);
 public sealed record WorkItem(TaskSpec Definition, int Stage, Status Inspection, Flow[] Calculated);
-public sealed record WorkSchedule(Status Status, WorkItem[] Items, string[] Unassigned);
+public sealed record WorkSchedule(Status Status, WorkItem[] Items, string[] Unassigned, bool Blocked = true, string[]? Reasons = null);
 
 public static class Planning
 {

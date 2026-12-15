@@ -2,11 +2,12 @@ namespace LoopForge.Core;
 
 public sealed record Radiator(string Id, string Model, string? Manufacturer, string Revision, string Origin,
     string License, string Verification, string? FamilyKey, double WidthM, double HeightM, double RatedW,
-    double RatedExcessK, double Exponent, double MinExcessK, double MaxExcessK);
-public sealed record Location(string Emitter, string Room, double RoomK, double ClearWidthM, double ClearHeightM);
+    double RatedExcessK, double Exponent, double MinExcessK, double MaxExcessK,
+    ProductEvidence? Evidence = null, double? ResistancePaS2M6 = null, string? Connection = null);
+public sealed record Location(string Emitter, string Room, double RoomK, double ClearWidthM, double ClearHeightM, string? Connection = null, string? Preferred = null);
 public sealed record PipeOption(double DiameterM, double CostPerM);
 public sealed record DesignInput(int SchemaVersion, Radiator[] Products, Location[] Rooms, string[] SizePipes,
-    PipeOption[] Options, double MaxVelocityMS, double MaxGradientPaM, string Currency);
+    PipeOption[] Options, double MaxVelocityMS, double MaxGradientPaM, string Currency, DateOnly? EffectiveDate = null);
 public sealed record SizedEmitter(string Emitter, string Room, string? Product, double? OutputW, double LoadW);
 public sealed record Alternative(double DiameterM, double PipeCost, double PumpHydraulicW, double MaxFlowError,
     double PeakVelocityMS, double PeakGradientPaM, string[] Rejections, Flow[] Settings, SizedEmitter[] Radiators);
@@ -27,7 +28,7 @@ public static class Design
             : new(room.Emitter, room.Room, choices[0].Id, choices[0].Output, load);
     }
 
-    public static DesignResult Explore(Network n, DesignInput input)
+    public static void Validate(Network n, DesignInput input)
     {
         Validation.Check(n);
         var pipes = n.Links.OfType<Pipe>().ToDictionary(p => p.Id);
@@ -50,13 +51,28 @@ public static class Design
             !Positive(input.MaxVelocityMS, input.MaxGradientPaM) || string.IsNullOrWhiteSpace(input.Currency))
             throw new EngineeringException(Status.INVALID_INPUT, "design.input", "Check products, ranges, rooms, pipe options and project limits.");
 
+        foreach (var item in input.Products) Products.Check(item, input.EffectiveDate);
+    }
+
+    public static Network Resize(Network n, DesignInput input, double diameterM)
+    {
+        if (!input.Options.Any(o => o.DiameterM == diameterM))
+            throw new EngineeringException(Status.INVALID_INPUT, "design.choice", "Choose a diameter from this study.");
+        return n with { Links = n.Links.Select(e => e is Pipe p && input.SizePipes.Contains(p.Id)
+            ? p with { DiameterM = diameterM } : e).ToArray() };
+    }
+
+    public static DesignResult Explore(Network n, DesignInput input, FluidGrid? grid = null)
+    {
+        Validate(n,input);
+        var pipes = n.Links.OfType<Pipe>().ToDictionary(p => p.Id);
+        var emitters = n.Links.OfType<Emitter>().ToDictionary(e => e.Id);
         var candidates = new List<Alternative>();
         foreach (var option in input.Options.OrderBy(o => o.DiameterM))
         {
-            var trial = n with { Links = n.Links.Select(e => e is Pipe p && input.SizePipes.Contains(p.Id)
-                ? p with { DiameterM = option.DiameterM } : e).ToArray() };
-            var study = Balancing.Run(trial, true);
-            var heat = Thermal.Evaluate(trial, study.Result);
+            var evaluation = Coupling.Solve(Resize(n,input,option.DiameterM),true,input,grid);
+            var study = evaluation.Study;
+            var heat = evaluation.Heat;
             var reject = new List<string>();
             if (study.Status != Status.FEASIBLE) reject.Add("balance");
             if (heat.Status != Status.FEASIBLE) reject.Add("thermal");
@@ -68,11 +84,9 @@ public static class Design
             var sizes = new List<SizedEmitter>();
             foreach (var room in input.Rooms)
             {
-                var state = heat.Links.SingleOrDefault(t => t.Id == room.Emitter);
-                if (state == null) continue;
-                var size = Size(room, input.Products, state, emitters[room.Emitter].Design!.LoadW);
-                sizes.Add(size);
-                if (size.Product == null) reject.Add($"radiator:{room.Emitter}");
+                var c = evaluation.Coverage.Single(x => x.Emitter == room.Emitter);
+                sizes.Add(new(room.Emitter,room.Room,c.Product,c.AvailableW,emitters[room.Emitter].Design!.LoadW));
+                if (c.Status != Status.FEASIBLE) reject.Add($"radiator:{room.Emitter}");
             }
             double cost = pipes.Values.Where(p => input.SizePipes.Contains(p.Id)).Sum(p => p.LengthM) * option.CostPerM;
             double power = n.Links.OfType<Pump>().Sum(p => -flows[p.Id].DropPa * flows[p.Id].FlowM3S);

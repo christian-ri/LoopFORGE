@@ -1,6 +1,8 @@
 # Case format · version 1
 
-The executable contract consists of the records under `src/LoopForge.Core` and strict System.Text.Json options in the CLI. See [two-pipe](../examples/two-pipe.json) and [bypass](../examples/one-pipe.json) fixtures. Use UTF-8 JSON, exact camelCase, numbers without strings and SI values. Each file is limited to 4 MiB. Duplicate and unknown properties fail. The optional CLI studies consume separate files and preserve their parsed inputs in the result. The digest covers the exact network file bytes, including whitespace.
+The executable contract consists of the records under `src/LoopForge.Core` and strict System.Text.Json options in the application layer. See [two-pipe](../examples/two-pipe.json) and [bypass](../examples/one-pipe.json) fixtures. Use UTF-8 JSON, exact camelCase, numbers without strings and SI values. Each file is limited to 4 MiB. Duplicate and unknown properties fail. The optional CLI studies consume separate files and preserve their parsed inputs in the result. CLI network inputSha256 covers file bytes including whitespace. Project replay and the desktop use serialized network input. designSha256 binds the version, method, project, selected products and valve settings. [Workflow and example commands](delivery.md).
+
+Projects are UTF-8 JSON with network, balance, optional catalog, panel, plan, scenario and acceptedDiameterM. Use --scenario for dated load, fluid and limit records defined in Review.cs. Use --accept-mm with a feasible studied diameter. For measurements use schema 2 and designSha256. A .loopforge file excludes separate observations and CAD files. The pump speed field is a ratio. Optional pipe heatLoss uses uaWK and adjacentK. A profile identifies jurisdiction, reviewer, licence and active interval. Its limits apply to explicit component IDs. No automatic statutory compliance is implied.
 
 ## Network
 

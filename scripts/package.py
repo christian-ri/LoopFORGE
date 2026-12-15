@@ -1,0 +1,118 @@
+"""Build a self-contained LoopFORGE desktop preview. Run from the repository root."""
+import argparse
+import hashlib
+import json
+import platform
+import plistlib
+import shutil
+import subprocess
+import sys
+import tempfile
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+
+def run(*args):
+    subprocess.run([str(x) for x in args], check=True, timeout=360)
+
+
+def inventory(dest, desktop, version, runtime):
+    dest.mkdir(parents=True)
+    for path in [Path('LICENSE'), Path('THIRD_PARTY_NOTICES.md'), *Path('docs/licenses').glob('*.txt')]:
+        shutil.copy(path, dest / path.name)
+    assets = json.loads((desktop / 'obj/project.assets.json').read_text(encoding='utf-8-sig'))
+    packages = Path(next(iter(assets['packageFolders'])))
+    components = []
+    notices = []
+    libs = [v['path'] for v in assets['libraries'].values() if v['type'] == 'package']
+    libs.append('microsoft.netcore.app.runtime.' + runtime + '/' +
+                next(x['version'] for x in assets['project']['frameworks']['net10.0']['downloadDependencies']
+                     if x['name'].lower() == 'microsoft.netcore.app.runtime.' + runtime).strip('[]').split(',')[0])
+    for name in sorted(libs):
+        root = packages / name
+        pkg = ET.parse(next(root.glob('*.nuspec')))
+        def prop(k):
+            return pkg.findtext('.//{*}' + k) or ''
+        identity = prop('id') + '/' + prop('version')
+        lic = prop('license')
+        repo = pkg.find('.//{*}repository')
+        url = prop('projectUrl')
+        if repo is not None:
+            url = repo.get('url', url).split('/tree/')[0].split('.git/')[0]
+            if url.endswith('.git'): url = url[:-4]
+            if repo.get('commit'):
+                url += '/tree/' + repo.get('commit')
+        notices.append('\n'.join([identity, lic, prop('copyright') or prop('authors'), url]))
+        component = {'type': 'library', 'name': prop('id'), 'version': prop('version'),
+                     'purl': 'pkg:nuget/' + identity, 'bom-ref': identity,
+                     'hashes': [{'alg':'SHA-256','content':hashlib.sha256(next(root.glob('*.nupkg')).read_bytes()).hexdigest()}]}
+        if lic in ('MIT', 'CDDL-1.0'):
+            component['licenses'] = [{'license':{'id':lic}}]
+        components.append(component)
+        for f in root.iterdir():
+            if f.name.lower().startswith(('license','third-party-notices')):
+                shutil.copyfile(f, dest / (prop('id') + '-' + f.name))
+    (dest / 'DEPENDENCIES.txt').write_text('\n\n'.join(notices), encoding='utf-8')
+    data = {'bomFormat':'CycloneDX','specVersion':'1.5','version':1,
+            'metadata':{'component':{'type':'application','name':'LoopFORGE Desktop','version':version,
+                                     'description':'NuGet restore including build and cross-platform packages plus ' + runtime}},
+            'components': components}
+    (dest / 'sbom.cdx.json').write_text(json.dumps(data,indent=2)+'\n', encoding='utf-8')
+
+
+def build():
+    parser = argparse.ArgumentParser()
+    parser.add_argument('runtime',choices=['osx-arm64','win-x64'])
+    parser.add_argument('--cross',action='store_true',help='Allow building Windows on a Mac without launching the executable')
+    args = parser.parse_args()
+    mac = args.runtime == 'osx-arm64'
+    if mac and (sys.platform != 'darwin' or platform.machine() != 'arm64'):
+        raise SystemExit('A native Apple Silicon runner is required')
+    if not mac and sys.platform != 'win32' and not args.cross:
+        raise SystemExit('A Windows runner is required for verification')
+    desktop = Path('src/LoopForge.Desktop')
+    version = ET.parse('Directory.Build.props').findtext('.//Version')
+    root = Path('artifacts').resolve()
+    root.mkdir(exist_ok=True)
+    stage = Path(tempfile.mkdtemp(prefix=args.runtime+'-',dir=root))
+    package = stage / ('LoopFORGE.app' if mac else 'LoopFORGE')
+    folder = package / 'Contents/MacOS' if mac else package
+    resources = package / 'Contents/Resources' if mac else folder
+    run('dotnet','publish',desktop,'-r',args.runtime,'--self-contained','true','-c','Release',
+        '-p:DebugType=None','-p:DebugSymbols=false',
+        '-o',folder,'--disable-build-servers','-m:1')
+    inventory(resources / 'Notices',desktop,version,args.runtime)
+    executable = folder / ('LoopFORGE.Desktop' if mac else 'LoopFORGE.Desktop.exe')
+    if not executable.is_file():
+        raise SystemExit('No executable')
+    if mac:
+        shutil.copyfile(desktop/'App.icns',resources/'App.icns')
+        info = dict(CFBundleName='LoopFORGE',CFBundleDisplayName='LoopFORGE',CFBundlePackageType='APPL',
+                    CFBundleIdentifier='io.github.christian-ri.loopforge',CFBundleExecutable=executable.name,
+                    CFBundleShortVersionString=version.split('-')[0],CFBundleVersion=version.split('-')[0],
+                    CFBundleIconFile='App.icns',NSHighResolutionCapable=True,NSPrincipalClass='NSApplication')
+        (package/'Contents/Info.plist').write_bytes(plistlib.dumps(info))
+        run('codesign','--force','--deep','--sign','-',package)
+        run('codesign','--verify','--deep','--strict',package)
+    if mac or sys.platform == 'win32':
+        smoke = stage / 'smoke'
+        try:
+            run(executable,'--smoke',smoke)
+        finally:
+            if (smoke/'error.txt').exists():
+                print((smoke/'error.txt').read_text(encoding='utf-8'))
+        for filename in ['desktop.png','ifc.png','dxf.png','design.png','report/results.json']:
+            if not (smoke/filename).stat().st_size:
+                raise SystemExit('Smoke test output missing')
+    output = root / ('LoopFORGE-'+version+'-'+args.runtime+'.zip')
+    if mac:
+        run('ditto','-c','-k','--keepParent',package,stage/output.name)
+    else:
+        shutil.make_archive(str(stage/output.name)[:-4],'zip',stage,package.name)
+    (stage/output.name).replace(output)
+    print(package)
+    print(output, hashlib.sha256(output.read_bytes()).hexdigest())
+
+
+if __name__ == '__main__':
+    build()
