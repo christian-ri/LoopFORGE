@@ -1,0 +1,42 @@
+# Software requirements specification
+
+## Scope and priorities
+
+The initial user is an engineer testing a small sealed water circuit with known design loads. The smallest useful workflow is a case file, a solved signed graph, checked residuals, a second solution for discrete valve settings and an auditable diagram. The next user is a BIM coordinator reviewing physical connectivity. Installation and commissioning users receive explicitly unverified proposals. The reference workflow uses one source, one pump, two headers, two emitters, two valves and six pipes.
+
+Each implemented ID below also appears in the console test output. Paths without a prefix are inside `src/LoopForge.Core`. See [equations and references](engineering/mathematics.md) and [verification gates](verification.md).
+
+| ID | Priority | Observable requirement | Module and evidence |
+| --- | --- | --- | --- |
+| CORE-01 | P0 | Preserve stable node and link IDs and parallel paths. Reject missing datum, disconnected or open circuits and unknown endpoints. | Model, Topology, Validation · invalid graph cases |
+| CORE-02 | P0 | Reject unknown, duplicate or missing required JSON properties. Preserve signs and units on round trip. | Cli/Program · interchange tests |
+| HYD-01 | P0 | Return signed Darcy and local losses over three flow regimes, including rest. | Hydraulics · Poiseuille, Colebrook and monotonicity |
+| HYD-02 | P0 | Intersect pump curves with resistance, including selectable Kv. | NetworkSolver · analytic loop and reference valve |
+| HYD-03 | P0 | Preserve mass and pressure closure under reordered links, reversed passive orientations and elevation changes. | Topology, NetworkSolver · randomized invariants |
+| HYD-04 | P0 | Distinguish singularity and iteration exhaustion from a solved state. | LinearSystem · negative tests |
+| BAL-01 | P0 | Search a finite set and solve the selected complete network again. Report target miss by component. | Balancing · independent two-pipe fixture |
+| BIM-01 | P1 | Identify reciprocal piping connections, open and external ports. | Physical · synthetic snapshot. Revit host gate outstanding |
+| THM-01 | P1 | Compute mixed inlet temperatures in actual flow direction. Check source power and heat closure. | Thermal · analytical bypass |
+| PRD-01, RAD-01 | P1 | Require origin and rights fields, respect declared excess-temperature range and available space. | Design · synthetic radiator screening |
+| OPT-01 | P1 | Compare candidate diameters, hydraulic power and scoped cost. Explain rejections. | Design · bounded enumeration |
+| UFH-01 | P1 | Reject illegal spacing, bend radius or panel loss. Emit tangent arcs with continuous endpoints. | Floor · rectangular fixture |
+| VIS-01, REP-01 | P1 | Preserve every connection in SVG. Reproduce numerical results across report languages. | Cli/Graphics, Report · CLI integration |
+| CON-01, COM-01 | P1 | Group independent work by stage, reject cycles, retain unverified field status. | Planning · explicit dependency fixture |
+| COM-02 | P1 | Match measured flow to a calculation mode and network digest. Flag deviations separately. | Commissioning · changed revision test |
+| STD-01, VAL-01, IP-01 | Release gates | Review all active rules, independent validation and distribution rights. | Registers and reviewer records required before release |
+
+## Gaps, conflicts and controls
+
+| Concern | Current resolution | Evidence still needed |
+| --- | --- | --- |
+| Physical topology does not identify hydraulic laws | Keep external port graph separate from enriched calculation inputs. | Tagged fixtures for multi-port equipment, linked files, edits and conflicting IDs |
+| Directed graph versus physically reversible flow | Use an arbitrary incidence orientation. Restrict final pump points. | Direction-specific valve and check-valve data |
+| Design load versus delivered heat | Label imposed withdrawals and capacity screening separately. | Coupled room, emitter and control benchmark under part load |
+| Global objectives versus tractable search | Bound cycles and candidate count. Report dominance only among screened alternatives. | Target network sizes, hardware, precision, performance budget and failure policy |
+| Installability versus incomplete building geometry | Restrict panel previews and block sign-off. | Obstacle semantics, installation tolerances, material curves, access, fastening and lead-in constraints |
+| International scope versus limited rights | No automatic rule selection or protected tables. | Jurisdictions, legal dates, funding case types, licences and professional signatories |
+| Product independence versus trusted performance | Version synthetic data separately. Restrict interpolation and reject missing provenance. | Import rights, independent curve tests, unit dictionary and revocation path |
+| Reproducibility versus model privacy | Local execution, explicit export, input hash, no cloud service. | Retention, revision lineage, access roles, signing and redaction policy |
+| Open release versus possible inventions | Local research pending IP review. | Contribution terms, owner licence approval, separate marks and disclosure decision |
+
+Out of scope for this version are electrical design, funding eligibility, legally binding compliance, real-site settings, automatic BIM modification, product selection for purchase and pressure-test procedures.

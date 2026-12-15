@@ -1,0 +1,9 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/LoopForge.Cli/LoopForge.Cli.csproj" />
+    <Project Path="src/LoopForge.Core/LoopForge.Core.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/LoopForge.Tests/LoopForge.Tests.csproj" />
+  </Folder>
+</Solution>

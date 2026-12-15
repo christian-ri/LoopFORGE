@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "networkSha256": "4d77d71b2c00b20b7de4937104c4ebd7269081db89df7c476a161bce784cdf24",
+  "balanced": true,
+  "origin": "Synthetic deviations for workflow testing only.",
+  "tolerance": 0.05,
+  "readings": [
+    {"component":"V-11","recordedAt":"2026-01-01T10:00:00Z","flowM3S":0.0000295,"setting":"II"},
+    {"component":"V-12","recordedAt":"2026-01-01T10:00:00Z","flowM3S":0.000016,"setting":"I"}
+  ]
+}

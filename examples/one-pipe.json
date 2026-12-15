@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1, "name": "Bypass 02",
+  "origin": "Synthetic one-pipe mixing benchmark with imposed heat withdrawals.",
+  "fluid": { "densityKgM3": 1000, "viscosityPaS": 0.001, "heatCapacityJKgK": 4000 },
+  "referenceNode": "N1",
+  "nodes": [
+    { "id":"N1", "elevationM":0 }, { "id":"N2", "elevationM":0 },
+    { "id":"N3", "elevationM":0 }, { "id":"N4", "elevationM":0 }
+  ],
+  "links": [
+    { "kind":"source", "id":"H1", "from":"N1", "to":"N2", "resistancePaS2M6":1e11, "supplyK":333.15, "capacityW":4000 },
+    { "kind":"pump", "id":"P1", "from":"N2", "to":"N3", "shutoffPa":10000, "curvePaS2M6":2e11 },
+    { "kind":"emitter", "id":"E1", "from":"N3", "to":"N4", "resistancePaS2M6":8e11, "design":{"loadW":2000,"deltaK":10} },
+    { "kind":"valve", "id":"B1", "from":"N3", "to":"N4", "selected":"Open", "settings":[{"name":"Open","kvM3H":1.2727922061357855}] },
+    { "kind":"emitter", "id":"E2", "from":"N4", "to":"N1", "resistancePaS2M6":5e11, "design":{"loadW":1600,"deltaK":4} }
+  ]
+}

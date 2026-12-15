@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RevitAddIns>
+  <AddIn Type="Command">
+    <Assembly>REPLACE_WITH_ABSOLUTE_PATH\LoopForge.Revit2027.dll</Assembly>
+    <AddInId>5ae40044-2f57-4db4-b14f-a7f684f41619</AddInId>
+    <FullClassName>LoopForge.Revit2027.ExportCommand</FullClassName>
+    <Text>LoopFORGE · Export selected ports</Text>
+    <VendorId>LFGE</VendorId>
+    <VisibilityMode>NotVisibleInFamily</VisibilityMode>
+  </AddIn>
+</RevitAddIns>

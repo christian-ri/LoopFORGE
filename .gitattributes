@@ -1,2 +1,5 @@
 # Auto detect text files and perform LF normalization
 * text=auto
+
+# Preserve benchmark digests across checkouts
+examples/*.json text eol=lf

@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1, "room": "Studio", "origin": "Synthetic rectangular test panel. No obstacles or joints.",
+  "widthM": 4.8, "heightM": 3.2, "wallClearanceM": 0.1,
+  "minBendRadiusM": 0.075, "minSpacingM": 0.1, "maxSpacingM": 0.2,
+  "spacingOptionsM": [0.1, 0.15, 0.18, 0.2],
+  "boreM": 0.012, "outerDiameterM": 0.016, "roughnessM": 0.00001, "bendK": 0.8,
+  "loadW": 650, "deltaK": 5, "maxDropPa": 25000,
+  "fluid": { "densityKgM3": 1000, "viscosityPaS": 0.0008, "heatCapacityJKgK": 4200 }
+}

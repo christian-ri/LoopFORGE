@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "rooms": [
+    {"emitter":"E-11","room":"Drafting","roomK":293.15,"clearWidthM":1.6,"clearHeightM":0.65},
+    {"emitter":"E-12","room":"Library","roomK":293.15,"clearWidthM":1.2,"clearHeightM":0.65}
+  ],
+  "products": [
+    { "id":"SYN-900","model":"Reference 900","manufacturer":null,"revision":"1","origin":"Synthetic example",
+      "license":"Project fixture only","verification":"synthetic","familyKey":null,
+      "widthM":0.9,"heightM":0.6,"ratedW":2200,"ratedExcessK":50,"exponent":1.3,"minExcessK":15,"maxExcessK":55 },
+    { "id":"SYN-1400","model":"Reference 1400","manufacturer":null,"revision":"1","origin":"Synthetic example",
+      "license":"Project fixture only","verification":"synthetic","familyKey":null,
+      "widthM":1.4,"heightM":0.6,"ratedW":3300,"ratedExcessK":50,"exponent":1.3,"minExcessK":15,"maxExcessK":55 }
+  ],
+  "sizePipes":["S-01","R-01"],
+  "options":[{"diameterM":0.012,"costPerM":4},{"diameterM":0.019,"costPerM":6},{"diameterM":0.02,"costPerM":7},{"diameterM":0.022,"costPerM":8}],
+  "maxVelocityMS":0.4,"maxGradientPaM":120,"currency":"EUR"
+}

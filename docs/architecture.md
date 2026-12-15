@@ -1,0 +1,40 @@
+# System architecture
+
+**Status** · Proposed for review. The first implementation is a disposable, verifiable engineering prototype. See [decisions](adr/001-prototype.md) for owner choices. LoopFORGE means **Flow Optimization, Routing and Graph Engineering**.
+
+## Baseline and boundaries
+
+At intake, commit `8886248` contained only Git line-ending policy. There were no dependencies, build targets, domain models, releases or prior architecture to preserve. The inspection host was macOS arm64 with SDKs 6 and 7. A separate .NET 10 SDK can run the cross-platform solution. Windows, Visual Studio and a licensed Revit test host are separate verification environments.
+
+Start with two assemblies plus tests. The arrows below denote compile-time dependencies. Keep future capabilities in logical modules until an independent release, platform, data licence or performance constraint warrants separation.
+
+```text
+CLI (file I/O, JSON, reporting) ──→ Core (SI records, diagnostics,
+                                       topology, laws, solve, balance)
+Tests ───────────────────────────→ both
+Future Revit UI → versioned adapter → application use cases → Core
+Future product and rules providers → versioned contracts ← use cases
+```
+
+Core owns no Autodesk types, files, UI state, clock or database. A case specifies a fluid, reference node, nodes, typed two-port edges and optional design data. Inputs are snapshots, treated as immutable. A solve reads one snapshot. Balancing varies a copy of the valve choices, retaining the original run. Results carry stable IDs, residuals, settings and diagnostics. The CLI envelopes them with input, digest and software version. Renderers read that same result. Serialization contracts and units are documented in [the case format](case-format.md). Interpret status independently of engineering approval.
+
+## Related graphs
+
+| Representation | Scope in the preview | Mapping and invariant |
+| --- | --- | --- |
+| Physical assembly (partial) | Selected ports, owner elements and reciprocal external connections | Document, element and port keys with coordinates in metres. Link instance paths, transforms and family-internal paths are pending. |
+| Hydraulic (prototype) | Junctions and oriented two-port paths, including parallel edges | IDs are stable keys, never array indexes. Each edge can retain a BIM reference. Orientation defines a sign. A connected component needs a pressure datum. |
+| Thermal (partial) | Transport, mixing and imposed heat withdrawals | Use hydraulic IDs and actual flow directions. Coupled heat emission and room envelopes are pending. |
+| Construction (partial) | User-supplied work packages and precedence constraints | Many tasks per component, many components per task. Deriving dependencies from physical constraints is pending. |
+| Commissioning (partial) | Task references, measured flows and settings | Network digest and balancing mode distinguish inputs. Full design revision and inspection history are pending. A calculation cannot sign off field work. |
+
+Generalization path: expand a multi-port assembly into explicit internal junctions and constitutive paths, keeping an assembly-to-subgraph map. Partition separate fluids into pressure domains and couple through thermal exchange, never through an artificial mass edge. Keep parallel paths and cycles. Version the compiled artifact and retain provenance for each reduction. Do not infer internal losses from a connector count. The first solver covers one sealed domain with constant fluid properties.
+
+## Execution and future host
+
+1. Capture input in a supported host callback. Convert internal units, project linked coordinates, snapshot connectors and preserve ambiguous or missing relationships as diagnostics. Release all host objects before background work.
+2. Validate topology, dimensions, data origin and applicable product envelopes. Compile deterministic graph indexes. Run the operating-point solver. Compare against design targets only when specified. Retain the best complete candidate and solve it again.
+3. Derive schematics and schedules from stable IDs. Include limitations and unresolved issues. Invalidate dependent artifacts on any snapshot, product, profile or algorithm revision.
+4. For a future write-back, preview a diff with model revision and element fingerprints. Recheck manual edits in the host, require explicit acceptance, use a supported transaction with rollback, and store mappings for incremental updates. Never edit original manufacturer families in place. Keep an initial extraction spike read-only.
+
+The first host candidate is Revit 2027 on Windows. Autodesk documents the [.NET 10 runtime and add-in baseline](https://help.autodesk.com/cloudhelp/2027/ENU/Revit-WhatsNew/files/GUID-8D7A4715-EAF8-4BD1-BE78-061F900D0BCE.htm). The [2026 API guide](https://help.autodesk.com/cloudhelp/2026/ENU/Revit-API/files/Revit_API_Developers_Guide/Introduction/Getting_Started/Welcome_to_the_Revit_Platform_API/Revit_API_Revit_API_Developers_Guide_Introduction_Getting_Started_Welcome_to_the_Revit_Platform_API_Development_Requirements_html.html) describes .NET 8. Check [Autodesk's transition bulletin](https://help.autodesk.com/view/RVT/2025/ENU/?caas=caas%2Fsfdcarticles%2Fsfdcarticles%2FRevit--Requirements-for-products-affected-by-the-Microsoft--NET-10-transition.html) against each installed update. Do not infer binary compatibility. Verify an exact SDK, host build, signed manifest, load, read-only extraction and unload in a Windows lab before declaring any version supported.

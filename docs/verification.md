@@ -1,0 +1,41 @@
+# Verification and validation plan
+
+**Evidence boundary.** The portable implementation is numerically tested on synthetic cases. No independent professional validation, real manufacturer certification, field test or Revit host test has taken place. The code and the independent scalar check share physical assumptions. They use different numerical methods. A separate reviewer should reproduce these cases without relying on either implementation before engineering use.
+
+## First milestone acceptance gates
+
+| Gate | Pass criterion | Procedure |
+| --- | --- | --- |
+| Build | Release build, no warnings. Core has no Autodesk or UI references. | `dotnet build -c Release`, inspect project references |
+| Physical laws | Poiseuille and 1-bar valve values within 10⁻⁹ Pa, Colebrook equation residual ≤ 10⁻¹¹ | HYD-01/02 in [tests](../tests/LoopForge.Tests/Program.cs) |
+| Analytic loop | Flow within 10⁻¹³ m³/s and pressure within 10⁻⁵ Pa | HYD-02/03 |
+| Network conservation | Max mass imbalance ≤ 10⁻⁹ kg/s, loop residual ≤ 10⁻⁵ Pa, reversal and ordering invariant within 10⁻¹² m³/s for 40 seeded trials | HYD-03 |
+| Failure modes | Missing datum, duplicate, dangling, invalid input, singular and exhausted iterations produce specific diagnostics | CORE-01/02, HYD-04 |
+| Balancing | All 9 candidates, levels II and II, peak relative error < 10⁻⁵, no input mutation. Reject impossible target tolerance. | BAL-01 |
+| Cross-method check | Both branch flows and total agree to 10⁻¹² m³/s | [Independent Python bisection](../tests/reference.py) against the full example |
+| Exchange and preview | All 12 component IDs in valid SVG. EN and DE runs have identical numerical JSON. | VIS-01/REP-01 |
+
+Run `dotnet test -c Release` or `dotnet run -c Release --project tests/LoopForge.Tests`. The no-package console runner is invoked by the test project's MSBuild target. A failed assertion produces a nonzero process exit. To check the second method run the [README example](../README.md) and its Python verification command.
+
+## Independent cases
+
+1. **Pressure loop.** A pump with 10,000 Pa shutoff and quadratic coefficient 2×10¹¹ Pa·s²/m⁶ faces an 8×10¹¹ resistance. Direct solution gives q = √(10⁴/10¹²) = 10⁻⁴ m³/s and 8,000 Pa rise. Elevating the downstream node by 20 m changes its static pressure by −196,133 Pa. Flow remains unchanged.
+2. **Two-pipe fixture.** At target q₁ = 3×10⁻⁵ and q₂ = 2×10⁻⁵ m³/s, total pump rise is 14,000 Pa. Subtract 500 Pa source loss and two common pipe losses of about 147.6884 Pa. The headers have about 13,204.623 Pa available. The branch pipe pairs cost about 644.963 and 918.982 Pa, and emitter drops are 1,800 and 1,200 Pa. The resulting valve coefficients are about 0.329249 and 0.216248. The example uses rounded settings. The scalar check solves a common header pressure by bisection with nested branch and friction-factor bracketing.
+3. **One-pipe fixture.** Two equal local resistances 8×10¹¹ in parallel give equivalent quadratic resistance 2×10¹¹. The whole loop gives 10⁻⁴ m³/s with half through the first emitter. A 2,000 W withdrawal cools that stream by 10 K. Mixing with the bypass drops the 333.15 K supply to 328.15 K. The second load removes another 4 K at full flow. Source output is 3,600 W.
+4. **Geometry.** Recompute length from line chords and half-arc lengths, check every shared endpoint, required radius and bounds. Force impossible pressure and radius limits. Add an independent swept-disc intersection checker before accepting free-form routing.
+
+## Remaining validation
+
+- Compare low-flow, near-singular, multi-source, adverse pump and large sparse networks to a separately maintained simulator. Record inputs, solver version, hardware, median/tail timings, tolerances and disagreements. Keep failed cases as regressions.
+- Compare fluid and product interpolation against authorized tabulated points, including edges and out-of-range values. Recheck after dataset or code revisions.
+- Verify thermal coupling against a calorimetric rig and uncertainty budget. Review panel geometry with contractors and compare measured pressure and surface fields against preregistered targets.
+- Use the [Revit lab checklist](../adapters/LoopForge.Revit2027/README.md) for each signed-off host build. Test UI, unit conversion, mappings, read-only behavior, change conflicts and rollback separately.
+- Require jurisdiction-specific peer review of every active rule. Record accountable approvals separately from solver results. No public release until the [release gates](../ROADMAP.md) are met.
+
+## Local evidence · 2026-12-15
+
+For preview 0.1.0-preview.1, the portable solution was restored and built in a separate clean directory on macOS arm64 with SDK 10.0.405 and runtime 10.0.16. All 25 console checks passed, with zero build warnings or errors. The independent Python bracket calculation returned 108.000179 and 72.000508 L/h at a header difference of 13,204.602084 Pa. The C# operating point passed the stated comparison tolerance.
+
+The self-contained arm64 executable and framework-dependent CLI generated byte-identical JSON, HTML and three SVG exports for the full German two-pipe run. A local Chromium test switched both states, selected V-11 and checked the narrow viewport. The printed example was inspected as three A4 pages. This evidence is limited to the named fixtures, operating system and runtime. See the [hosted CI history](https://github.com/christian-ri/LoopFORGE/actions/workflows/verify.yml) for separate runs. Windows/Revit validation remains outstanding.
+
+The [audit cases](audit.md) document behavior outside the passing suite. In particular, the parallel-pump fixture reproduces an unresolved balancing defect. It is intentionally separate from the passing two-pipe reference.

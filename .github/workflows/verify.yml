@@ -1,0 +1,54 @@
+name: Verify
+on:
+  push:
+    branches: [main]
+    paths: &build-inputs
+      - 'src/**'
+      - 'tests/**'
+      - 'examples/**'
+      - 'docs/assets/LoopFORGE.svg'
+      - 'LoopFORGE.slnx'
+      - 'Directory.*'
+      - 'global.json'
+      - 'NuGet.Config'
+      - '.gitattributes'
+      - '.github/workflows/verify.yml'
+  pull_request:
+    branches: [main]
+    paths: *build-inputs
+  workflow_dispatch:
+    inputs:
+      platform:
+        description: Run one portable verification job on this platform
+        type: choice
+        default: ubuntu-latest
+        options: [ubuntu-latest, windows-latest, macos-latest]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: verify-${{ github.event_name }}-${{ github.ref }}-${{ inputs.platform || 'ubuntu-latest' }}
+  cancel-in-progress: true
+
+jobs:
+  portable:
+    runs-on: ${{ inputs.platform || 'ubuntu-latest' }}
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@0f4a354dd5547a28c70b7853dbd95d5b67886e73 # v6.1.0
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet restore -p:NuGetAudit=true -p:NuGetAuditMode=all
+      - run: dotnet build -c Release --no-restore
+      - run: dotnet tests/LoopForge.Tests/bin/Release/net10.0/LoopForge.Tests.dll
+      - run: dotnet package list --vulnerable --include-transitive --no-restore
+      - run: dotnet publish src/LoopForge.Cli -c Release --no-build --no-self-contained -o artifacts/cli
+      - run: dotnet artifacts/cli/loopforge.dll examples/two-pipe.json artifacts/report --balance --design examples/products.json --floor examples/floor.json --work examples/work.json --readings examples/readings.json
+      - run: dotnet artifacts/cli/loopforge.dll examples/one-pipe.json artifacts/bypass
+      - run: dotnet artifacts/cli/loopforge.dll ports examples/ports.json
+      - if: runner.os == 'Linux'
+        run: python3 tests/reference.py artifacts/report/results.json

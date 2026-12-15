@@ -1,0 +1,9 @@
+{
+  "schemaVersion": 1, "document": "SYN-Document",
+  "ports": [
+    {"key":"pipe:0","element":"pipe","category":"Pipe","xMetres":0.0,"yMetres":0.0,"zMetres":1.0,"references":[]},
+    {"key":"pipe:1","element":"pipe","category":"Pipe","xMetres":2.5,"yMetres":0.0,"zMetres":1.0,"references":["fitting:0"]},
+    {"key":"fitting:0","element":"fitting","category":"Fitting","xMetres":2.5,"yMetres":0.0,"zMetres":1.0,"references":["pipe:1"]},
+    {"key":"fitting:1","element":"fitting","category":"Fitting","xMetres":2.6,"yMetres":0.0,"zMetres":1.0,"references":["outside:1"]}
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "schemaVersion": 1,
+  "name": "Parallel pump recovery",
+  "origin": "Synthetic balancing regression case. The restrictive initial setting forces pump reversal.",
+  "fluid": {"densityKgM3":1000, "viscosityPaS":0.001, "heatCapacityJKgK":4000},
+  "referenceNode": "A",
+  "targetTolerance": 0.1,
+  "nodes": [
+    {"id":"A","elevationM":0}, {"id":"B","elevationM":0},
+    {"id":"C","elevationM":0}, {"id":"D","elevationM":0}
+  ],
+  "links": [
+    {"kind":"pump","id":"P1","from":"A","to":"B","shutoffPa":20000,"curvePaS2M6":1e11},
+    {"kind":"pump","id":"P2","from":"A","to":"B","shutoffPa":10000,"curvePaS2M6":1e11},
+    {"kind":"emitter","id":"E1","from":"B","to":"C","resistancePaS2M6":4e10,"design":{"loadW":16000,"deltaK":10}},
+    {"kind":"source","id":"H1","from":"C","to":"D","resistancePaS2M6":1e10,"supplyK":323.15,"capacityW":20000},
+    {"kind":"valve","id":"V1","from":"D","to":"A","selected":"low",
+      "settings":[{"name":"low","kvM3H":1},{"name":"high","kvM3H":10}]}
+  ]
+}

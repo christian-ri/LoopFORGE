@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <AssemblyName>loopforge</AssemblyName>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../LoopForge.Core/LoopForge.Core.csproj" />
+    <EmbeddedResource Include="../../docs/assets/LoopFORGE.svg" />
+    <EmbeddedResource Include="Report.css;Report.js" />
+  </ItemGroup>
+</Project>

@@ -1,0 +1,26 @@
+{
+  "bomFormat": "CycloneDX",
+  "specVersion": "1.5",
+  "version": 1,
+  "metadata": {
+    "component": {
+      "type": "application", "bom-ref": "loopforge", "name": "LoopFORGE", "version": "0.1.0-preview.1",
+      "description": "Portable CLI reference build on macOS arm64. Excludes optional Revit host and build tools."
+    }
+  },
+  "components": [
+    { "type": "library", "bom-ref": "core", "name": "LoopForge.Core", "version": "0.1.0-preview.1" },
+    {
+      "type": "framework", "bom-ref": "net10", "name": "Microsoft.NETCore.App", "version": "10.0.16",
+      "licenses": [{"license":{"id":"MIT"}}],
+      "description": "Platform and System.Text.Json. Retain the runtime's separate third-party notices."
+    },
+    { "type": "file", "bom-ref": "logo", "name": "LoopFORGE.svg", "description": "User-supplied artwork, distribution terms pending." }
+  ],
+  "dependencies": [
+    {"ref":"loopforge","dependsOn":["core","net10","logo"]},
+    {"ref":"core","dependsOn":["net10"]},
+    {"ref":"net10","dependsOn":[]},
+    {"ref":"logo","dependsOn":[]}
+  ]
+}

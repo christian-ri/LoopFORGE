@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1, "origin": "Synthetic planning dependencies only. Trade, access and site review pending.",
+  "tasks": [
+    {"id":"plant","phase":"construction","title":"Plant assembly","components":["H-01","P-01"],"requires":[]},
+    {"id":"mains","phase":"construction","title":"Distribution headers","components":["S-01","R-01"],"requires":[]},
+    {"id":"zone-a","phase":"construction","title":"Drafting room branch","components":["S-11","V-11","E-11","R-11"],"requires":["mains"]},
+    {"id":"zone-b","phase":"construction","title":"Library branch","components":["S-12","V-12","E-12","R-12"],"requires":["mains"]},
+    {"id":"hold","phase":"inspection","title":"Hold for approved test and flushing records","components":["H-01","S-01","R-01"],"requires":["plant","zone-a","zone-b"]},
+    {"id":"review","phase":"commissioning","title":"Compare measured flows and settings with design","components":["P-01","V-11","V-12","E-11","E-12"],"requires":["hold"]}
+  ]
+}
