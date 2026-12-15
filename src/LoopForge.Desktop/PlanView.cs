@@ -9,6 +9,8 @@ internal sealed class PlanView : Control
 {
     readonly Drawing drawing;
     readonly double minX,maxX,minY,maxY;
+    int highlighted=-1;
+    public void Highlight(int index){highlighted=index;InvalidateVisual();}
     double zoom=1;
     Vector offset;
     Point? anchor;
@@ -52,7 +54,8 @@ internal sealed class PlanView : Control
                 foreach(var p in line.Points.Skip(1)) g.LineTo(Map(p));
                 g.EndFigure(false);
             }
-            c.DrawGeometry(null,pens[i++%3],path);
+            c.DrawGeometry(null,highlighted<0?pens[i%3]:highlighted==i?pens[1]:pens[2],path);
+            i++;
         }
         foreach(var port in drawing.Ports?.Ports??[])
             c.DrawEllipse(Brushes.White,pens[1],Map(new(port.XMetres,port.YMetres)),4,4);

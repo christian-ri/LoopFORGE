@@ -44,6 +44,7 @@ public static partial class Engine
         loopforge manifold <zones.json> <new-network.json>
         loopforge slab <assembly.json> <new-study.json>
         loopforge scope <network.json> <scope.json> <new-work.json>
+        loopforge length <project.loopforge> <drawing.ifc|dxf> <curve-index> <pipe-id> <new-directory>
         loopforge route <drawing.ifc|dxf> <route.json> <new.ifc|dxf|json>
         loopforge cad <drawing.ifc|dxf> <new.json|ifc|dxf> [unitless-metres-per-unit]
         loopforge <network.json> <new-directory> [--balance] [--lang en|de]
@@ -129,6 +130,15 @@ public static partial class Engine
                 WriteNew(results,JsonSerializer.Serialize(new{inputCase,study},Json));
                 Console.WriteLine($"{study.Status} · {study.Fine.UpW:F2} W up · {study.Fine.DownW:F2} W down · {study.Fine.PeakK:F2} K peak");
                 return study.Status==Status.INFEASIBLE?2:0;
+            }
+            if (args is ["length",var projectFile,var drawingFile,var number,var pipeId,var resultFolder])
+            {
+                var original = Parse<Project>(Read(projectFile));
+                var revised = AdoptLength(original, Exchange.Drawing.Open(drawingFile), int.Parse(number, CultureInfo.InvariantCulture), pipeId);
+                var checkedRun = Calculate(revised);
+                Export(checkedRun, resultFolder, false);
+                Console.WriteLine($"{checkedRun.Status} · {pipeId} · {checkedRun.DesignSha256}");
+                return checkedRun.Status is Status.FEASIBLE or Status.REVIEW_REQUIRED ? 0 : 2;
             }
             if (args is ["route",var planFile,var spec,var destination])
             {

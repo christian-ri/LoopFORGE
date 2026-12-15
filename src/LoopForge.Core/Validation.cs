@@ -6,6 +6,18 @@ internal static class Validation
     internal static bool Key(string? s) => s is { Length: > 0 and <= 64 }
         && s.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_' or '.');
 
+    private static bool ReviewedLength(Pipe p)
+    {
+        if (p.Geometry is not { } line) return true;
+        if (string.IsNullOrWhiteSpace(line.Drawing) || string.IsNullOrWhiteSpace(line.SourceId) ||
+            line.Index < 1 || line.Points is not { Length: >=2 and <=10000 } ||
+            line.Points.Any(v => v == null || !double.IsFinite(v.X + v.Y + v.Z))) return false;
+        static double Length(Position a, Position b) => Math.Sqrt(Math.Pow(b.X-a.X,2) +
+            Math.Pow(b.Y-a.Y,2) + Math.Pow(b.Z-a.Z,2));
+        if (Length(line.Points[0],line.Points[^1]) < 1e-8) return false;
+        return Math.Abs(line.Points.Zip(line.Points.Skip(1),Length).Sum() - p.LengthM) < 1e-8;
+    }
+
     public static void Check(Network n)
     {
         if (n is null || n.Fluid is null || n.Nodes is null || n.Links is null ||
@@ -40,7 +52,7 @@ internal static class Validation
                 Fail("edge.bim", "Specify document and element keys.", e.Id);
             bool valid = e switch
             {
-                Pipe p => Positive(p.DiameterM) && Positive(p.LengthM) && double.IsFinite(p.LocalK) &&
+                Pipe p => ReviewedLength(p) && Positive(p.DiameterM) && Positive(p.LengthM) && double.IsFinite(p.LocalK) &&
                     (p.HeatLoss is null || (Positive(p.HeatLoss.UaWK) && Positive(p.HeatLoss.AdjacentK))) &&
                     p.LocalK >= 0 && p.RoughnessM >= 0 && p.RoughnessM / p.DiameterM <= 0.05 &&
                     p.LengthM >= Math.Abs(n.Nodes.First(v => v.Id == p.From).ElevationM -

@@ -125,6 +125,14 @@ public static class Report
             Add("</article>");
         }
 
+        if (n.Links.OfType<Pipe>().Any(p => p.Geometry != null))
+        {
+            Header(L("Adopted centrelines","Übernommene Rohrlängen"));
+            Table("ID",L("Drawing","Zeichnung"),"Layer",L("Source ID","Quell-ID"),"m");
+            foreach (var p in n.Links.OfType<Pipe>().Where(p => p.Geometry != null))
+                Row(p.Id,p.Geometry!.Drawing,p.Geometry.Layer,p.Geometry.SourceId,p.LengthM.ToString("F3"));
+            End();
+        }
         if (run.Original.AcceptedDiameterM is double chosen)
             Add($"<p>{L("Accepted bore","Gewählter Innendurchmesser")} · {chosen*1000:G5} mm · {run.DesignSha256}</p>");
         if (run.Design is { } design)
@@ -141,17 +149,17 @@ public static class Report
         }
         if (run.Floor is { } floor)
         {
-            Add($"<h2 class='newpage'>{L("Floor panel study","Verlegestudie")}</h2>");
+            Add($"<h2>{L("Floor panel study","Verlegestudie")}</h2>");
             Add($"<p>{Escape(run.Panel!.Room)} · {floor.Status} · {L("Independent panel, excluding leads and manifold. No installation release.","Separates Feld ohne Anbindung und Verteiler. Keine Verlegefreigabe.")}</p>");
             if (floor.Preview is { } preview)
             {
-                Add($"<div class='panel'><div>{Graphics.Floor(run.Panel, preview)}</div><div><h3>{run.Panel.WidthM} × {run.Panel.HeightM} m</h3><p>{preview.LengthM:F2} m · {preview.SpacingM * 1000:F0} mm</p><p>{preview.FlowM3S * 3.6e6:F1} L/h · {preview.DropPa / 1000:F2} kPa</p><a href='panel.svg' download>SVG ↓</a> · <a href='panel.ifc' download>IFC ↓</a> · <a href='panel.dxf' download>DXF ↓</a></div></div>");
+                Add($"<div class='panel'><div>{Graphics.Floor(run.Panel, preview)}</div><div><h3>{run.Panel.WidthM} × {run.Panel.HeightM} m</h3><p>{preview.LengthM:F2} m · {preview.SpacingM * 1000:F0} mm</p><p>{preview.FlowM3S * 3.6e6:F1} L/h · {preview.DropPa / 1000:F2} kPa</p><span class='downloads'><a href='panel.svg' download>SVG ↓</a> · <a href='panel.ifc' download>IFC ↓</a> · <a href='panel.dxf' download>DXF ↓</a></span></div></div>");
             }
             foreach (var reason in floor.Rejections) Add($"<p>{Escape(reason)}</p>");
         }
         if (run.Work is { } work)
         {
-            Header(L("Proposed work sequence","Vorgeschlagene Montagefolge"));
+            Add($"<h2 class='work-start'>{L("Proposed work sequence","Vorgeschlagene Montagefolge")}</h2>");
             Add($"<p>{Escape(run.Plan!.Origin)} · {L("Design settings only","Nur Auslegungswerte")}</p>");
             Verdict();
             Table(L("Stage","Stufe"), "ID", L("Task","Aufgabe"), L("Requires","Voraussetzung"), L("Components","Bauteile"), "Status");

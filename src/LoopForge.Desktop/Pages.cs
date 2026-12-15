@@ -90,7 +90,9 @@ internal sealed partial class Workspace
         {
             case Pipe pipe:
                 var length=Number("Länge in m",pipe.LengthM);var bore=Number("Ausgangsdurchmesser in mm",pipe.DiameterM*1000);
-                update=()=>pipe with {LengthM=length(),DiameterM=bore()/1000};break;
+                if(pipe.Geometry is {} geo)fields.Children.Add(Note($"{geo.Drawing} · {geo.Layer} · {geo.SourceId}"));
+                update=()=>pipe with {LengthM=length(),DiameterM=bore()/1000,
+                    Geometry=Math.Abs(length()-pipe.LengthM)<1e-8?pipe.Geometry:null};break;
             case Emitter e when e.Design!=null:
                 if(Model.Scenario?.Loads?.Any(l=>l.Emitter==e.Id)==true){fields.Children.Add(Note("Last aus Szenario"));break;}
                 var load=Number("Heizlast in W",e.Design.LoadW);var delta=Number("Spreizung in K",e.Design.DeltaK);
@@ -180,24 +182,41 @@ internal sealed partial class Workspace
                 ButtonFor("Heizfläche als Beispiel anzeigen",()=>{if(run.Panel!=null && run.Floor?.Preview is {} c){drawing=Drawing.Panel(run.Panel,c);Section(3);}else Section(2);}))));
             return body;
         }
-        body.Children.Add(Preview(d));
+        var view = new PlanView(d) {Height=305};
+        body.Children.Add(Preview(d,view));
+        var lines = new ComboBox { ItemsSource=d.Lines.Select((l,i)=>$"{i+1}    {l.Layer}    {l.Id}     {l.LengthM:N2} m").ToArray(),
+            PlaceholderText="Linienzug wählen", HorizontalAlignment=HorizontalAlignment.Stretch, MaxDropDownHeight=180 };
+        var pipes = new ComboBox { ItemsSource=Model.Network.Links.OfType<Pipe>().Select(p=>p.Id).ToArray(),
+            PlaceholderText="Zielrohr",Width=125,Margin=new(12,0) };
+        var adopt = ButtonFor("Länge übernehmen",async()=>await Guard(async()=>
+        {
+            var id=(string)pipes.SelectedItem!;
+            var project=Engine.AdoptLength(Model,d,lines.SelectedIndex+1,id);
+            selected=id;
+            await Apply(project,0);
+            Tell("Rohrlänge aktualisiert. Anschlüsse, Höhen und Formstücke prüfen.");
+        }),true);
+        adopt.IsEnabled=false;
+        void Enable()=>adopt.IsEnabled=lines.SelectedIndex>=0 && pipes.SelectedItem!=null;
+        lines.SelectionChanged+=(_,_)=>{view.Highlight(lines.SelectedIndex);Enable();};
+        pipes.SelectionChanged+=(_,_)=>Enable();
+        body.Children.Add(GridOf("*,Auto,Auto",lines,pipes,adopt));
+        body.Children.Add(Note("Nur offene Mittellinien. Die Übernahme ändert die Länge, setzt die Variantenwahl zurück und berechnet das Netz neu."));
         body.Children.Add(Row(Import<RouteSpec>("Trasse aus Vorgaben",async spec=>
         {
             var proposal=await Task.Run(()=>Routing.Find(d,spec));
             drawing=proposal.Drawing;Section(3);
             Tell($"Vorschlag   ·   {proposal.Route.LengthM:F2} m   ·   {proposal.Bends} Richtungswechsel   ·   {proposal.MinDistanceM:F3} m Mindestabstand");
         }),T("Kurvennummern in Dateireihenfolge",12,Muted)));
-        body.Children.Add(new ComboBox { ItemsSource=d.Lines.Select((l,i)=>$"{i+1}    {l.Layer}    {l.Id}     {l.LengthM:N2} m").ToArray(),
-            PlaceholderText="Geometrie und Längen",HorizontalAlignment=HorizontalAlignment.Stretch,MaxDropDownHeight=180 });
         if(d.Ports!=null)body.Children.Add(Row(ButtonFor("Anschlüsse exportieren",async()=>await Guard(()=>Save("json",d))),
             ButtonFor("Zuordnung laden",async()=>await Guard(()=>Compile(d.Ports)))));
         body.Children.Add(Note(string.Join("   ·   ",d.Assets.GroupBy(x=>x.Type).Select(g=>$"{g.Count()} {g.Key}"))));
         foreach(var w in d.Warnings)body.Children.Add(Note(w,"#964316"));
         return body;
     }
-    Control Preview(Drawing d)
+    Control Preview(Drawing d,PlanView? view=null)
     {
-        var plot=new PlanView(d){Height=340};
+        var plot=view??new PlanView(d){Height=340};
         var header=GridOf("*,Auto",Stack(4,T(d.Name,17,Ink,true),T($"{d.Lines.Length} Linienzüge   ·   {d.Assets.Length} Objekte   ·   {d.Ports?.Ports.Length??0} Anschlüsse",12,Muted)),
             Row(ButtonFor("Einpassen",plot.Fit),ButtonFor("IFC speichern",async()=>await Guard(()=>Save("ifc",d))),
                 ButtonFor("DXF speichern",async()=>await Guard(()=>Save("dxf",d)))));

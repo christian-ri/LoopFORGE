@@ -9,7 +9,7 @@ Review date 2026-12-15. This supersedes the implementation status in the [origin
 3. **Öffnen** accepts a network, a saved .loopforge project, a physical connector snapshot followed by its mapping, IFC STEP or DXF. Try [building-ports.json](../examples/building-ports.json) followed by [enrichment.json](../examples/enrichment.json). For full emitter analysis load [products.json](../examples/products.json) in **Varianten**.
 4. **Heizfläche** accepts [single panels](../examples/floor.json), [manifold zones](../examples/manifold.json) and [thin-sheet studies](../examples/slab.json). The latter is a separate calculation. **Nachweise** accepts scope, work and measurement records. The test chart and design data remain distinct from observed readings.
 5. **Speichern als** writes a new calculation project. **Bericht exportieren** creates a fresh directory with a printable HTML report, XLSX, CSV, GraphML, project and result JSON, SVG and applicable panel exchange files. Keep the directory together. Field evidence belongs to results. Reference drawings are saved separately. Use fresh file names for exports.
-6. For **IFC & DXF**, load [room.dxf](../examples/room.dxf), then **Trasse aus Vorgaben** and [route.json](../examples/route.json). The proposed centreline runs around the column. Zoom with the wheel and drag to pan. Inspect warnings before exporting. A drawing by itself supplies no pipe characteristics or thermal boundary.
+6. For **IFC & DXF**, load [room.dxf](../examples/room.dxf), then **Trasse aus Vorgaben** and [route.json](../examples/route.json). The proposed centreline runs around the column. Pick the last curve and an existing pipe and choose **Länge übernehmen** to recalculate after review. Zoom with the wheel and drag to pan. Inspect warnings before exporting. A drawing by itself supplies no pipe characteristics or thermal boundary.
 
 ## P0 · integrity and review
 
@@ -71,6 +71,7 @@ dotnet "$cli" artifacts/network.json artifacts/selected --balance --design examp
 dotnet "$cli" artifacts/selected/project.loopforge artifacts/replay
 dotnet "$cli" cad examples/room.dxf artifacts/reference.ifc
 dotnet "$cli" route examples/room.dxf examples/route.json artifacts/proposal.dxf
+dotnet "$cli" length artifacts/selected/project.loopforge artifacts/proposal.dxf 3 S-11 artifacts/revised
 dotnet "$cli" manifold examples/manifold.json artifacts/loops.json
 dotnet "$cli" artifacts/loops.json artifacts/header --balance
 dotnet "$cli" transfer examples/transfer.json artifacts/exchanger.json

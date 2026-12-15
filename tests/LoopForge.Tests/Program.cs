@@ -511,6 +511,21 @@ internal static class Program
             Check(Transfer.Solve(pair with { ConductanceWK = 1 }).Status == Status.INFEASIBLE);
             Check(Transfer.Solve(pair with { Primary = two }).Status == Status.INFEASIBLE);
         });
+        Test("GEO-02 REP-03 adopt one drawn pipe and verify saved geometry against hydraulic length", () =>
+        {
+            var drawing = Drawing.Open(Path.Combine(AppContext.BaseDirectory, "room.dxf"));
+            var route = Routing.Find(drawing, Read<RouteSpec>("route"));
+            var project = EntryPoint.AdoptLength(Full(),route.Drawing,3,"S-11");
+            var run = EntryPoint.Calculate(project);
+            var pipe = run.Input.Links.OfType<Pipe>().Single(p=>p.Id=="S-11");
+            Near(pipe.LengthM,7.2,1e-9);
+            Check(pipe.Geometry?.SourceId=="Proposed" && run.DesignSha256!=EntryPoint.Calculate(Full()).DesignSha256);
+            Check(System.Net.WebUtility.HtmlDecode(Report.Render(run,true)).Contains("Übernommene Rohrlängen"));
+            var altered=project.Network with { Links=project.Network.Links.Select(l=>l.Id==pipe.Id ? pipe with {LengthM=4}:l).ToArray() };
+            Reject("edge.characteristic",()=>NetworkSolver.Solve(altered));
+            try { EntryPoint.AdoptLength(Full(),route.Drawing,1,"S-11");throw new Exception("Closed outline was accepted."); }
+            catch(InvalidDataException){}
+        });
         Console.WriteLine($"{count - failures}/{count} checks passed.");
         return failures == 0 ? 0 : 1;
     }

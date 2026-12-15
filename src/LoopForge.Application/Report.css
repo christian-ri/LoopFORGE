@@ -19,4 +19,12 @@
   h2{margin-top:17px}
   td,th{padding:5px}
   p{font-size:13px}
+
+  .notice,.issue{padding:7px 12px;margin:10px 0;font-size:12px;line-height:1.35;break-inside:avoid}
+  .metrics{margin:12px 0}
+  .metrics div{padding:10px 12px}
+  article+h2,.work-start{break-before:page;margin-top:0}
+  .scroll:not(.diagram){break-inside:avoid}
+  .downloads{display:none}
+  .switch button{padding:6px 12px}
 }

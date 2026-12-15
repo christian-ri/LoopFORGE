@@ -13,6 +13,25 @@ public static partial class Engine
     private static string Digest<T>(T value) => Convert.ToHexString(SHA256.HashData(
         JsonSerializer.SerializeToUtf8Bytes(value,new JsonSerializerOptions(Json) { WriteIndented = false })));
 
+    // Geometry never creates graph connections. Only the explicitly selected pipe changes.
+    public static Project AdoptLength(Project project, Drawing drawing, int index, string pipe)
+    {
+        if (index < 1 || index > drawing.Lines.Length || !project.Network.Links.OfType<Pipe>().Any(p => p.Id == pipe))
+            throw new InvalidDataException("Choose a curve and an existing pipe.");
+        var line = drawing.Lines[index - 1];
+        if (line.Points.Length is < 2 or > 10000 || (line.Points[0] - line.Points[^1]).Length < 1e-8)
+            throw new InvalidDataException("Select an open centreline of up to 10000 points.");
+        var geometry = new Centreline(drawing.Name,line.Layer,line.Id,index,
+            [..line.Points.Select(v => new Position(v.X,v.Y,v.Z))]);
+        var network = project.Network;
+        var updated = network.Links.Select(l => l is Pipe p && p.Id == pipe
+            ? p with { LengthM = line.LengthM, Geometry = geometry } : l).ToArray();
+        var result = project with { Network = network with { Links = updated }, AcceptedDiameterM = null };
+        if (JsonSerializer.SerializeToUtf8Bytes(result,Json).Length > 4194304)
+            throw new InvalidDataException("Project would exceed 4 MiB. Simplify the centreline.");
+        return result;
+    }
+
     public static Run Calculate(Project project,Measurements? readings = null,string? originalSha256 = null)
     {
         // Freeze mutable arrays at the use-case boundary. Never update the caller's network.
@@ -54,6 +73,8 @@ public static partial class Engine
             blocks.Add($"{issue.Component} {issue.Message}");
         if (catalog!=null && catalog.Products.Any(p=>p.Verification is "user" or "unverified"))
             Require(Status.REVIEW_REQUIRED,"Review imported product evidence.");
+        foreach (var pipe in n.Links.OfType<Pipe>().Where(p => p.Geometry != null))
+            Require(Status.REVIEW_REQUIRED,$"{pipe.Id} · Check CAD length, fittings, elevations and connectivity.");
         Require(op.Heat.Status,$"Heat transport · {op.Heat.Status}");
         blocks.AddRange(op.Heat.Diagnostics.Select(d => $"{d.Component} {d.Message}"));
         foreach (var c in op.Coverage)
@@ -115,6 +136,14 @@ public static partial class Engine
                 Save("panel.svg",Graphics.Floor(run.Panel!,circuit));
                 ExportDrawing(drawing,PathFor("panel.dxf"));
                 ExportDrawing(drawing,PathFor("panel.ifc"));
+            }
+            var traces = n.Links.OfType<Pipe>().Where(p => p.Geometry != null)
+                .Select(p => new Trace(p.Id,p.Geometry!.Layer,[..p.Geometry.Points.Select(v => new Vertex(v.X,v.Y,v.Z))])).ToArray();
+            if (traces.Length > 0)
+            {
+                var layout = new Drawing(n.Name,traces,[],["Reviewed length references only. Verify common coordinates."]);
+                ExportDrawing(layout,PathFor("pipes.ifc"));
+                ExportDrawing(layout,PathFor("pipes.dxf"));
             }
             Save("network.graphml",Graph(n,study.Result));
             var csv = new StringBuilder("Revision,Status,Approval,ID,From,To,Flow_m3_s,Drop_Pa,Setting,Length_m,Bore_m\n");

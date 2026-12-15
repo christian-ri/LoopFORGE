@@ -34,8 +34,13 @@ public abstract record Link(string Id, string From, string To)
 }
 
 public sealed record ExchangeLoss(double UaWK, double AdjacentK);
+public sealed record Centreline(string Drawing, string Layer, string SourceId, int Index, Position[] Points);
 public sealed record Pipe(string Id, string From, string To, double LengthM, double DiameterM,
-    double RoughnessM, double LocalK, ExchangeLoss? HeatLoss = null) : Link(Id, From, To);
+    double RoughnessM, double LocalK, ExchangeLoss? HeatLoss = null) : Link(Id, From, To)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Centreline? Geometry { get; init; }
+}
 
 public sealed record Pump(string Id, string From, string To, double ShutoffPa,
     double CurvePaS2M6, double Speed = 1, double? Efficiency = null) : Link(Id, From, To);
