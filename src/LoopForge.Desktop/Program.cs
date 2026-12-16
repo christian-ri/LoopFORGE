@@ -75,6 +75,11 @@ internal sealed partial class Workspace
         if(current!=null)throw new InvalidDataException("A project was opened at startup.");
         await Shot("home");
         CreatePage();
+        await Dispatcher.UIThread.InvokeAsync(()=>{},DispatcherPriority.Background);
+        ((Control)Content!).UpdateLayout();
+        if(!((Control)Content!).GetVisualDescendants().OfType<RadioButton>()
+            .Any(r=>Equals(r.Content,"Gebäude planen")&&r.IsChecked==true))
+            throw new InvalidDataException("A new project must default to building planning.");
         await Shot("new");
         await ReplaceProject(Drafts.Empty("Testprojekt"));
         await Shot("blank");

@@ -24,7 +24,7 @@ internal sealed partial class Workspace
         var open=IconButton(FolderIcon,"Projekt öffnen",async()=>await Guard(Open),"Projekt öffnen");
         start.Padding=open.Padding=new(18,13);
         var hero=Stack(14,Overline("ARBEITSBEREICH","#89D8DF"),T("Meine Projekte",36,"White",true),
-            T("Rohrnetze entwerfen, berechnen und vergleichen.",16,"#C5DAE7"),Row(start,open));
+            T("Gebäude erfassen, Heizlast prüfen und Heizflächen auslegen.",16,"#C5DAE7"),Row(start,open));
         hero.Margin=new(34,28);
         var banner=Box(GridOf("*,410",hero,new Blueprint()),Navy,0,false);
         banner.ClipToBounds=true;
@@ -71,8 +71,7 @@ internal sealed partial class Workspace
             Starter("Heizkreis als Vorlage","Mit sechs Bauteilen beginnen",Icons[0],()=>CreatePage(true)),
             Starter("Bungalow planen","Heizlast und Fußbodenkreise im Grundriss",Icons[3],async()=>await Guard(()=>
                 new FloorStudyWindow(Example<LoopForge.Core.FloorBuilding>("bungalow.floor")).ShowDialog(this))),
-            Starter("Gebäudestudie erstellen","Grundriss nachzeichnen oder eine Studie öffnen",PlusIcon,async()=>await Guard(()=>
-                new FloorStudyWindow(LoopForge.Core.BuildingFloor.Empty("Neue Gebäudestudie")).ShowDialog(this))),
+            Starter("Rohrnetz untersuchen","Ein unabhängiges hydraulisches Schema anlegen",Icons[0],()=>CreatePage(network:true)),
             Starter("Atelier 01 ansehen","Beispiel mit zwei Heizkörpern",Icons[4],async()=>await Guard(()=>ReplaceProject(Demo(),example:true))),
             Note("Vorlage und Beispiel verwenden synthetische Kennwerte."));
         var content=Stack(28,banner,GridOf("*,324",library,starters));
@@ -90,16 +89,24 @@ internal sealed partial class Workspace
         Mount(new ScrollViewer {Content=wrap});
     }
 
-    void CreatePage(bool template=false)
+    void CreatePage(bool template=false,bool network=false)
     {
         current=null;saved=null;pending=false;commitInputs=null;canvas=null;frame.Content=null;drawing=null;
         history.Clear();future.Clear();filePath=null;originalHash=null;
         Title="LoopFORGE   ·   Neues Projekt";
         var name=new TextBox {Watermark="z. B. Wohnhaus Lindenstraße",MaxLength=120,Height=44,FontSize=16,VerticalContentAlignment=VerticalAlignment.Center};
-        var blank=new RadioButton {Content="Leeres Rohrnetz",GroupName="start",IsChecked=!template};
+        var building=new RadioButton {Content="Gebäude planen",GroupName="start",IsChecked=!template&&!network};
+        var blank=new RadioButton {Content="Leeres Rohrnetz",GroupName="start",IsChecked=network&&!template};
         var circuit=new RadioButton {Content="Einfacher Heizkreis",GroupName="start",IsChecked=template};
-        var create=ButtonFor("Projekt erstellen",async()=>await Guard(()=>ReplaceProject(circuit.IsChecked==true?
-            Drafts.Circuit(name.Text!):Drafts.Empty(name.Text!))),true);
+        var create=ButtonFor("Projekt erstellen",async()=>await Guard(async()=>{
+            var title=name.Text!.Trim();
+            if(building.IsChecked==true)
+            {
+                Home();
+                await new FloorStudyWindow(LoopForge.Core.BuildingFloor.Empty(title)).ShowDialog(this);
+            }
+            else await ReplaceProject(circuit.IsChecked==true?Drafts.Circuit(title):Drafts.Empty(title));
+        }),true);
         create.Padding=new(18,12);create.IsEnabled=false;create.IsDefault=true;
         name.TextChanged+=(_,_)=>create.IsEnabled=!string.IsNullOrWhiteSpace(name.Text);
         var back=ButtonFor("Abbrechen",Home);back.IsCancel=true;
@@ -107,6 +114,7 @@ internal sealed partial class Workspace
         var editor=Stack(20,Overline("PROJEKTE  /  NEU"),T("Neues Projekt",28,Ink,true),
             Stack(7,T("Projektname",14,Ink,true),name),
             Stack(8,T("Ausgangspunkt",14,Ink,true),
+                Box(Stack(4,building,Note("Mit Standort, Räumen, Heizlast und Heizflächen beginnen.")),Paper,14),
                 Box(Stack(4,blank,Note("Bauteile selbst platzieren und verbinden.")),Paper,14),
                 Box(Stack(4,circuit,Note("Erzeuger, Pumpe, zwei Rohre, Ventil und Heizkörper.")),Paper,14)),
             Note("Startwerte sind synthetische Annahmen und lassen sich im Projekt anpassen. Auch offene Netze können gespeichert werden."),buttons);

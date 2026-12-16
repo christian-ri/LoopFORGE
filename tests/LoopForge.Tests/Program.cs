@@ -45,6 +45,40 @@ internal static class Program
         var panel = Read<FloorInput>("floor");
         var catalog = Read<DesignInput>("products");
 
+        Test("RAD-04 Mixed emission credits each watt of design load once", () =>
+        {
+            var input=BuildingFloor.Empty("Reference");
+            var area=new PlanBox(0,0,4,3);
+            var room=new FloorRoom("R","Room",[area],[area],[],20,2.5,.5,"Tile",.01,29,area.Center) {
+                ExternalLoad=new(800,"Reference room load"),
+                Heating=new(.5,new("Test","Synthetic curve",1200,50,1,10,60))
+            };
+            input=input with {Rooms=[room],FlowC=45,ReturnC=35};
+            var planned=BuildingFloor.Calculate(input).Rooms.Single();
+            var result=planned.HeatingResult!;
+            Near(result.FloorTargetW,400,1e-8);
+            Near(result.RadiatorAvailableW!.Value,480,1e-8);
+            Near(result.FloorCreditedW+result.RadiatorTargetW,800,1e-8);
+            Check(result.FloorCreditedW<=400 && result.RadiatorDropPa==null);
+            var invalid=BuildingFloor.Calculate(input with {FlowC=30,ReturnC=25},false).Rooms.Single();
+            Check(invalid.HeatingResult?.RadiatorAvailableW==null);
+        });
+
+        Test("BIM-07 Reject changed room identity, geometry or source model", () =>
+        {
+            var original=Read<FloorBuilding>("bungalow.floor") with { SourceDocument="reference-model" };
+            BuildingReview.MatchSnapshot(original,original with { OutsideC=-12 });
+            void RejectSnapshot(FloorBuilding changed)
+            {
+                try {BuildingReview.MatchSnapshot(original,changed);}
+                catch(InvalidDataException){return;}
+                throw new Exception("Stale room snapshot accepted.");
+            }
+            RejectSnapshot(original with {SourceDocument="different"});
+            RejectSnapshot(original with {Rooms=[original.Rooms[0] with {ModelRevision="changed"},..original.Rooms.Skip(1)]});
+            RejectSnapshot(original with {Rooms=[original.Rooms[0] with {HeightM=3},..original.Rooms.Skip(1)]});
+        });
+
         Test("UFH-04 Building loads, complete paths, loop flow, IFC and DXF", () =>
         {
             var input = Read<FloorBuilding>("bungalow.floor");

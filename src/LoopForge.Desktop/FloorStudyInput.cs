@@ -209,6 +209,30 @@ internal sealed partial class Workspace
         }
         void ReplaceRoom(FloorRoom room)=>Change(model with {Rooms=model.Rooms.Select(r=>r.Id==room.Id?room:r).ToArray()});
 
+        async Task EditRoomHeating()
+        {
+            if(Room is not {} room)return;
+            var old=room.Heating?.Radiator;
+            var fields=Stack(10);
+            fields.Children.Add(Note("0 % bedeutet Heizkörper. Bei gemischter Beheizung wird die Raumlast nur einmal angerechnet."));
+            var share=NumberEntry(fields,"Heizlastanteil Fußbodenheizung · %",(room.Heating?.FloorShare??1)*100);
+            var id=Entry(fields,"Heizkörpermodell oder Produkt-ID",old?.ProductId);
+            var evidence=Entry(fields,"Hersteller und Quellenreferenz",old?.Evidence);
+            var watts=NumberEntry(fields,"Bezugsleistung · W",old?.RatedWatts??0);
+            var excess=NumberEntry(fields,"Mittlere Übertemperatur am Bezugspunkt · K",old?.RatedExcessK??0);
+            var exponent=NumberEntry(fields,"Kennlinienexponent",old?.Exponent??0);
+            var minimum=NumberEntry(fields,"Kleinste gültige mittlere Übertemperatur · K",old?.MinimumExcessK??0);
+            var maximum=NumberEntry(fields,"Größte gültige mittlere Übertemperatur · K",old?.MaximumExcessK??0);
+            var resistance=Entry(fields,"Hydraulischer Widerstand · Pa·s²/m⁶ (optional)",old?.ResistancePaS2M6?.ToString("G10"));
+            await Form("Heizflächen je Raum",fields,()=>{
+                var radiator=string.IsNullOrWhiteSpace(id.Text)?null:new RadiatorSelection(id.Text.Trim(),evidence.Text??"",
+                    watts(),excess(),exponent(),minimum(),maximum(),string.IsNullOrWhiteSpace(resistance.Text)?null:
+                        ParseNumber(resistance.Text,"Hydraulischer Widerstand"));
+                ReplaceRoom(room with {Heating=new(share()/100,radiator)});
+                return Task.FromResult(true);
+            });
+        }
+
         async Task RemoveRoom()
         {
             if(Room is not {} r)return;

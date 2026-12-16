@@ -224,7 +224,7 @@ internal sealed partial class Workspace
                 body.Children.Add(Box(stats,"#EEF6F8",12,false));
                 if(routed)
                 {
-                    int missing=computed.Rooms.Count(r=>r.ReserveW<-.5);
+                    int missing=computed.Rooms.Count(r=>r.CombinedReserveW<-.5);
                     body.Children.Add(T(missing==0?"Alle Räume rechnerisch gedeckt":$"{missing} Räume mit Unterdeckung",
                         14,missing==0?Blue:"#A53E20",true));
                 }
@@ -236,7 +236,7 @@ internal sealed partial class Workspace
                 var entry=ButtonFor("",()=>{if(view is LoadsView or OverviewView)view=RoomView;Select(r.Id);});
                 entry.Content=GridOf("*,100",Stack(4,T(r.Name,13,Ink,true),T($"{item.AreaM2:N1} m²   ·   {r.SetpointC:N0} °C",12,Muted)),
                     Stack(4,T(computed==null?"–":$"{item.DesignLoadW:N0} W",13,Ink,true),
-                        T(!routed?"":$"{item.ReserveW:+0;-0;0} W Reserve",11,item.ReserveW<-.5?"#A53E20":Blue,true)));
+                        T(!routed?"":$"{item.CombinedReserveW:+0;-0;0} W Reserve",11,item.CombinedReserveW<-.5?"#A53E20":Blue,true)));
                 entry.Padding=new(10,8);
                 entry.HorizontalAlignment=HorizontalAlignment.Stretch;entry.HorizontalContentAlignment=HorizontalAlignment.Stretch;
                 if(r.Id==roomId)entry.Background=B("#E4F3F4");
@@ -253,7 +253,8 @@ internal sealed partial class Workspace
             var value=Plan.Rooms.Single(r=>r.Input.Id==room.Id);
             var body=Pad(Stack(12,T(room.Name,19,Ink,true),
                 T($"{value.AreaM2:N1} m² Raum   ·   {room.HeatingAreas.Sum(b=>b.Area):N1} m² Verlegefläche",13,Muted),
-                ButtonFor("Raumwerte bearbeiten",async()=>await Try(EditRoom))));
+                Row(ButtonFor("Raumwerte",async()=>await Try(EditRoom)),
+                    ButtonFor("Heizflächen",async()=>await Try(EditRoomHeating)))));
             if(room.ModelElement!=null)body.Children.Add(Note("Revit-Raum · Hülle, Fenster und thermische Randbedingungen prüfen."));
             if(result==null)body.Children.Add(Note("Heizlast und Kreise über die Schaltflächen oben berechnen."));
             else
@@ -266,6 +267,12 @@ internal sealed partial class Workspace
                     value.Runs.Length>0?T($"Heizfläche {value.AvailableW:N0} W   ·   {value.ReserveW:+0;-0;0} W Reserve",
                         13,value.ReserveW<-.5?"#A63D20":Blue,true):Note("Keine Heizkreise für diesen Raum angezeigt.")),"#EDF5F8",11,false));
                 if(room.ExternalLoad is {} external)body.Children.Add(Note($"Für die Kreisauslegung sind {external.Watts:N0} W angesetzt · {external.Reference}"));
+                if(routed && value.HeatingResult is {} heating)
+                    body.Children.Add(Box(Stack(6,T("Gemeinsame Deckung",15,Ink,true),
+                        Note($"Boden angerechnet {heating.FloorCreditedW:N0} W · Heizkörperbedarf {heating.RadiatorTargetW:N0} W"),
+                        Note($"Heizkörperleistung {heating.RadiatorAvailableW?.ToString("N0")??"–"} W · Fehlleistung {heating.UnmetW:N0} W"),
+                        Note($"Volumenstrom {heating.RadiatorFlowM3S*3600000:N1} l/h · Druckverlust {heating.RadiatorDropPa/1000:N2} kPa"),
+                        Note(heating.Issue)),pad:10));
                 if(value.UnroutedM2>0)body.Children.Add(Note($"{value.UnroutedM2:N1} m² ohne zulässigen Kreis. "+
                     (value.RoutingIssue!=null?"Breite und Lage der Zuleitungszone, Türen und Kreisgrenzen prüfen.":"Fläche oder Auslegungsgrenzen prüfen."),"#A63D20"));
                 foreach(var loop in value.Runs)

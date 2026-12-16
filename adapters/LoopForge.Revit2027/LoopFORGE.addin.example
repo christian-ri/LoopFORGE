@@ -24,4 +24,12 @@
     <VendorId>LFGE</VendorId>
     <VisibilityMode>NotVisibleInFamily</VisibilityMode>
   </AddIn>
+  <AddIn Type="Command">
+    <Assembly>REPLACE_WITH_ABSOLUTE_PATH\LoopForge.Revit2027.dll</Assembly>
+    <AddInId>76b92002-abf5-486d-928a-ba3be81a873e</AddInId>
+    <FullClassName>LoopForge.Revit2027.HeatingCommand</FullClassName>
+    <Text>LoopFORGE · Heizlast und Heizflächen</Text>
+    <VendorId>LFGE</VendorId>
+    <VisibilityMode>NotVisibleInFamily</VisibilityMode>
+  </AddIn>
 </RevitAddIns>

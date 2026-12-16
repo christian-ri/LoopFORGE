@@ -23,6 +23,8 @@ public record FloorRoom(string Id, string Name, PlanBox[] Outline, PlanBox[] Hea
     public string? ModelRevision { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ReferencedRoomLoad? ExternalLoad { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RoomHeating? Heating { get; init; }
 }
 public record Layer(string Name, double ThicknessM, double ConductivityWMK);
 public record AssemblyInput(string Name, double BoundaryM2KW, Layer[] Layers)
@@ -38,6 +40,8 @@ public record FloorBuilding(int SchemaVersion, string Name, string Origin, Floor
     public ClimateLocation? Site { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public BuildingPlan? Plan { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? SourceDocument { get; init; }
 }
 public record RoomLoss(double WallW, double OpeningsW, double RoofW, double GroundW, double AdjacentW, double AirW)
 {
@@ -54,8 +58,10 @@ public record RoomFloor(FloorRoom Input, RoomLoss Loss, FloorRun[] Runs, double 
     public double AvailableW => Runs.Sum(c => c.UsefulW);
     public double DesignLoadW => Input.ExternalLoad?.Watts??Loss.LoadW;
     public double ReserveW => AvailableW - DesignLoadW;
+    public double CombinedReserveW => HeatingResult is {} h ? h.FloorCreditedW+(h.RadiatorAvailableW??0)-DesignLoadW : ReserveW;
     public string? RoutingIssue { get; init; }
     public PlanBox[] UnroutedAreas { get; init; }=[];
+    public RoomHeatingResult? HeatingResult { get; init; }
 }
 public record BuildingFloorResult(FloorBuilding Input, RoomFloor[] Rooms, Network? Network, Solution? Hydraulics);
 
@@ -97,6 +103,7 @@ public static class BuildingFloor
             throw new InvalidDataException("Raum-IDs müssen eindeutig sein.");
         foreach (var room in input.Rooms)
         {
+            RoomHeatingDesign.Validate(room.Heating);
             if (room.Outline.Length is < 1 or > 20 || room.HeatingAreas.Length > 20 || room.Exterior.Length > 40 ||
                 !point(room.Access) || room.HeightM is < 2 or > 4 || !Finite(room.HeightM) ||
                 room.SetpointC is < 5 or > 35 || !Finite(room.SetpointC) ||
@@ -205,7 +212,7 @@ public static class BuildingFloor
         foreach (var room in placement)
         {
             var loss = Loss(building,room);
-            double designLoad=room.ExternalLoad?.Watts??loss.LoadW;
+            double designLoad=(room.ExternalLoad?.Watts??loss.LoadW)*(room.Heating?.FloorShare??1);
             var circuits = new List<FloorRun>();
             var unrouted = new List<PlanBox>();
             var areas=BuildingGeometry.HeatingPieces(building,room);
@@ -228,12 +235,14 @@ public static class BuildingFloor
                     Place(piece with { Area=box with { Y=box.Y+box.Height/2,Height=box.Height/2 } },level+1);
                 }
             }
-            if(route)foreach(var area in areas.OrderByDescending(a=>a.Area.Area))Place(area,0);
-            rooms.Add(new(room,loss,[..circuits],unrouted.Sum(a=>a.Area)) {
+            if(route && room.Heating is not { FloorShare:0 })
+                foreach(var area in areas.OrderByDescending(a=>a.Area.Area))Place(area,0);
+            var result=new RoomFloor(room,loss,[..circuits],unrouted.Sum(a=>a.Area)) {
                 RoutingIssue=unrouted.Count>0 && routing!=null
                     ? "No compliant pair of supply and return lanes or circuit within the configured limits." : null,
                 UnroutedAreas=[..unrouted]
-            });
+            };
+            rooms.Add(room.Heating==null?result:result with {HeatingResult=RoomHeatingDesign.Evaluate(building,result)});
         }
         rooms=building.Rooms.Select(r=>rooms.Single(item=>item.Input.Id==r.Id)).ToList();
         var loops = rooms.SelectMany(r => r.Runs).ToArray();

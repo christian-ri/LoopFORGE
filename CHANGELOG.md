@@ -1,5 +1,11 @@
 # Change log
 
+## 0.6.0-preview.1 · German building workflow
+
+- Made building planning the default for new projects and kept the hydraulic workspace as an explicit tool.
+- Added mixed floor and radiator coverage with a documented, bounded radiator curve per room.
+- Added a Revit 2027 heating command prototype with read-only model capture, snapshot matching, calculation in Revit and report export.
+
 ## 0.5.0-preview.1 · Staged building design
 
 - Start with site and assembly input, then open a dedicated drawing surface, check loads and design floor circuits.

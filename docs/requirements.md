@@ -16,6 +16,8 @@ Each implemented ID below also appears in the console test output. Paths without
 | HYD-04 | P0 | Distinguish singularity and iteration exhaustion from a solved state. | LinearSystem · negative tests |
 | BAL-01 | P0 | Search a finite set and solve the selected complete network again. Report target miss by component. | Balancing · independent two-pipe fixture |
 | BIM-01 | P1 | Identify reciprocal piping connections, open and external ports. | Physical · synthetic snapshot. Revit host gate outstanding |
+| BIM-07 | P0 | Bind a German building study to selected Revit 2027 rooms and reject a different document or changed room geometry. | BuildingReview · portable validation. Revit host gate outstanding |
+| RAD-04 | P1 | Allocate one room heat demand between floor and radiator output. Respect the declared radiator curve range and preserve missing hydraulic data. | RoomHeatingDesign · independent arithmetic fixture |
 | THM-01 | P1 | Compute mixed inlet temperatures in actual flow direction. Check source power and heat closure. | Thermal · analytical bypass |
 | PRD-01, RAD-01 | P1 | Require origin and rights fields, respect declared excess-temperature range and available space. | Design · synthetic radiator screening |
 | OPT-01 | P1 | Compare candidate diameters, hydraulic power and scoped cost. Explain rejections. | Design · bounded enumeration |
