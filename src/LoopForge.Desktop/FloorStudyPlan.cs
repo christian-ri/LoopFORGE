@@ -11,9 +11,11 @@ using PlanPoint = LoopForge.Core.Point;
 
 namespace LoopForge.Desktop;
 
-internal record PlanBackdrop(Bitmap Image, double MetresPerPixel, PlanPoint Origin)
+internal sealed class PlanBackdrop(PlanUnderlay source) : IDisposable
 {
-    public PlanBox Bounds => new(Origin.X,Origin.Y,Image.PixelSize.Width * MetresPerPixel,Image.PixelSize.Height * MetresPerPixel);
+    public PlanUnderlay Source { get; } = source;
+    public Bitmap? Image { get; } = source.Image is {} data ? new Bitmap(new MemoryStream(data)) : null;
+    public void Dispose() => Image?.Dispose();
 }
 
 internal sealed class PlanViewport
@@ -107,7 +109,7 @@ internal sealed class FloorStudyPlan : Control
         c.FillRectangle(BrushFor("#F5F8FB"),new Rect(Bounds.Size));
         var rectangles=study.Rooms.SelectMany(r=>r.Input.Outline).ToList();
         if(study.Input.Plan is {} buildingPlan)rectangles.AddRange(buildingPlan.Zones.Select(z=>z.Area));
-        if(backdrop!=null)rectangles.Add(backdrop.Bounds);
+        if(backdrop!=null)rectangles.Add(backdrop.Source.Bounds);
         if(backdrop==null)rectangles.Add(new(0,0,14,10));
         double left=rectangles.Min(b=>b.X),top=rectangles.Min(b=>b.Y);
         double width=rectangles.Max(b=>b.X+b.Width)-left,height=rectangles.Max(b=>b.Y+b.Height)-top;
@@ -115,7 +117,16 @@ internal sealed class FloorStudyPlan : Control
         origin=new APoint(Bounds.Width/2-(left+width/2)*scale,Bounds.Height/2-(top+height/2)*scale)+viewport.Offset;
         APoint At(double x,double y)=>origin+new Vector(x*scale,y*scale);
         Rect RectFor(PlanBox b)=>new(At(b.X,b.Y),new Size(b.Width*scale,b.Height*scale));
-        if(backdrop!=null) c.DrawImage(backdrop.Image,new Rect(backdrop.Image.Size),RectFor(backdrop.Bounds));
+        if(backdrop?.Image is {} image) c.DrawImage(image,new Rect(image.Size),RectFor(backdrop.Source.Bounds));
+        else if(backdrop?.Source.Curves is {} curves)
+        {
+            var pen=new Pen(BrushFor("#637F94"),1);
+            var source=backdrop.Source;
+            APoint FromDrawing(PlanPoint p)=>At(source.Origin.X+p.X*source.Scale,source.Origin.Y+p.Y*source.Scale);
+            foreach(var curve in curves)
+                for(int i=1;i<curve.Length;i++)
+                    c.DrawLine(pen,FromDrawing(curve[i-1]),FromDrawing(curve[i]));
+        }
         else
         {
             double grid=Math.Max(18,scale);

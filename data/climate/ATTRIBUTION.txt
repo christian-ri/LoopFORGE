@@ -1,0 +1,22 @@
+mepbau climate data by postal code, version 1-64bcc3f1, CC BY 4.0
+https://mepbau.com/loesungen/heizlast/norm-aussentemperatur
+https://creativecommons.org/licenses/by/4.0/
+
+Calculated by mepbau from:
+- Deutscher Wetterdienst, hourly air temperature grids for Germany
+  (TRY development project, DOI 10.5676/DWD_CDC/TRY_Basis_v001)
+  and Helgoland daily station values, CC BY 4.0, processed.
+- GeoNames postcodes (https://www.geonames.org/), CC BY 4.0.
+- Wikidata, CC0.
+- © GeoBasis-DE / BKG (2026), DGM200
+  (https://daten.gdz.bkg.bund.de/produkte/dgm/dgm200/),
+  Datenlizenz Deutschland – Namensnennung – Version 2.0
+  (https://www.govdata.de/dl-de/by-2-0).
+  Elevation averaged to 1 km cells by mepbau.
+
+LoopFORGE changes: expanded the delta-coded published data modules into a
+UTF-8 TSV with exact postcodes, column labels and explicit method labels.
+No climate values were recalculated. Regional fallback is disabled.
+Source module identifiers and hashes accompany the TSV. The public modules
+were served under https://mepbau.com/_next/static/chunks/<module>.js.
+These are derived design temperatures, distinct from DIN table values.

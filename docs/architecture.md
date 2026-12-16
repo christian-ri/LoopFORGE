@@ -19,6 +19,14 @@ The application layer freezes calculation data and coordinates revisions, report
 
 Core owns no Autodesk types, files, UI state, clock or database. A case specifies a fluid, reference node, nodes, typed two-port edges and optional design data. Inputs are snapshots, treated as immutable. A solve reads one snapshot. Balancing varies a copy of the valve choices, retaining the original run. Results carry stable IDs, residuals, settings and diagnostics. The application envelopes them with input, digest and software version. Renderers read that same result. Serialization contracts and units are documented in [the case format](case-format.md). Interpret status independently of engineering approval.
 
+## Building geometry and plan import
+
+The floor editor keeps the legacy ground-floor plan and any supplemental storey drafts under one project snapshot. A view projects only the selected storey into the drawing tools. Committing an edit merges the draft back into the same stable storey ID. Site, water and base constructions remain project inputs. Opening a project, switching levels or restoring a revision builds the matching underlay without referencing the original file.
+
+Import coordinates, thermal boundary surfaces and hydraulic geometry have different lifetimes. ACadSharp and IxMilia.Dxf decode neutral CAD curves in Exchange. The desktop PDF adapter renders one page through PDFium. A bounded plan reference stores only the raster or normalized CAD curves, source identity and calibration. None of these sources creates rooms or adjacency by implication. The application stores derived offline climate provenance separately from optional BWP data and manual assumptions.
+
+The geometry core can split gross walls across a sloping terrain line. The multi-storey preview preserves geometry but the calculation entry point blocks incomplete thermal envelopes. A future surface model must supply actual adjacency and openings before handing loads to the existing emission and hydraulic modules. See [building geometry](building-geometry.md).
+
 ## Related graphs
 
 | Representation | Scope in the preview | Mapping and invariant |

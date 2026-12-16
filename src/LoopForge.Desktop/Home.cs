@@ -103,7 +103,7 @@ internal sealed partial class Workspace
             if(building.IsChecked==true)
             {
                 Home();
-                await new FloorStudyWindow(LoopForge.Core.BuildingFloor.Empty(title)).ShowDialog(this);
+                await new FloorStudyWindow(LoopForge.Core.BuildingFloor.Empty(title),configureLayout:true).ShowDialog(this);
             }
             else await ReplaceProject(circuit.IsChecked==true?Drafts.Circuit(title):Drafts.Empty(title));
         }),true);

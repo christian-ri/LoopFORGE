@@ -30,12 +30,15 @@ internal sealed partial class Workspace
             var country=Entry(fields,"Land",prior?.Country??"Deutschland");
             var status=Note("");
             var climate=prior?.Bwp;
+            var local=prior?.Local;
             var token=Environment.GetEnvironmentVariable("LOOPFORGE_BWP_TOKEN")?.Trim();
             using var lookupLifetime=new CancellationTokenSource();
             var tokenForLookup=lookupLifetime.Token;
             bool lookingUp=false;
-            var lookup=ButtonFor("Klimadaten anhand der PLZ abrufen");
-            fields.Children.Add(lookup);
+            var offline=ButtonFor("Klimawert offline suchen",primary:true);
+            var lookup=ButtonFor("BWP online abrufen");
+            lookup.IsVisible=!string.IsNullOrEmpty(token);
+            fields.Children.Add(WrapPanelFor(offline,lookup));
             fields.Children.Add(status);
             var temp=Entry(fields,temperatureLabel,prior==null?null:model.OutsideC.ToString("R"));
             var source=Entry(fields,"Quelle oder Begründung",prior?.Reference);
@@ -53,36 +56,48 @@ internal sealed partial class Workspace
             string? boundCountry=prior?.Country;
             void ApplyLookup(ClimateLocation found)
             {
-                climate=found.Bwp!;
+                climate=found.Bwp;local=found.Local;
                 boundCode=found.PostalCode;boundCountry=found.Country;
                 town.Text=found.Municipality;
-                temp.Text=climate.DesignOutsideC.ToString("R");
+                temp.Text=(climate?.DesignOutsideC??local!.DesignOutsideC).ToString("R");
                 source.Text=found.Reference;
-                assumed.IsChecked=false;
+                assumed.IsChecked=found.Assumed;
                 RefreshFields();
             }
-            void RefreshLookup() => lookup.IsEnabled=!lookingUp && !string.IsNullOrEmpty(token) &&
-                country.Text?.Trim()=="Deutschland" && GermanClimate.IsPostalCode(code.Text?.Trim()??"");
+            void RefreshLookup()
+            {
+                bool exactCode=country.Text?.Trim()=="Deutschland" && GermanClimate.IsPostalCode(code.Text?.Trim()??"");
+                offline.IsEnabled=!lookingUp && exactCode;
+                lookup.IsEnabled=!lookingUp && exactCode && !string.IsNullOrEmpty(token);
+            }
             void RefreshFields()
             {
-                town.IsReadOnly=temp.IsReadOnly=source.IsReadOnly=climate!=null;
-                assumed.IsEnabled=climate==null;
-                manual.IsVisible=climate!=null;
-                status.Text=climate!=null?$"BWP-Datensatz für {climate.PostalCode} · abgerufen am {climate.RetrievedAt.LocalDateTime:d}":
-                    string.IsNullOrEmpty(token)?"BWP-Zugang ist für diese Installation nicht eingerichtet. Klimakarte öffnen oder Wert mit Quelle eingeben.":
-                    "Für den Abruf wird nur die deutsche PLZ an BWP übermittelt.";
+                bool fromCatalog=climate!=null || local!=null;
+                town.IsReadOnly=temp.IsReadOnly=source.IsReadOnly=fromCatalog;
+                assumed.IsEnabled=!fromCatalog;
+                manual.IsVisible=fromCatalog;
+                status.Text=local!=null
+                    ? $"Lokaler Schätzwert · Datensatz {local.Version} · Jahresmittel {local.AnnualMeanC:N1} °C · Bezugshöhe {local.ReferenceAltitudeM:N0} m"
+                    : climate!=null
+                        ? $"BWP-Datensatz für {climate.PostalCode} · abgerufen am {climate.RetrievedAt.LocalDateTime:d}"
+                        : "Die Offline-Suche nutzt abgeleitete Auslegungswerte. Für einen Tabellenwert die Quelle prüfen und manuell übernehmen.";
                 RefreshLookup();
             }
             void AddressChanged()
             {
                 if(boundCountry!=null && (boundCode!=code.Text?.Trim() || boundCountry!=country.Text?.Trim()))
                 {
-                    climate=null;boundCode=boundCountry=null;
+                    climate=null;local=null;boundCode=boundCountry=null;
                     town.Text=temp.Text=source.Text="";
                     assumed.IsChecked=true;
                 }
                 RefreshFields();
             }
+            offline.Click+=(_,_)=>{
+                var found=LocalClimate.Find(code.Text?.Trim()??"");
+                if(found==null)status.Text="Keine exakte PLZ im lokalen Datensatz. Bitte eine dokumentierte Quelle verwenden.";
+                else ApplyLookup(found);
+            };
             lookup.Click+=async(_,_)=>{
                 string requested=code.Text?.Trim()??"";
                 lookingUp=true;
@@ -116,7 +131,7 @@ internal sealed partial class Workspace
                 }
             };
             manual.Click+=(_,_)=>{
-                climate=null;
+                climate=null;local=null;
                 source.Text="";
                 assumed.IsChecked=true;
                 RefreshFields();
@@ -133,14 +148,16 @@ internal sealed partial class Workspace
                     throw new InvalidDataException("Für Deutschland eine fünfstellige Postleitzahl eingeben.");
                 double outside=ParseNumber(temp.Text,temperatureLabel);
                 var site=new ClimateLocation(town.Text?.Trim()??"",postal,nation,source.Text?.Trim()??"",assumed.IsChecked==true)
-                    {Bwp=climate};
+                    {Bwp=climate,Local=local};
                 Change(model with {OutsideC=outside,Site=site});
                 return Task.FromResult(true);
             });
             await lookupLifetime.CancelAsync();
         }
 
-        static string ClimateSource(ClimateLocation site) => site.Bwp is {} snapshot
+        static string ClimateSource(ClimateLocation site) => site.Local is {} local
+            ? $"{site.Reference} · {local.Version} · Jahresmittel {local.AnnualMeanC:N1} °C · Bezugshöhe {local.ReferenceAltitudeM:N0} m"
+            : site.Bwp is {} snapshot
             ? $"{site.Reference} · {snapshot.RetrievedAt.LocalDateTime:d}" +
                 (snapshot.AnnualMeanC is double mean?$" · Jahresmittel {mean:N1} °C":"") +
                 (snapshot.ReferenceAltitudeM is double altitude?$" · Bezugshöhe {altitude:N0} m":"")
@@ -187,7 +204,7 @@ internal sealed partial class Workspace
             var plan=MakePlan();
             var leadsCheck=new CheckBox{Content="Anbindungen",IsChecked=leads,VerticalAlignment=VerticalAlignment.Center};
             leadsCheck.IsCheckedChanged+=(_,_)=>{leads=leadsCheck.IsChecked==true;Rebuild();};
-            var north=GridOf("*,Auto",T("Grundriss",17,Ink,true),Row(leadsCheck,ButtonFor("Einpassen",plan.Fit)));
+            var north=GridOf("*,Auto",LevelSelector(),Row(leadsCheck,ButtonFor("Einpassen",plan.Fit)));
             north.Margin=new(12,9);
             var instruction=T(draw==null && routed?"Orange umrandet · vorgesehene Fläche ohne zulässigen Kreis":
                 draw==null?"Raum oder Wand anklicken · Mausrad zoomt · Ziehen verschiebt den Plan":note,12,Blue);
@@ -197,7 +214,8 @@ internal sealed partial class Workspace
             var toolset=Pad(Stack(10,T("Zeichnen",18,Ink,true)));
             Button Tool(string name,string action)=>ButtonFor(name,()=>StartDraw(action),draw==action);
             toolset.Children.Add(Box(Stack(6,T("Unterlage",14,Ink,true),
-                WrapPanelFor(ButtonFor("JPG / PNG laden",async()=>await Try(OpenImage)),Tool("Maßstab","scale"))),pad:9));
+                WrapPanelFor(ButtonFor("PDF / DXF / DWG / Bild laden",async()=>await Try(OpenUnderlay)),Tool("Maßstab","scale"),
+                    ButtonFor("Entfernen",()=>{if(model.Underlay!=null)Change(model with {Underlay=null});}))),pad:9));
             toolset.Children.Add(Box(Stack(6,T("Gebäude",14,Ink,true),
                 WrapPanelFor(Tool("Raum","room"),Tool("Raum ergänzen","part"),Tool("Wand","wall"),
                     Tool("Fenster","window"),Tool("Tür","door"))),pad:9));
@@ -218,6 +236,8 @@ internal sealed partial class Workspace
                 var room=model.Rooms.Single(r=>r.Id==selected.RoomId);
                 toolset.Children.Add(Box(Stack(6,T($"{type.Assembly.Name}   ·   {selected.Id}",14,Ink,true),
                     Note($"{BuildingGeometry.Distance(selected.Start,selected.End):N2} m · {room.Name}"),
+                    selected.Terrain==null?new Panel():Note(ExposureText(selected,room)),
+                    type.Category==WallCategory.Exterior?ButtonFor("Geländekontakt",async()=>await Try(()=>EditTerrain(selected))):new Panel(),
                     WrapPanelFor(ButtonFor("Wandtyp ändern",async()=>await Try(()=>EditWall(room,selected.Start,selected.End,selected))),
                         ButtonFor("Öffnungen",async()=>await Try(()=>ManageOpenings(selected))),
                         ButtonFor("Wand entfernen",async()=>await Try(()=>DeleteWall(selected))))),pad:10));
@@ -261,7 +281,7 @@ internal sealed partial class Workspace
                     if(adjacent.SelectedIndex<0)throw new InvalidDataException("Innenwand braucht einen Nachbarraum.");
                     neighbour=other[adjacent.SelectedIndex].Id;
                 }
-                var item=new PlanWall(id,picked.Id,room.Id,neighbour,a,b);
+                var item=new PlanWall(id,picked.Id,room.Id,neighbour,a,b) {Terrain=existing?.Terrain};
                 Change(model with {Plan=plan with {Walls=[..plan.Walls.Where(w=>w.Id!=id),item]}});
                 activeWall=id;return Task.FromResult(true);
             });

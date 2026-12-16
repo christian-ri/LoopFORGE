@@ -9,6 +9,8 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../LoopForge.Application/LoopForge.Application.csproj" />
+    <PackageReference Include="bblanchon.PDFium.macOS" Version="160.0.8193" />
+    <PackageReference Include="bblanchon.PDFium.Win32" Version="160.0.8193" />
     <PackageReference Include="Avalonia.BuildServices" Version="11.3.2" ExcludeAssets="all" PrivateAssets="all" />
     <PackageReference Include="Avalonia.Desktop" Version="11.3.23" />
     <PackageReference Include="Avalonia.Themes.Fluent" Version="11.3.23" />

@@ -36,7 +36,8 @@ public record Drawing(string Name, Trace[] Lines, Asset[] Assets, string[] Warni
         {
             ".ifc" => Ifc.Read(path),
             ".dxf" => Dxf.Read(path, unitlessScale),
-            _ => throw new InvalidDataException("Use an IFC STEP or DXF file.")
+            ".dwg" => Dwg.Read(path, unitlessScale),
+            _ => throw new InvalidDataException("Use an IFC STEP, DXF or DWG file.")
         };
         if (doc.Lines.Sum(t=>(long)t.Points.Length)>2000000) throw new InvalidDataException("Drawing exceeds point budget.");
         if (doc.Lines.SelectMany(t => t.Points).Any(p => !double.IsFinite(p.Length)))
@@ -84,7 +85,7 @@ public static class Dxf
         }).ToArray();
     }
 
-    private static Vertex[] Poly((Vertex P, double Bulge)[] list, bool close)
+    internal static Vertex[] Poly((Vertex P, double Bulge)[] list, bool close)
     {
         if (list.Length < 2) return [];
         var result = new List<Vertex> { list[0].P };

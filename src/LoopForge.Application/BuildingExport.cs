@@ -213,6 +213,8 @@ public static class BuildingExport
         if(b.Site is {} site)
         {
             string provenance=site.Assumed?"Vorläufiger Klimawert":"Manuell erfasster Klimawert";
+            if(site.Local is {} local)
+                provenance=$"Lokaler Schätzwert · {local.Version} · Jahresmittel {local.AnnualMeanC:N1} °C · Bezugshöhe {local.ReferenceAltitudeM:N0} m";
             if(site.Bwp is {} climate)
             {
                 provenance=$"BWP-Abfrage {climate.RetrievedAt.UtcDateTime:yyyy-MM-dd HH:mm} UTC";

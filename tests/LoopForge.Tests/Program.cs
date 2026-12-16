@@ -45,6 +45,70 @@ internal static class Program
         var panel = Read<FloorInput>("floor");
         var catalog = Read<DesignInput>("products");
 
+        Test("CLM-03 Exact offline climate retains derived dataset provenance", () =>
+        {
+            var dresden=LocalClimate.Find("01067")!;
+            Check(dresden.Assumed && dresden.PostalCode=="01067" && dresden.Bwp==null);
+            Near(dresden.Local!.DesignOutsideC,-12.4,1e-12);
+            Near(dresden.Local.AnnualMeanC,10.4,1e-12);
+            Near(dresden.Local.ReferenceAltitudeM,110,1e-12);
+            Near(LocalClimate.Find("10115")!.Local!.DesignOutsideC,-11.2,1e-12);
+            Check(LocalClimate.Find("00000")==null && LocalClimate.Find("1067")==null);
+            var project=BuildingFloor.Empty("Climate reference") with { Site=dresden, OutsideC=-12.4 };
+            var read=EntryPoint.Parse<FloorBuilding>(JsonSerializer.SerializeToUtf8Bytes(project,EntryPoint.Json));
+            Check(read.Site==project.Site && BuildingFloor.Calculate(read,false).Input.Site==dresden);
+        });
+
+        Test("GEO-03 Independently split a basement elevation profile and preserve storey drafts", () =>
+        {
+            var exposure=EnvelopeGeometry.SplitWall(6,-2,2,new(-3,1));
+            // An unburied 1.5 m strip, a 3 m ramp averaging 1 m and a 1.5 m fully buried strip.
+            Near(exposure.SoilAreaM2,6,1e-9);
+            Near(exposure.AirAreaM2,6,1e-9);
+            Near(EnvelopeGeometry.SplitWall(4,-3,3,new(0,0)).SoilAreaM2,12,1e-9);
+            Near(EnvelopeGeometry.SplitWall(4,-3,3,new(-5,-4)).AirAreaM2,12,1e-9);
+            var bungalow=Read<FloorBuilding>("bungalow.floor");
+            var seed=BuildingLayout.Default();
+            var layout=seed with {Levels=[..seed.Levels,new("UG","Basement",StoreyKind.Basement,-2.5,2.5)],
+                Roof=new(RoofKind.Gable,35,.6,1)};
+            layout.Validate();
+            var model=bungalow with {Layout=layout};
+            var level=layout.Project(model,"UG");
+            Check(level.Rooms.Length==0);
+            var room=bungalow.Rooms[0];
+            var edit=level with {Rooms=[room]};
+            var project=layout.Merge(model,edit,"UG");
+            var replay=EntryPoint.Parse<FloorBuilding>(JsonSerializer.SerializeToUtf8Bytes(project,EntryPoint.Json));
+            Check(replay.Rooms.Length==7 && replay.Layout!.Project(replay,"UG").Rooms.Single().Id==room.Id);
+            Check(BuildingFloor.Preview(replay).Hydraulics==null);
+            try { BuildingFloor.Calculate(replay,false); throw new Exception("Incomplete envelope reported a heat load."); }
+            catch(InvalidDataException) { }
+        });
+
+        Test("CAD-01 Read a native millimetre DWG and round-trip a calibrated plan reference", () =>
+        {
+            string path=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N")+".dwg");
+            try
+            {
+                var document=new ACadSharp.CadDocument(ACadSharp.ACadVersion.AC1032);
+                document.Header.InsUnits=ACadSharp.Types.Units.UnitsType.Millimeters;
+                document.Entities.Add(new ACadSharp.Entities.Line {
+                    StartPoint=new(1000,2000,0), EndPoint=new(5000,3500,0)
+                });
+                ACadSharp.IO.DwgWriter.Write(path,document);
+                var line=Drawing.Open(path).Lines.Single().Points;
+                Near(line[0].X,1,1e-9);
+                Near(line[1].Y,3.5,1e-9);
+                var underlay=new PlanUnderlay("fixture.dwg",null,new string('0',64),new(0,0),4,1.5,1,true)
+                    {Curves=[[new(0,1.5),new(4,0)]]};
+                var input=BuildingFloor.Empty("Reference") with {Underlay=underlay};
+                var replay=EntryPoint.Parse<FloorBuilding>(JsonSerializer.SerializeToUtf8Bytes(input,EntryPoint.Json));
+                Check(replay.Underlay!.Bounds==underlay.Bounds && replay.Underlay.Curves!.Single()[1].X==4);
+                BuildingFloor.Calculate(replay,false);
+            }
+            finally { File.Delete(path); }
+        });
+
         Test("CLM-01 BWP request, provenance, design temperature and offline replay", () =>
         {
             using var client = new HttpClient(new ClimateHandler(request =>

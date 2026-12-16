@@ -54,3 +54,9 @@ The native Apple Silicon package test starts the executable from an unpacked ZIP
 The Release build on macOS arm64 with SDK 10.0.405 completed with zero warnings and errors. The portable suite passed 56 checks. CLM-01 uses an isolated HTTP handler with synthetic responses and verifies a leading-zero postal code, request shape, status handling, matching data, serialization and load replay. A live API check requires an authorized deployment credential. The CLI building run produced seven rooms and twelve circuits from the Bungalow fixture. The independent two-pipe comparison reproduced 108.000179 and 72.000508 L/h.
 
 The desktop smoke runner also exercises committed building undo and redo with invalidation of the previously calculated result. The Revit 2027 host and independent German code-method validations are separate gates.
+
+## Preview 0.8 evidence
+
+The Release build on macOS arm64 completed with zero warnings and errors. The portable suite passed 59 checks. Tests verify the exact published Dresden and Berlin derived climate values, failed lookup for a missing postcode, replay, an independent piecewise area sum for a partly buried wall, rejection of a premature heat load and native millimetre DWG replay. The Bungalow still produces seven rooms and twelve circuits. The independent two-pipe comparison reproduced 108.000179 and 72.000508 L/h.
+
+The packaged smoke runner loads page two of a generated PDF, checks its dimensions, retains it on the basement level and switches back to the unaffected ground floor. Separate host validation and engineering reference cases remain required.

@@ -10,7 +10,7 @@ See the [prioritized backlog](BACKLOG.md) for the comparison with the original p
 
 ## Desktop preview
 
-New projects start in building planning. Enter the site and assemblies, draw walls, openings and floor zones, and review room loads, bounded circuits and hydraulics. Use **Bungalow planen** to inspect the synthetic reference workflow or trace a JPG/PNG. The optional German postal-code lookup stores the BWP climate source alongside the design temperature. [Climate setup](docs/climate.md) · [Building calculations](docs/engineering/building-calculation.md) · [Planning milestones](docs/planning-milestones.md).
+New projects start in building planning. Enter the site and assemblies, draw walls, openings and floor zones, and review room loads, bounded circuits and hydraulics. Use **Bungalow planen** to inspect the synthetic reference workflow. PDF, DXF, DWG and image plans can be retained as calibrated references on separate levels. The bundled climate catalog works offline and records its source with the derived design temperature. [Climate setup](docs/climate.md) · [Building geometry and plan import](docs/building-geometry.md) · [Building calculations](docs/engineering/building-calculation.md) · [Planning milestones](docs/planning-milestones.md).
 
 The detached network editor remains available from **Meine Projekte**. Start an empty network, use the one-loop template, reopen a recent project or explicitly launch **Atelier 01**. Draw connected components and switch between diagram and schedule. [Network editor](docs/editor.md).
 

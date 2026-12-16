@@ -6,6 +6,7 @@ on:
       - 'src/**'
       - 'tests/**'
       - 'examples/**'
+      - 'data/climate/**'
       - 'scripts/package.py'
       - 'docs/licenses/**'
       - 'LICENSE'

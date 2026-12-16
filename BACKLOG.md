@@ -11,9 +11,11 @@
 
 ## P0
 
+- [x] **CLM-03 · Provide a German offline climate catalogue.** Package the licensed DWD-derived snapshot with explicit version and provisional status. Keep exact matches and manual entry. [Source and attribution](docs/climate.md).
+
 - [x] **CLM-01 · Add climate lookup and offline project replay for configured installations.** Match the exact postal code, save source and retrieval metadata, and keep a manual entry path. [Configuration and evidence boundaries](docs/climate.md).
 
-- [ ] **CLM-02 · Make automatic German climate lookup available to every installation.** Confirm BWP usage, retention and distribution rights or obtain a validated, redistributable offline dataset. Provision access without planner-entered credentials. Test representative real postal areas and missing values.
+- [ ] **CLM-02 · Make automatic German climate lookup available to every installation.** Validate the derived snapshot against independent German cases and confirm access terms for any officially published table values. CLM-03 already works without credentials.
 - [ ] **LOAD-01 · Validate the German room and building design heat load.** Start from the applicable DIN EN 12831-1 and national supplement editions. Verify transmission, ground, bridges, adjacent spaces, ventilation, any additional heating-up power and building aggregation with independent licensed examples. Keep external room loads usable and report their provenance.
 - [ ] **UX-02 · Recover unsaved work.** Restore each document from an atomic, versioned local recovery snapshot. Test a new project, a saved project changed externally, a crash during write and intentional discard.
 
@@ -26,6 +28,10 @@
 - [ ] **IP-02 · Resolve licensing and disclosure.** Owner and qualified reviewers decide the source licence, logo, fixture, documentation, contribution and dataset terms. Record actual disclosure dates, prior-art review and any escalation separately. Reconcile the [licence proposal](LICENSE), [register](docs/ip-register.md) and notices before a licensed release. Public repository visibility does not resolve these decisions.
 
 ## P1
+
+- [x] **CAD-01 · Persist PDF, DXF, DWG and image plan references by storey.** Record source and calibration and preserve geometry across reopen. [Current entity coverage and limits](docs/building-geometry.md).
+- [x] **GEO-03 · Record storeys, roof intent and gross wall contact.** Preserve editable plans by level and compute air and soil gross areas with linear terrain. Keep unsupported heat calculations blocked.
+- [ ] **GEO-04 · Build thermal boundary surfaces from volumes.** Resolve slabs, room adjacencies, air and soil clipping, pitched roofs, dormers and openings in the shared geometry model. Validate split area and volume against independent Revit and analytic fixtures before calculating heat load for these models.
 
 - [x] **CORE-03 · Accept one design revision.** [Finding C](docs/audit.md#c-alternative-designs-do-not-become-the-documented-design). Freeze all inputs, method versions, selected products and assumptions. Apply a selected option explicitly, rerun and rebuild dependent outputs. Selecting the 19 mm trial must update both common pipes in the new revision while preserving the original 20 mm case.
 - [x] **COM-04 · Bind measurements to the full design.** After CORE-03, compare the complete calculation revision, including product data, algorithm and controls. A changed catalogue or accepted diameter must invalidate stale comparisons. Keep measured, calculated and verified states distinct.

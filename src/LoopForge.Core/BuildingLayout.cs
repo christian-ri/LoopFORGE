@@ -1,0 +1,96 @@
+using System.Text.Json.Serialization;
+
+namespace LoopForge.Core;
+
+public enum StoreyKind { Basement, Ground, Upper, Attic }
+public enum RoofKind { Flat, Gable, Hip }
+
+public record StoreyDraft(FloorRoom[] Rooms, RoomPartition[] Partitions, BuildingPlan? Plan,
+    Point Manifold, PlanUnderlay? Underlay);
+
+public record BuildingStorey(string Id, string Name, StoreyKind Kind, double BaseM, double HeightM)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public StoreyDraft? Draft { get; init; }
+}
+
+public record RoofGeometry(RoofKind Kind, double PitchDegrees, double KneeWallM, int Dormers);
+
+public record BuildingLayout(BuildingStorey[] Levels, RoofGeometry Roof)
+{
+    public const string GroundId = "EG";
+    static readonly BuildingStorey Ground = new(GroundId, "Erdgeschoss", StoreyKind.Ground, 0, 2.5);
+    public static BuildingLayout Default() => new([Ground], new(RoofKind.Flat, 0, 0, 0));
+
+    [JsonIgnore]
+    public bool RequiresSurfaceModel => Levels.Length > 1 || Roof.Kind != RoofKind.Flat || Roof.Dormers != 0;
+
+    public void Validate()
+    {
+        if (Levels.Length is < 1 or > 20 || Levels.DistinctBy(l => l.Id).Count() != Levels.Length ||
+            Levels.Count(l => l.Kind == StoreyKind.Ground && l.Id == GroundId && l.BaseM == 0 && l.Draft == null) != 1 ||
+            Levels.Any(l => !Validation.Key(l.Id) || string.IsNullOrWhiteSpace(l.Name) ||
+                !Enum.IsDefined(l.Kind) || l.HeightM is not (>= 1.5 and <= 12) || l.BaseM is not (>= -40 and <= 100) ||
+                (l.Kind == StoreyKind.Ground) != (l.Id == GroundId) ||
+                (l.Kind == StoreyKind.Basement && l.BaseM >= 0) ||
+                (l.Kind is StoreyKind.Upper or StoreyKind.Attic && l.BaseM <= 0)) ||
+            !Enum.IsDefined(Roof.Kind) || Roof.PitchDegrees is not (>= 0 and <= 75) ||
+            Roof.KneeWallM is not (>= 0 and <= 4) || Roof.Dormers is < 0 or > 30 ||
+            (Roof.Kind == RoofKind.Flat ? Roof.PitchDegrees != 0 || Roof.KneeWallM != 0 || Roof.Dormers != 0 : Roof.PitchDegrees == 0))
+            throw new InvalidDataException("Geschosse, Höhen und Dachangaben prüfen. Das Erdgeschoss liegt auf ±0,00 m.");
+        var ordered = Levels.OrderBy(l => l.BaseM).ToArray();
+        if (ordered.Zip(ordered.Skip(1)).Any(pair => pair.First.BaseM + pair.First.HeightM > pair.Second.BaseM + 1e-8))
+            throw new InvalidDataException("Geschosse überlappen sich in der Höhe.");
+        foreach (var level in Levels) level.Draft?.Underlay?.Validate();
+    }
+
+    public FloorBuilding Project(FloorBuilding building, string levelId)
+    {
+        var level = Levels.Single(l => l.Id == levelId);
+        if (level.Kind == StoreyKind.Ground) return building;
+        var draft = level.Draft;
+        return building with { Rooms = draft?.Rooms ?? [], Partitions = draft?.Partitions ?? [],
+            Plan = draft?.Plan, Manifold = draft?.Manifold ?? new(0, 0), Underlay = draft?.Underlay };
+    }
+
+    public FloorBuilding Merge(FloorBuilding building, FloorBuilding active, string levelId)
+    {
+        if (levelId == GroundId) return active;
+        var draft = new StoreyDraft(active.Rooms, active.Partitions, active.Plan, active.Manifold, active.Underlay);
+        return active with
+        {
+            Rooms = building.Rooms, Partitions = building.Partitions, Plan = building.Plan,
+            Manifold = building.Manifold, Underlay = building.Underlay,
+            Layout = this with { Levels = Levels.Select(l => l.Id == levelId ? l with { Draft = draft } : l).ToArray() }
+        };
+    }
+}
+
+public record WallTerrain(double StartElevationM, double EndElevationM);
+public record WallExposure(double AirAreaM2, double SoilAreaM2);
+
+public static class EnvelopeGeometry
+{
+    // Interpolate terrain along the wall axis and integrate its height above the base,
+    // clamped at the wall top. Split at both breakpoints to integrate exactly.
+    public static WallExposure SplitWall(double lengthM, double baseM, double heightM, WallTerrain ground)
+    {
+        if (!Validation.Positive(lengthM) || !Validation.Positive(heightM) ||
+            !double.IsFinite(baseM) || !double.IsFinite(ground.StartElevationM) || !double.IsFinite(ground.EndElevationM))
+            throw new ArgumentOutOfRangeException(nameof(ground));
+        double start = ground.StartElevationM - baseM;
+        double rise = ground.EndElevationM - ground.StartElevationM;
+        var cuts = new List<double> { 0, 1 };
+        if (rise != 0)
+        {
+            foreach (double boundary in new[] { -start / rise, (heightM - start) / rise })
+                if (boundary is > 0 and < 1) cuts.Add(boundary);
+        }
+        cuts.Sort();
+        double Buried(double t) => Math.Clamp(start + rise * t, 0, heightM);
+        double soil = cuts.Zip(cuts.Skip(1)).Sum(cut =>
+            (cut.Second - cut.First) * (Buried(cut.First) + Buried(cut.Second)) * .5) * lengthM;
+        soil = Math.Min(soil, lengthM * heightM);
+        return new(lengthM * heightM - soil, soil);
+    }
+}

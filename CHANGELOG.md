@@ -1,5 +1,11 @@
 # Change log
 
+## 0.8.0-preview.1 · Offline climate and storey planning
+
+- Bundled versioned DWD-derived climate data for local German postcode lookup, with source and licence attribution.
+- Added persistent PDF, DXF, DWG and raster underlays and editable basement, upper and attic storeys with preliminary roof information.
+- Split gross exterior wall area at a linear terrain profile. Multi-storey and complex envelope projects remain separate from the current single-level heating calculation.
+
 ## 0.7.0-preview.1 · Climate lookup and building review
 
 - Added the optional German postal-code lookup for configured BWP deployments, manual entry and offline snapshot replay.

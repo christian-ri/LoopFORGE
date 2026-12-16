@@ -20,6 +20,8 @@ def inventory(dest, desktop, version, runtime):
     dest.mkdir(parents=True)
     for path in [Path('LICENSE'), Path('THIRD_PARTY_NOTICES.md'), *Path('docs/licenses').glob('*.txt')]:
         shutil.copy(path, dest / path.name)
+    for path in Path('data/climate').iterdir():
+        shutil.copy(path, dest / ('climate-' + path.name))
     assets = json.loads((desktop / 'obj/project.assets.json').read_text(encoding='utf-8-sig'))
     packages = Path(next(iter(assets['packageFolders'])))
     components = []
@@ -46,7 +48,7 @@ def inventory(dest, desktop, version, runtime):
         component = {'type': 'library', 'name': prop('id'), 'version': prop('version'),
                      'purl': 'pkg:nuget/' + identity, 'bom-ref': identity,
                      'hashes': [{'alg':'SHA-256','content':hashlib.sha256(next(root.glob('*.nupkg')).read_bytes()).hexdigest()}]}
-        if lic in ('MIT', 'CDDL-1.0'):
+        if lic in ('MIT', 'CDDL-1.0', 'BSD-3-Clause'):
             component['licenses'] = [{'license':{'id':lic}}]
         components.append(component)
         for f in root.iterdir():
@@ -125,7 +127,7 @@ def build():
                 print((smoke/'error.txt').read_text(encoding='utf-8'))
         for filename in ['home.png','blank.png','recent.png','joined.png','circuit.lpfg',
                          'desktop.png','pipe.png','schedule.png','ifc.png','dxf.png','design.png','report/results.json',
-                         'bungalow.png','bungalow-bath.png','bungalow-graph.png',
+                         'bungalow.png','bungalow-bath.png','bungalow-graph.png','building-basement-underlay.png',
                          'bungalow-report/building.lpfg','bungalow-report/plan.dxf']:
             if not (smoke/filename).stat().st_size:
                 raise SystemExit('Smoke test output missing')

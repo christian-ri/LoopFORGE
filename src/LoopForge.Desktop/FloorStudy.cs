@@ -17,7 +17,8 @@ internal sealed partial class Workspace
 {
     internal sealed partial class FloorStudyWindow : Window
     {
-        FloorBuilding model, savedModel;
+        FloorBuilding model, project, savedModel;
+        string levelId=BuildingLayout.GroundId;
         readonly EditHistory<FloorBuilding> history=new();
         BuildingFloorResult? result, geometry;
         string? roomId;
@@ -33,17 +34,20 @@ internal sealed partial class Workspace
         string note="Standort und Aufbauten prüfen. Danach den Grundriss erfassen.";
         TextBlock footer=T("",13,Muted);
         FloorRoom? Room=>model.Rooms.FirstOrDefault(r=>r.Id==roomId);
-        BuildingFloorResult Plan=>result??(geometry??=BuildingFloor.Calculate(model,false));
+        BuildingFloorResult Plan=>result??(geometry??=BuildingFloor.Preview(model));
 
-        public FloorStudyWindow(FloorBuilding input,string? existingPath=null,string? existingHash=null)
+        public FloorStudyWindow(FloorBuilding input,string? existingPath=null,string? existingHash=null,bool configureLayout=false)
         {
-            model=savedModel=input;roomId=model.Rooms.LastOrDefault()?.Id;
+            input.Layout?.Validate();
+            model=project=savedModel=input;
+            RefreshUnderlay(input.Underlay);roomId=model.Rooms.LastOrDefault()?.Id;
             location=existingPath!=null && ProjectFormat.IsCurrent(existingPath)?existingPath:null;
             savedHash=location==null?null:existingHash;
             Title="LoopFORGE · Fußbodenplanung";
             Width=1320;Height=844;MinWidth=1060;MinHeight=680;Background=B(Paper);
             WindowStartupLocation=WindowStartupLocation.CenterOwner;
             Rebuild();
+            if(configureLayout)Opened+=async (_,_)=>await Try(EditLayout);
             Closing+=async (_,e)=>{
                 if(!dirty && !busy)return;
                 e.Cancel=true;
@@ -63,7 +67,7 @@ internal sealed partial class Workspace
                 if(e.Key is Key.Z or Key.Y){Restore(e.Key==Key.Y || e.KeyModifiers.HasFlag(KeyModifiers.Shift));e.Handled=true;}
                 if(e.Key==Key.S){_=Try(SaveStudy);e.Handled=true;}
             };
-            Closed+=(_,_)=>reference?.Image.Dispose();
+            Closed+=(_,_)=>reference?.Dispose();
         }
 
         internal async Task Verify(string folder)
@@ -97,6 +101,44 @@ internal sealed partial class Workspace
             if(Room?.SetpointC!=bath.SetpointC-1 || !dirty)throw new InvalidDataException("Building redo failed.");
             if(result!=null)throw new InvalidDataException("Building results were not invalidated.");
             await Calculate(true);
+            // Run native PDF rendering from the unpacked application, including page selection.
+            using var pdf=new MemoryStream();
+            void Write(string content)=>pdf.Write(System.Text.Encoding.ASCII.GetBytes(content));
+            string stream="0 0 0 RG 5 5 m 95 45 l S\n";
+            string[] objects=[
+                "<< /Type /Catalog /Pages 2 0 R >>",
+                "<< /Type /Pages /Kids [3 0 R 4 0 R] /Count 2 >>",
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 200 200] /Contents 5 0 R >>",
+                "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 100 50] /Contents 5 0 R >>",
+                $"<< /Length {stream.Length} >>\nstream\n{stream}endstream"];
+            Write("%PDF-1.4\n");
+            var offsets=new List<long>();
+            for(int i=0;i<objects.Length;i++)
+            {
+                offsets.Add(pdf.Position);
+                Write($"{i+1} 0 obj\n{objects[i]}\nendobj\n");
+            }
+            long xref=pdf.Position;
+            Write($"xref\n0 {objects.Length+1}\n0000000000 65535 f \n");
+            foreach(long offset in offsets)Write($"{offset:D10} 00000 n \n");
+            Write($"trailer\n<< /Size {objects.Length+1} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n");
+            if(PdfPlan.Count(pdf.ToArray())!=2)throw new InvalidDataException("PDF page count failed.");
+            using var page=PdfPlan.Render(pdf.ToArray(),1);
+            if(page.PixelSize!=new PixelSize(300,150))throw new InvalidDataException("PDF page selection failed.");
+            using var png=new MemoryStream();
+            page.Save(png);
+            var buildingLayout=BuildingLayout.Default();
+            Change(model with { Layout=buildingLayout with {
+                Levels=[..buildingLayout.Levels,new("UG","Keller",StoreyKind.Basement,-2.5,2.5)] } });
+            SwitchLevel("UG");
+            if(model.Rooms.Length!=0)throw new InvalidDataException("Level projection mixed the room plans.");
+            Change(model with { Underlay=new("synthetic.pdf",2,new string('0',64),new(0,0),300,150,.02,true){Image=png.ToArray()} });
+            SwitchLevel(BuildingLayout.GroundId);
+            if(model.Underlay!=null || model.Rooms.Length!=7)throw new InvalidDataException("Ground level changed during basement edit.");
+            SwitchLevel("UG");
+            if(reference?.Image?.PixelSize!=page.PixelSize || project.Layout?.Levels.Single(l=>l.Id=="UG").Draft?.Underlay?.Page!=2)
+                throw new InvalidDataException("PDF underlay did not persist on the basement level.");
+            view=PlanView;Rebuild();await Capture("building-basement-underlay");
             dirty=false;
         }
 
@@ -115,24 +157,55 @@ internal sealed partial class Workspace
         }
         void Change(FloorBuilding next)
         {
-            var validated=BuildingFloor.Calculate(next,false);
-            history.Record(model);
-            ApplyRevision(next,validated);
+            next.Layout?.Validate();
+            var validated=BuildingFloor.Preview(next);
+            var updated=next.Layout?.Merge(project,next,levelId)??next;
+            RefreshUnderlay(next.Underlay);
+            history.Record(project);
+            ApplyRevision(updated,next,validated);
             note="Eingaben geändert. Heizlast und Kreise neu berechnen.";
             Rebuild();
         }
-        void ApplyRevision(FloorBuilding snapshot,BuildingFloorResult validated)
+        void ApplyRevision(FloorBuilding snapshot,FloorBuilding active,BuildingFloorResult validated)
         {
-            model=snapshot;geometry=validated;result=null;routed=false;
-            dirty=!ReferenceEquals(model,savedModel);
+            project=snapshot;model=active;geometry=validated;result=null;routed=false;
+            dirty=!ReferenceEquals(project,savedModel);
+        }
+
+        void SwitchLevel(string id)
+        {
+            if(levelId==id || project.Layout is not {} layout)return;
+            LoadProjection(project,id);
+            Rebuild();
+        }
+
+        void LoadProjection(FloorBuilding snapshot,string id)
+        {
+            if(snapshot.Layout?.Levels.Any(l=>l.Id==id)!=true)id=BuildingLayout.GroundId;
+            var active=snapshot.Layout?.Project(snapshot,id)??snapshot;
+            var validated=BuildingFloor.Preview(active);
+            RefreshUnderlay(active.Underlay);
+            ApplyRevision(snapshot,active,validated);
+            levelId=id;
+            roomId=model.Rooms.FirstOrDefault()?.Id;
+            first=null;draw=null;activeWall=null;
+            viewport.Fit();
+        }
+
+        void RefreshUnderlay(PlanUnderlay? source)
+        {
+            if(ReferenceEquals(reference?.Source,source))return;
+            var next=source==null?null:new PlanBackdrop(source);
+            reference?.Dispose();
+            reference=next;
         }
 
         void Restore(bool forward)
         {
             if(busy || history.Move(model,forward) is not {} snapshot)return;
-            ApplyRevision(snapshot,BuildingFloor.Calculate(snapshot,false));
-            if(Room==null)roomId=model.Rooms.FirstOrDefault()?.Id;
-            first=null;draw=null;activeWall=null;
+            string? selected=roomId;
+            LoadProjection(snapshot,levelId);
+            if(model.Rooms.Any(r=>r.Id==selected))roomId=selected;
             note=forward?"Änderung wiederhergestellt.":"Änderung rückgängig gemacht.";
             Rebuild();
         }
@@ -165,7 +238,8 @@ internal sealed partial class Workspace
                 if (i==view)tab.Background=B("#DFF1F3");
                 tabs.Children.Add(tab);
             }
-            var sub=GridOf("*,Auto",tabs,T($"{model.OutsideC:N0} °C außen   ·   {model.FlowC:N0}/{model.ReturnC:N0} °C Heizwasser",13,Muted));
+            var level=model.Layout?.Levels.FirstOrDefault(l=>l.Id==levelId);
+            var sub=GridOf("*,Auto",tabs,T($"{(level==null?"":level.Name+"   ·   ")}{model.OutsideC:N0} °C außen   ·   {model.FlowC:N0}/{model.ReturnC:N0} °C Heizwasser",13,Muted));
             sub.Margin=new(20,4,20,12);
             var body=view switch
             {
@@ -184,6 +258,11 @@ internal sealed partial class Workspace
 
         async Task Calculate(bool circuits)
         {
+            if(model.Layout?.RequiresSurfaceModel==true || model.Plan?.Walls.Any(w=>w.Terrain!=null)==true)
+            {
+                SetNote("Heizlast für diesen Aufbau erst nach Zuordnung der thermischen Hüllflächen verfügbar.",true);
+                return;
+            }
             if(model.Site==null){view=InputView;Rebuild();SetNote("Standort und Quelle der Auslegungstemperatur zuerst angeben.",true);return;}
             if(model.Rooms.Length==0){view=PlanView;Rebuild();SetNote("Zuerst mindestens einen Raum einzeichnen.",true);return;}
             SetNote(circuits?"Heizlast, Verlegung und Hydraulik werden berechnet …":"Heizlast wird berechnet …");
@@ -235,7 +314,8 @@ internal sealed partial class Workspace
             var top=Box(Stack(8,T("Raumheizlast · Abschätzung",18,Ink,true),
                 Note(model.Site is {} site?$"{site.Municipality} · {model.OutsideC:N1} °C · {site.Reference}":
                     "Auslegungs-Außentemperatur zuerst unter Eingaben erfassen."),
-                Row(calculate,circuits)));
+                model.Layout?.RequiresSurfaceModel==true || model.Plan?.Walls.Any(w=>w.Terrain!=null)==true
+                    ?Note("Für dieses Gebäude fehlen thermische Hüllflächen. Die Geschosspläne bleiben bearbeitbar."):Row(calculate,circuits)));
             return Vertical("Auto,*",top,new ScrollViewer { Content=RoomOverview() });
         }
 

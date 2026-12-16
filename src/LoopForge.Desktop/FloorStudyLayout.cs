@@ -1,0 +1,110 @@
+using Avalonia.Controls;
+using LoopForge.Core;
+
+namespace LoopForge.Desktop;
+
+internal sealed partial class Workspace
+{
+    internal sealed partial class FloorStudyWindow
+    {
+        BuildingLayout Layout => model.Layout ?? BuildingLayout.Default();
+        BuildingStorey ActiveLevel => Layout.Levels.Single(level => level.Id == levelId);
+
+        Control LevelSelector()
+        {
+            var levels=Layout.Levels.OrderBy(level=>level.BaseM).ToArray();
+            var select=new ComboBox { ItemsSource=levels.Select(l=>$"{l.Name} · {l.BaseM:+0.00;-0.00;0.00} m").ToArray(),
+                SelectedIndex=Array.FindIndex(levels,l=>l.Id==levelId),MinWidth=185,IsEnabled=levels.Length>1 };
+            select.SelectionChanged+=(_,_)=>{
+                if(!busy && select.SelectedIndex>=0)SwitchLevel(levels[select.SelectedIndex].Id);
+            };
+            return select;
+        }
+
+        async Task EditLayout()
+        {
+            var current=Layout;
+            var rows=Stack(8);
+            var levels=new List<(BuildingStorey Level, Func<BuildingStorey> Read)>();
+            var fields=Stack(12,Note("Die Höhen beziehen sich auf den fertigen Fußboden im Erdgeschoss (±0,00 m). Negative Höhen geben die Tiefe des Kellerfußbodens an."),
+                rows);
+            void Add(BuildingStorey existing)
+            {
+                var panel=Stack(6,T(existing.Kind switch {
+                    StoreyKind.Ground=>"Erdgeschoss",StoreyKind.Basement=>"Keller",StoreyKind.Attic=>"Dachgeschoss",_=>"Obergeschoss"
+                },14,Ink,true));
+                var name=Entry(panel,"Geschossname",existing.Name);
+                var baseLevel=NumberEntry(panel,"Fußbodenhöhe relativ zum EG · m",existing.BaseM);
+                var height=NumberEntry(panel,"Geschosshöhe · m",existing.HeightM);
+                var row=Box(panel,pad:10);
+                levels.Add((existing,()=>existing with {Name=name.Text?.Trim()??"",
+                    BaseM=existing.Kind==StoreyKind.Ground?0:baseLevel(),HeightM=height()}));
+                rows.Children.Add(row);
+                if(existing.Kind!=StoreyKind.Ground && existing.Draft is not {Rooms.Length:>0} &&
+                    existing.Draft?.Underlay==null && existing.Draft?.Plan is not {Zones.Length:>0})
+                    panel.Children.Add(ButtonFor("Leeres Geschoss entfernen",()=>{
+                        levels.RemoveAll(entry=>entry.Level.Id==existing.Id);rows.Children.Remove(row);
+                    }));
+            }
+            void Insert(StoreyKind kind,string name)
+            {
+                try
+                {
+                    var existing=levels.Select(entry=>entry.Read()).ToArray();
+                    double elevation=kind==StoreyKind.Basement?existing.Min(l=>l.BaseM)-2.5:existing.Max(l=>l.BaseM+l.HeightM);
+                    Add(new("L-"+Guid.NewGuid().ToString("N")[..10],name,kind,elevation,2.5));
+                }
+                catch(FormatException e) { SetNote(e.Message,true); }
+            }
+            foreach(var level in current.Levels.OrderBy(l=>l.BaseM))Add(level);
+            fields.Children.Add(WrapPanelFor(ButtonFor("Keller hinzufügen",()=>Insert(StoreyKind.Basement,"Keller")),
+                ButtonFor("Obergeschoss hinzufügen",()=>Insert(StoreyKind.Upper,"Obergeschoss")),
+                ButtonFor("Dachgeschoss hinzufügen",()=>Insert(StoreyKind.Attic,"Dachgeschoss"))));
+            var roof=new ComboBox { ItemsSource=new[]{"Flachdach","Satteldach","Walmdach"}, SelectedIndex=(int)current.Roof.Kind };
+            fields.Children.Add(Stack(4,T("Dachform",13,Ink,true),roof));
+            var pitched=Stack(8);
+            var pitch=NumberEntry(pitched,"Dachneigung · °",current.Roof.Kind==RoofKind.Flat?35:current.Roof.PitchDegrees);
+            var knee=NumberEntry(pitched,"Kniestockhöhe · m",current.Roof.KneeWallM);
+            var dormers=NumberEntry(pitched,"Anzahl Gauben",current.Roof.Dormers);
+            pitched.IsVisible=roof.SelectedIndex!=0;
+            roof.SelectionChanged+=(_,_)=>pitched.IsVisible=roof.SelectedIndex!=0;
+            fields.Children.Add(pitched);
+            fields.Children.Add(Note("Für mehrgeschossige und geneigte Gebäude sind thermische Hüllflächen erforderlich. Der Aufbau dient hier der Planerfassung."));
+            await Form("Geschosse und Dach",fields,()=>{
+                var kind=(RoofKind)roof.SelectedIndex;
+                double count=kind==RoofKind.Flat?0:dormers();
+                if(count is < 0 or > 30 || count!=Math.Truncate(count))throw new InvalidDataException("Gültige Gaubenanzahl eingeben.");
+                var next=new BuildingLayout(levels.Select(entry=>entry.Read()).ToArray(),
+                    new(kind,kind==RoofKind.Flat?0:pitch(),kind==RoofKind.Flat?0:knee(),(int)count));
+                next.Validate();
+                if(levelId!=BuildingLayout.GroundId)LoadProjection(project,BuildingLayout.GroundId);
+                Change(model with { Layout=next });
+                return Task.FromResult(true);
+            });
+        }
+
+        string ExposureText(PlanWall wall,FloorRoom room)
+        {
+            if(wall.Terrain is not {} ground)return "";
+            var areas=EnvelopeGeometry.SplitWall(BuildingGeometry.Distance(wall.Start,wall.End),
+                ActiveLevel.BaseM,room.HeightM,ground);
+            return $"Brutto · Außenluft {areas.AirAreaM2:N2} m² · Erdreich {areas.SoilAreaM2:N2} m²";
+        }
+
+        async Task EditTerrain(PlanWall wall)
+        {
+            var plan=PlanData;
+            var fields=Stack(10,Note("Geländehöhen an den beiden Wandenden relativ zum Erdgeschoss. Die Höhe dazwischen wird linear interpoliert."));
+            var enabled=new CheckBox { Content="Gelände an dieser Außenwand erfassen",IsChecked=wall.Terrain!=null };
+            fields.Children.Add(enabled);
+            var start=NumberEntry(fields,"Gelände am Wandanfang · m",wall.Terrain?.StartElevationM??0);
+            var end=NumberEntry(fields,"Gelände am Wandende · m",wall.Terrain?.EndElevationM??0);
+            await Form("Geländekontakt",fields,()=>{
+                var terrain=enabled.IsChecked==true?new WallTerrain(start(),end()):null;
+                var walls=plan.Walls.Select(w=>w.Id==wall.Id?w with {Terrain=terrain}:w).ToArray();
+                Change(model with {Plan=plan with {Walls=walls}});
+                return Task.FromResult(true);
+            });
+        }
+    }
+}

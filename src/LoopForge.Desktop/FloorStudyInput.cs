@@ -16,7 +16,6 @@ internal sealed partial class Workspace
 {
     internal sealed partial class FloorStudyWindow
     {
-        bool calibrated;
         static readonly FilePickerFileType ProjectType=new("LoopFORGE Gebäude"){Patterns=[ProjectFormat.Pattern,"*.json"]};
         static readonly FilePickerFileType SaveType=new("LoopFORGE Projekt"){Patterns=[ProjectFormat.Pattern]};
 
@@ -27,12 +26,11 @@ internal sealed partial class Workspace
             if(files.FirstOrDefault()?.TryGetLocalPath() is not string path)return;
             var bytes=Engine.Read(path);
             var opened=Engine.Parse<FloorBuilding>(bytes);
-            var checkedPlan=BuildingFloor.Calculate(opened,false);
-            reference?.Image.Dispose();reference=null;calibrated=false;
-            viewport.Fit();
-            history.Clear();model=savedModel=opened;location=ProjectFormat.IsCurrent(path)?path:null;
-            savedHash=location!=null?ProjectFiles.Fingerprint(bytes):null;geometry=checkedPlan;result=null;dirty=false;
-            roomId=model.Rooms.FirstOrDefault()?.Id;draw=null;first=null;view=InputView;routed=false;activeWall=null;
+            opened.Layout?.Validate();
+            LoadProjection(opened,BuildingLayout.GroundId);
+            history.Clear();savedModel=opened;dirty=false;
+            location=ProjectFormat.IsCurrent(path)?path:null;
+            savedHash=location!=null?ProjectFiles.Fingerprint(bytes):null;view=InputView;
             note="Gebäudestudie geöffnet. Standort und Aufbauten prüfen.";
             Rebuild();
         }
@@ -50,9 +48,9 @@ internal sealed partial class Workspace
                 if(File.Exists(path))expected=ProjectFiles.Fingerprint(Engine.Read(path));
             }
             string target=Path.GetFullPath(path);
-            savedHash=await Task.Run(()=>ProjectFiles.Save(target,model,expected));
+            savedHash=await Task.Run(()=>ProjectFiles.Save(target,project,expected));
             location=target;
-            savedModel=model;dirty=false;note="Gespeichert · "+target;Rebuild();
+            savedModel=project;dirty=false;note="Gespeichert · "+target;Rebuild();
         }
         string? savedHash;
         async Task ExportStudy()
@@ -116,6 +114,10 @@ internal sealed partial class Workspace
                 Row(ButtonFor("Standort bearbeiten",async()=>await Try(EditSite),true),
                     ButtonFor("BWP-Klimakarte",()=>_=Try(async()=>
                         await Launcher.LaunchUriAsync(new Uri("https://www.waermepumpe.de/werkzeuge/klimakarte/"))))))));
+            var layout=model.Layout??BuildingLayout.Default();
+            b.Children.Add(Box(Stack(10,T("Geschosse und Dach",17,Ink,true),
+                Note(string.Join(" · ",layout.Levels.OrderBy(l=>l.BaseM).Select(l=>$"{l.Name} {l.BaseM:+0.00;-0.00;0.00} m / {l.HeightM:N2} m"))),
+                ButtonFor("Gebäudeaufbau bearbeiten",async()=>await Try(EditLayout)))));
             b.Children.Add(Box(Stack(10,T("Heizsystem und Grenzen",17,Ink,true),Note(model.Origin),
                 ButtonFor("Heizsystem bearbeiten",async()=>await Try(EditBuilding)),
                 Note($"Außen {model.OutsideC:N1} °C · Erdreich {model.GroundC:N1} °C · Vorlauf / Rücklauf {model.FlowC:N1}/{model.ReturnC:N1} °C\n"+
@@ -247,25 +249,94 @@ internal sealed partial class Workspace
                     return Task.FromResult(true);},"Entfernen");
         }
 
-        async Task OpenImage()
+        async Task OpenUnderlay()
         {
-            var list=await StorageProvider.OpenFilePickerAsync(new(){Title="Grundriss als Bild wählen",
-                FileTypeFilter=[new FilePickerFileType("Grundrissbild"){Patterns=["*.jpg","*.jpeg","*.png"]}]});
+            var list=await StorageProvider.OpenFilePickerAsync(new(){Title="Grundrissunterlage wählen",
+                FileTypeFilter=[new FilePickerFileType("Grundrissunterlage"){Patterns=["*.pdf","*.dxf","*.dwg","*.jpg","*.jpeg","*.png"]}]});
             if(list.FirstOrDefault()?.TryGetLocalPath() is not string path)return;
-            if(new FileInfo(path).Length>25_000_000)throw new IOException("Bild auf höchstens 25 MB verkleinern.");
-            var bitmap=new Bitmap(path);
-            reference?.Image.Dispose();
-            reference=new(bitmap,14.0/bitmap.PixelSize.Width,new(0,0));
+            if(new FileInfo(path).Length>25_000_000)throw new IOException("Unterlage auf höchstens 25 MB verkleinern.");
+            var extension=Path.GetExtension(path).ToLowerInvariant();
+            string digest=await Task.Run(()=>{
+                using var file=File.OpenRead(path);
+                return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(file));
+            });
+            PlanUnderlay underlay;
+            string[] warnings=[];
+            if(extension is ".dxf" or ".dwg")
+            {
+                LoopForge.Exchange.Drawing drawing;
+                try { drawing=await Task.Run(()=>LoopForge.Exchange.Drawing.Open(path)); }
+                catch(InvalidDataException e) when(e.Message.Contains("$INSUNITS",StringComparison.Ordinal))
+                {
+                    LoopForge.Exchange.Drawing? scaled=null;
+                    var fields=Stack(10,Note("Die Zeichnung hat keine unterstützte Längeneinheit. Bei einheitenlosen Dateien den Umrechnungsfaktor angeben."));
+                    var factor=NumberEntry(fields,"Meter pro Zeichnungseinheit",.001);
+                    if(!await Form("CAD-Maßstab",fields,async()=>{
+                        double value=factor();
+                        if(!(value is > 0 and <= 100))throw new InvalidDataException("CAD-Maßstab prüfen.");
+                        scaled=await Task.Run(()=>LoopForge.Exchange.Drawing.Open(path,value));
+                        return true;
+                    }))return;
+                    drawing=scaled!;
+                }
+                var vertices=drawing.Lines.SelectMany(line=>line.Points).ToArray();
+                if(vertices.Length>25000)throw new InvalidDataException("Bitte die CAD-Unterlage auf relevante Kurven und höchstens 25.000 Punkte reduzieren.");
+                double left=vertices.Min(p=>p.X),top=vertices.Max(p=>p.Y);
+                double width=vertices.Max(p=>p.X)-left,height=top-vertices.Min(p=>p.Y);
+                underlay=new(Path.GetFileName(path),null,digest,new(0,0),Math.Max(.01,width),Math.Max(.01,height),1,true){
+                    Curves=drawing.Lines.Select(line=>line.Points.Select(p=>new Point(p.X-left,top-p.Y)).ToArray()).ToArray()
+                };
+                warnings=drawing.Warnings;
+            }
+            else
+            {
+                int? page=null;
+                Bitmap bitmap;
+                if(extension==".pdf")
+                {
+                    byte[] content=await File.ReadAllBytesAsync(path);
+                    int count=await Task.Run(()=>PdfPlan.Count(content));
+                    if(count<1)throw new InvalidDataException("PDF enthält keine Grundrissseite.");
+                    if(count==1)page=1;
+                    else
+                    {
+                        var fields=Stack(10);
+                        var number=NumberEntry(fields,$"Seite · 1 bis {count}",1);
+                        if(!await Form("Grundrissseite auswählen",fields,()=>{
+                            double value=number();
+                            if(value<1 || value>count || value!=Math.Truncate(value))
+                                throw new InvalidDataException("Gültige Seitennummer eingeben.");
+                            page=(int)value;return Task.FromResult(true);
+                        }))return;
+                    }
+                    bitmap=await Task.Run(()=>PdfPlan.Render(content,page!.Value-1));
+                }
+                else
+                {
+                    using var file=File.OpenRead(path);
+                    bitmap=Bitmap.DecodeToWidth(file,1800);
+                }
+                using(bitmap)
+                using(var data=new MemoryStream())
+                {
+                    bitmap.Save(data,80);
+                    if(data.Length>1_500_000)throw new InvalidDataException("Die Bildunterlage ist zu groß. Bitte die relevante Fläche zuschneiden.");
+                    underlay=new(Path.GetFileName(path),page,digest,new(0,0),
+                        bitmap.PixelSize.Width,bitmap.PixelSize.Height,14.0/bitmap.PixelSize.Width,false){Image=data.ToArray()};
+                }
+            }
+            Change(model with {Underlay=underlay});
             viewport.Fit();
-            calibrated=false;
-            StartDraw("scale");
+            if(!underlay.Calibrated)StartDraw("scale");
+            else SetNote(warnings.Length==0?"CAD-Unterlage in Metern geladen. Maßstab im Grundriss prüfen.":
+                "CAD-Unterlage geladen. Einige Elemente wurden ausgelassen. "+string.Join(" ",warnings),warnings.Length!=0);
         }
 
         void StartDraw(string action)
         {
-            if(action=="scale" && reference==null){SetNote("Zuerst ein Bild laden.",true);return;}
-            if(action!="scale" && reference!=null && !calibrated)
-            {SetNote("Bitte zuerst den Bildmaßstab setzen.",true);return;}
+            if(action=="scale" && reference==null){SetNote("Zuerst eine Unterlage laden.",true);return;}
+            if(action!="scale" && reference?.Source.Calibrated==false)
+            {SetNote("Bitte zuerst den Maßstab der Unterlage setzen.",true);return;}
             if((action is "panel" or "wall" or "part" or "perimeter" or "exclusion") && Room==null)
             {SetNote("Zuerst einen Raum im Grundriss auswählen.",true);return;}
             first=null;draw=action;view=PlanView;
@@ -287,21 +358,21 @@ internal sealed partial class Workspace
             if(draw=="manifold"){draw=null;Change(model with {Manifold=p});return;}
             if(first is not {} a){first=p;note="Zweiten Punkt wählen · Esc bricht ab.";Rebuild();return;}
             var mode=draw;first=null;draw=null;
-            if(mode=="scale" && reference is {} image)
+            if(mode=="scale" && reference?.Source is {} image)
             {
                 double measured=Math.Sqrt(Math.Pow(p.X-a.X,2)+Math.Pow(p.Y-a.Y,2));
                 if(measured<.01){SetNote("Zwei unterschiedliche Punkte wählen.",true);return;}
                 var fields=Stack(12);
                 var length=NumberEntry(fields,"Tatsächliche Länge dieser Strecke · m",1);
-                await Form("Bildmaßstab",fields,()=>{
+                await Form("Maßstab der Unterlage",fields,()=>{
                     var factor=length()/measured;
                     if(!(factor is >= .001 and <= 100))throw new InvalidDataException("Streckenlänge prüfen.");
-                    reference=image with {MetresPerPixel=image.MetresPerPixel*factor,
+                    var scaled=image with {Scale=image.Scale*factor,Calibrated=true,
                         Origin=new(a.X+(image.Origin.X-a.X)*factor,a.Y+(image.Origin.Y-a.Y)*factor)};
-                    viewport.Fit();
-                    calibrated=true;return Task.FromResult(true);
+                    Change(model with {Underlay=scaled});
+                    viewport.Fit();return Task.FromResult(true);
                 });
-                note=calibrated?"Bild skaliert. Raum zeichnen oder weitere Eingaben ergänzen.":"Maßstab noch offen.";
+                note=model.Underlay?.Calibrated==true?"Unterlage skaliert. Raum zeichnen oder weitere Eingaben ergänzen.":"Maßstab noch offen.";
                 Rebuild();return;
             }
             if(mode=="wall" && Room is {} wall)
@@ -327,7 +398,7 @@ internal sealed partial class Workspace
                 int i=1;
                 while(model.Rooms.Any(r=>r.Id==$"R-{i:D2}"))i++;
                 var id=$"R-{i:D2}";
-                var next=new FloorRoom(id,$"Raum {i}",[rect],[rect],[],20,2.55,.5,"Fliese",.015,29,
+                var next=new FloorRoom(id,$"Raum {i}",[rect],[rect],[],20,Math.Clamp(ActiveLevel.HeightM,2,4),.5,"Fliese",.015,29,
                     new(rect.X,rect.Center.Y));
                 roomId=id;Change(model with {Rooms=[..model.Rooms,next]});
             }

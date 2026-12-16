@@ -4,15 +4,23 @@ namespace LoopForge.Core;
 
 public record BwpClimateSnapshot(string PostalCode, double DesignOutsideC, DateTimeOffset RetrievedAt,
     double? AnnualMeanC = null, double? ReferenceAltitudeM = null);
+public record LocalClimateSnapshot(string PostalCode, double DesignOutsideC, double AnnualMeanC,
+    double ReferenceAltitudeM, string Version, string Method);
 public record ClimateLocation(string Municipality, string PostalCode, string Country, string Reference, bool Assumed)
 {
     public BwpClimateSnapshot? Bwp { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public LocalClimateSnapshot? Local { get; init; }
 }
 public enum WallCategory { Exterior, Interior }
 public enum OpeningKind { Window, Door }
 public enum FloorZoneKind { Perimeter, Corridor, Exclusion }
 public record WallType(string Id, WallCategory Category, AssemblyInput Assembly);
-public record PlanWall(string Id,string TypeId,string RoomId,string? AdjacentId,Point Start,Point End);
+public record PlanWall(string Id,string TypeId,string RoomId,string? AdjacentId,Point Start,Point End)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public WallTerrain? Terrain { get; init; }
+}
 public record WallOpening(string Id,string WallId,OpeningKind Kind,double OffsetM,double WidthM,double HeightM,double U);
 public record FloorZone(string Id,FloorZoneKind Kind,PlanBox Area,string? RoomId=null,double? PitchM=null);
 public record BuildingPlan(WallType[] WallTypes,PlanWall[] Walls,WallOpening[] Openings,FloorZone[] Zones)
@@ -65,6 +73,13 @@ public static class BuildingGeometry
              climate.PostalCode is not { Length:5 } || climate.PostalCode.Any(c=>c is < '0' or > '9') ||
              climate.RetrievedAt==default || climate.DesignOutsideC!=b.OutsideC))
             throw new InvalidDataException("Der gespeicherte BWP-Klimawert passt nicht zum Standort oder zur Auslegungstemperatur.");
+        if(b.Site is { Local: {} local } offline &&
+            (offline.Country!="Deutschland" || !offline.Assumed || offline.Bwp!=null ||
+             local.PostalCode!=offline.PostalCode || local.PostalCode is not { Length:5 } ||
+             local.PostalCode.Any(c=>c is < '0' or > '9') || local.DesignOutsideC!=b.OutsideC ||
+             !double.IsFinite(local.AnnualMeanC) || !double.IsFinite(local.ReferenceAltitudeM) ||
+             string.IsNullOrWhiteSpace(local.Version) || local.Method is not ("grid" or "station")))
+            throw new InvalidDataException("Der lokale Klimawert passt nicht zum Standort oder zur Auslegungstemperatur.");
         if(b.Plan is not {} p)return;
         var rooms=b.Rooms.ToDictionary(r=>r.Id);
         static bool point(Point p)=>p.X is >= -10000 and <= 10000 && p.Y is >= -10000 and <= 10000;
@@ -77,6 +92,9 @@ public static class BuildingGeometry
             !ids(p.WallTypes.Select(t=>t.Id)) || !ids(p.Walls.Select(w=>w.Id)) ||
             !ids(p.Openings.Select(o=>o.Id)) || !ids(p.Zones.Select(z=>z.Id)))
             throw new InvalidDataException("IDs und Anzahl der Bauteile prüfen.");
+        if(p.Walls.Any(w=>w.Terrain is {} slope && (w.AdjacentId!=null ||
+            slope.StartElevationM is not (>= -100 and <= 200) || slope.EndElevationM is not (>= -100 and <= 200))))
+            throw new InvalidDataException("Geländehöhen an der Außenwand prüfen.");
         var types=p.WallTypes.ToDictionary(t=>t.Id);
         var walls=p.Walls.ToDictionary(w=>w.Id);
         foreach(var t in p.WallTypes)

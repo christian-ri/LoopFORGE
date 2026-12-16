@@ -2,6 +2,7 @@
   <ItemGroup>
     <ProjectReference Include="../LoopForge.Core/LoopForge.Core.csproj" />
     <PackageReference Include="Xbim.Ifc" Version="6.1.605" />
+    <PackageReference Include="ACadSharp" Version="3.8.67" />
     <PackageReference Include="IxMilia.Dxf" Version="0.8.4" />
   </ItemGroup>
 </Project>

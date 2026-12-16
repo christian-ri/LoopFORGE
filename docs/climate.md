@@ -2,12 +2,12 @@
 
 ## Planner workflow
 
-1. Open a building project and choose **Eingaben → Standort bearbeiten**. Enter the five-digit German postal code, including any leading zero.
-2. Select **Klimadaten anhand der PLZ abrufen** when the installation has a configured BWP connection. Check the returned main locality and design outdoor temperature. Select **Übernehmen** to apply them and invalidate earlier results.
-3. Save the project. Its `.lpfg` contains the selected temperature, postal code, reference, retrieval time in UTC and any annual mean temperature or reference altitude returned by BWP. The project reopens and calculates offline. The JSON result and HTML report retain the source. Editing the postal code or country clears the previous climate fields.
-4. For a different source or a correction, use **Klimawert manuell bearbeiten**, enter the temperature and enter the source or reason. Leave the provisional marker set for assumptions. If the service is unavailable or unconfigured, use the public map or a separately documented reference. Values entered by hand have manual provenance.
+1. Under **Eingaben → Standort bearbeiten**, enter the exact five-digit German postal code.
+2. Use **Klimawert offline suchen**. The app includes 10,814 results from the mepbau climate dataset version `1-64bcc3f1`. Its German design temperatures are derived from DWD data. They stay marked provisional because they can differ from the DIN tables. There is no regional fallback or network call.
+3. Review the locality and temperature and choose **Übernehmen**. The project stores the selected value, source and version with the annual mean, reference altitude and source method where available. Prior calculation results are invalidated. Changing the postal code or country clears the previous climate fields.
+4. For a documented manual value, choose **Klimawert manuell bearbeiten** or enter the value directly. The BWP climate map remains available for lookup. **BWP online abrufen** is available in installations with managed API access. BWP responses continue to retain retrieval time in UTC.
 
-The calculation uses the selected outdoor temperature. The annual mean and reference altitude are informational fields. Ground temperature is a separate, editable input. The preview has no automatic height, thermal inertia or microclimate correction. Forecasts, current readings and historical annual minima have different definitions from the design outdoor temperature.
+Only the selected outdoor temperature feeds the calculation. The annual mean and reference altitude are informational. Ground temperature is separate. This version has no automatic height, thermal inertia or microclimate correction.
 
 ## Deployment and failure handling
 
@@ -17,8 +17,12 @@ The application sends a JSON POST containing `zipCode` to the fixed [BWP climate
 
 The Revit 2027 prototype and CLI use the climate snapshot from the project through the shared calculation core. They currently do not call the BWP service.
 
-## Source and redistribution decision
+## Sources and offline distribution
 
-The [BWP Climate Map](https://www.waermepumpe.de/werkzeuge/klimakarte/) identifies its default design temperatures as values from DIN/TS 12831-1:2020-04 and documents postal areas without entries. Access to the map and API documentation establishes neither bulk redistribution permission nor commercial integration terms. Before general deployment, obtain explicit terms for access, rates, retention, redistribution and service changes. A licensed local dataset or an operator-provisioned connection could remove credential setup from the planner experience. No national climate dataset is distributed with this preview.
+The [mepbau climate dataset](https://mepbau.com/loesungen/heizlast/norm-aussentemperatur) is published under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Its publisher reports comparison with 58 published reference values, with a maximum deviation of 1.9 K in that comparison. It is an alternative input for screening and gives no DIN-conformity claim. This preview distributes the decoded exact-postcode data and the [complete attribution notice](../data/climate/ATTRIBUTION.txt). Release builds include the TSV, attribution and module hashes under Notices.
 
-[DWD TRY source grids](https://opendata.dwd.de/climate_environment/CDC/grids_germany/hourly/Project_TRY/) contain meteorological fields. A DWD-based alternative would need a documented period and design statistic, grid-to-PLZ mapping with elevation rules, redistribution review and independent comparison to authoritative German reference cases. No DWD observations are substituted for missing design temperatures.
+To reproduce the copy, use the public module URLs and hashes recorded with the data snapshot. Run `python3 scripts/import_mepbau_climate.py <download-directory> <output.tsv>` and compare the resulting checksum and rows. The importer accepts the pinned public data modules as input and evaluates no JavaScript. Version changes are reviewed before inclusion. The app uses the embedded copy and has no automatic dataset updater.
+
+The [BWP Climate Map](https://www.waermepumpe.de/werkzeuge/klimakarte/) identifies its default design temperatures as DIN/TS 12831-1:2020-04 values. BWP API access remains optional. No BWP table is bundled.
+
+The [DWD TRY source grids](https://opendata.dwd.de/climate_environment/CDC/grids_germany/hourly/Project_TRY/) contain meteorological fields. The bundled derived dataset makes a separate LoopFORGE national raster processing pipeline unnecessary for the preview. Any future independent DWD derivation requires validated postcode mapping, an explicit climate reference period and independent reference checks.

@@ -41,6 +41,10 @@ public record FloorBuilding(int SchemaVersion, string Name, string Origin, Floor
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public BuildingPlan? Plan { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public PlanUnderlay? Underlay { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public BuildingLayout? Layout { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? SourceDocument { get; init; }
 }
 public record RoomLoss(double WallW, double OpeningsW, double RoofW, double GroundW, double AdjacentW, double AirW)
@@ -123,6 +127,7 @@ public static class BuildingFloor
                 !input.Rooms.Any(r => r.Id == p.A) || !input.Rooms.Any(r => r.Id == p.B)))
             throw new InvalidDataException("Überlappende Räume oder ungültige Trennwände prüfen.");
         BuildingGeometry.Validate(input);
+        input.Underlay?.Validate();
     }
 
     static RoomLoss Loss(FloorBuilding b, FloorRoom r)
@@ -202,6 +207,25 @@ public static class BuildingFloor
         allocated?LeadK/2+Math.Max(0,points.Length-2)*BendLoss:LeadK/2;
 
     public static BuildingFloorResult Calculate(FloorBuilding building,bool route = true)
+    {
+        building.Layout?.Validate();
+        if (building.Layout?.RequiresSurfaceModel==true || building.Plan?.Walls.Any(w=>w.Terrain!=null)==true)
+            throw new InvalidDataException("Für Geschosse, geneigte Dächer oder erdberührte Wände fehlen die thermischen Hüllflächen. Die Heizlastberechnung ist für diese Geometrie noch gesperrt.");
+        return CalculatePlan(building,route);
+    }
+
+    public static BuildingFloorResult Preview(FloorBuilding level)
+    {
+        if (level.Layout?.RequiresSurfaceModel==true || level.Plan?.Walls.Any(w=>w.Terrain!=null)==true)
+        {
+            Check(level);
+            var rooms=level.Rooms.Select(r=>new RoomFloor(r,new(0,0,0,0,0,0),[],0)).ToArray();
+            return new(level,rooms,null,null);
+        }
+        return CalculatePlan(level,false);
+    }
+
+    static BuildingFloorResult CalculatePlan(FloorBuilding building,bool route)
     {
         Check(building);
         var rooms = new List<RoomFloor>();

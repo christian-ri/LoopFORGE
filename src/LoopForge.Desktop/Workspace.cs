@@ -438,7 +438,7 @@ internal sealed partial class Workspace : Window
 
     async Task Open()
     {
-        if (await Pick(ProjectFormat.Extension,"loopforge","json","ifc","dxf") is string path)await Load(path);
+        if (await Pick(ProjectFormat.Extension,"loopforge","json","ifc","dxf","dwg") is string path)await Load(path);
     }
 
     public Task OpenPath(string path)=>Guard(()=>Load(path));
@@ -446,7 +446,7 @@ internal sealed partial class Workspace : Window
     async Task Load(string path,double? scale=null)
     {
         path=Path.GetFullPath(path);
-        if(Path.GetExtension(path).ToLowerInvariant() is ".ifc" or ".dxf")
+        if(Path.GetExtension(path).ToLowerInvariant() is ".ifc" or ".dxf" or ".dwg")
         {
             if(pending){Tell("Bitte Änderungen an den Eigenschaften übernehmen oder verwerfen.",true);return;}
             var input=await Task.Run(()=>Drawing.Open(path,scale));
