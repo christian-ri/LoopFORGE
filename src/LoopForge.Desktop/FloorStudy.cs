@@ -17,7 +17,8 @@ internal sealed partial class Workspace
 {
     internal sealed partial class FloorStudyWindow : Window
     {
-        FloorBuilding model;
+        FloorBuilding model, savedModel;
+        readonly EditHistory<FloorBuilding> history=new();
         BuildingFloorResult? result, geometry;
         string? roomId;
         PlanBackdrop? reference;
@@ -36,7 +37,7 @@ internal sealed partial class Workspace
 
         public FloorStudyWindow(FloorBuilding input,string? existingPath=null,string? existingHash=null)
         {
-            model=input;roomId=model.Rooms.LastOrDefault()?.Id;
+            model=savedModel=input;roomId=model.Rooms.LastOrDefault()?.Id;
             location=existingPath!=null && ProjectFormat.IsCurrent(existingPath)?existingPath:null;
             savedHash=location==null?null:existingHash;
             Title="LoopFORGE · Fußbodenplanung";
@@ -55,7 +56,13 @@ internal sealed partial class Workspace
                     }
                 });
             };
-            KeyDown+=(_,e)=>{if(e.Key==Key.Escape && draw!=null){first=null;draw=null;Rebuild();e.Handled=true;}};
+            KeyDown+=(_,e)=>{
+                if(e.Key==Key.Escape && draw!=null){first=null;draw=null;Rebuild();e.Handled=true;}
+                if(e.Handled || e.KeyModifiers.HasFlag(KeyModifiers.Alt) ||
+                    (e.KeyModifiers & (KeyModifiers.Meta|KeyModifiers.Control))==0)return;
+                if(e.Key is Key.Z or Key.Y){Restore(e.Key==Key.Y || e.KeyModifiers.HasFlag(KeyModifiers.Shift));e.Handled=true;}
+                if(e.Key==Key.S){_=Try(SaveStudy);e.Handled=true;}
+            };
             Closed+=(_,_)=>reference?.Image.Dispose();
         }
 
@@ -84,6 +91,10 @@ internal sealed partial class Workspace
             BuildingExport.Write(result,Path.GetFullPath(Path.Combine(folder,"bungalow-report")));
             var bath=Room!;
             ReplaceRoom(bath with { SetpointC=bath.SetpointC-1 });
+            Restore(false);
+            if(Room?.SetpointC!=bath.SetpointC || dirty)throw new InvalidDataException("Building undo failed.");
+            Restore(true);
+            if(Room?.SetpointC!=bath.SetpointC-1 || !dirty)throw new InvalidDataException("Building redo failed.");
             if(result!=null)throw new InvalidDataException("Building results were not invalidated.");
             await Calculate(true);
             dirty=false;
@@ -104,11 +115,28 @@ internal sealed partial class Workspace
         }
         void Change(FloorBuilding next)
         {
-            geometry=BuildingFloor.Calculate(next,false);
-            model=next;result=null;routed=false;dirty=true;
+            var validated=BuildingFloor.Calculate(next,false);
+            history.Record(model);
+            ApplyRevision(next,validated);
             note="Eingaben geändert. Heizlast und Kreise neu berechnen.";
             Rebuild();
         }
+        void ApplyRevision(FloorBuilding snapshot,BuildingFloorResult validated)
+        {
+            model=snapshot;geometry=validated;result=null;routed=false;
+            dirty=!ReferenceEquals(model,savedModel);
+        }
+
+        void Restore(bool forward)
+        {
+            if(busy || history.Move(model,forward) is not {} snapshot)return;
+            ApplyRevision(snapshot,BuildingFloor.Calculate(snapshot,false));
+            if(Room==null)roomId=model.Rooms.FirstOrDefault()?.Id;
+            first=null;draw=null;activeWall=null;
+            note=forward?"Änderung wiederhergestellt.":"Änderung rückgängig gemacht.";
+            Rebuild();
+        }
+
         void Select(string id)
         {
             roomId=id;first=null;draw=null;Rebuild();
@@ -119,11 +147,14 @@ internal sealed partial class Workspace
             footer=T(note,13,Muted);
             ToolTip.SetTip(footer,note);
             var heading=Stack(4,T(model.Name+(dirty?"  •":""),22,Ink,true),T("Fußbodenplanung    ·    Vorplanung mit editierbaren Annahmen",12,Muted));
-            var buttons=Row(
+            var undo=ButtonFor("Rückgängig",()=>Restore(false));
+            var redo=ButtonFor("Wiederholen",()=>Restore(true));
+            undo.IsEnabled=history.CanUndo;redo.IsEnabled=history.CanRedo;
+            var buttons=Row(undo,redo,
                 ButtonFor("Öffnen",async()=>await Try(Open)),
                 ButtonFor("Speichern",async()=>await Try(SaveStudy)),
                 ButtonFor("Exportieren",async()=>await Try(ExportStudy)));
-            ((Button)buttons.Children[2]).IsEnabled=result!=null;
+            ((Button)buttons.Children[^1]).IsEnabled=result!=null;
             buttons.Spacing=6;
             var header=GridOf("*,Auto",heading,buttons);
             header.Margin=new(20,14);

@@ -30,7 +30,7 @@ internal sealed partial class Workspace
             var checkedPlan=BuildingFloor.Calculate(opened,false);
             reference?.Image.Dispose();reference=null;calibrated=false;
             viewport.Fit();
-            model=opened;location=ProjectFormat.IsCurrent(path)?path:null;
+            history.Clear();model=savedModel=opened;location=ProjectFormat.IsCurrent(path)?path:null;
             savedHash=location!=null?ProjectFiles.Fingerprint(bytes):null;geometry=checkedPlan;result=null;dirty=false;
             roomId=model.Rooms.FirstOrDefault()?.Id;draw=null;first=null;view=InputView;routed=false;activeWall=null;
             note="Gebäudestudie geöffnet. Standort und Aufbauten prüfen.";
@@ -52,7 +52,7 @@ internal sealed partial class Workspace
             string target=Path.GetFullPath(path);
             savedHash=await Task.Run(()=>ProjectFiles.Save(target,model,expected));
             location=target;
-            dirty=false;note="Gespeichert · "+target;Rebuild();
+            savedModel=model;dirty=false;note="Gespeichert · "+target;Rebuild();
         }
         string? savedHash;
         async Task ExportStudy()

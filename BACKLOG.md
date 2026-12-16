@@ -1,19 +1,19 @@
 # LoopFORGE · prioritized implementation backlog
 
-**Reviewed 2026-12-15 against 0.3.0-preview.1.** The [desktop milestone and remaining priorities](docs/editor.md) track the four P0 editor items separately from the external release gates below. See the [section-by-section audit and five reproduced findings](docs/audit.md), [roadmap](ROADMAP.md) and [current acceptance tests](docs/verification.md). See the [delivery review](docs/delivery.md) for implemented scope, limitations and verification by ID. An unchecked item requires the stated evidence before closure.
+**Baseline** · Reviewed against commit `f61184f` (0.6.0-preview.1) for Germany and Revit 2027. See the [milestone assessment](docs/planning-milestones.md) for functionality, acceptance criteria and dependencies. See the [engineering requirements](docs/requirements.md) and [verification](docs/verification.md) for existing reference coverage.
 
-**Next deliverable** · Reproduce the two-pipe reference from a reviewed Revit export, with a recoverable balancing search and separate hydraulic, heat-delivery and overall verdicts. A reviewer must be able to trace every reported assumption back to an element, product or explicit input.
-
-| Priority | Decision rule | Start here |
-| --- | --- | --- |
-| [P0](#p0) | Correct a misleading or missing result, unblock the first host workflow or resolve a release decision. | Retain the BAL-02, THM-03 and REP-02 regressions. Run BIM-02 → BIM-03 in the Windows lab. Start validation and rights review alongside them. |
-| [P1](#p1) | Make the first design reproducible with traceable products, model revisions and physical constraints. | CORE-03 → PRD-02 → RAD-02 → THM-02. Build the floor geometry corpus independently. |
-| [P2](#p2) | Extend to complex building systems and site deliverables after P1. | Use the verified graph and accepted revision for downstream work. |
-| [P3](#p3) | Expand optimization, operations, jurisdictions and distribution. | Require explicit evidence for each target market and release. |
-
-Priority reflects sequencing, not permission to bypass a gate. For example, compliance work blocks any compliance claim even if it is scheduled later.
+| Priority | Start here |
+| --- | --- |
+| [P0](#p0) | Make location and design inputs traceable. Validate the German room-load method and the read-only Revit workflow. |
+| [P1](#p1) | Preserve calibrated geometry, verify circuit constructability and connect emitters to a common hydraulic model. |
+| [P2](#p2) | Extend model acquisition, synchronization, visualization and downstream deliverables. |
+| [P3](#p3) | Expand optimization and operations. Signed distribution and release gates also apply to any supported preview. |
 
 ## P0
+
+- [ ] **CLM-02 · Make automatic German climate lookup available to every installation.** Confirm BWP usage, retention and distribution rights or obtain a validated, redistributable offline dataset. Provision access without planner-entered credentials. Test representative real postal areas and missing values.
+- [ ] **LOAD-01 · Validate the German room and building design heat load.** Start from the applicable DIN EN 12831-1 and national supplement editions. Verify transmission, ground, bridges, adjacent spaces, ventilation, any additional heating-up power and building aggregation with independent licensed examples. Keep external room loads usable and report their provenance.
+- [ ] **UX-02 · Recover unsaved work.** Restore each document from an atomic, versioned local recovery snapshot. Test a new project, a saved project changed externally, a crash during write and intentional discard.
 
 - [x] **BAL-02 · Recover from an infeasible initial setting.** [Finding A](docs/audit.md#a-an-infeasible-starting-point-hides-a-valid-setting). Keep the failed initial state as a diagnostic and continue independent trials. Both starting settings in the [parallel-pump case](tests/cases/parallel-pumps.json) must find high within 10%. Record attempted, rejected and unresolved counts. Test a fully infeasible set and a partially unresolved set.
 - [x] **THM-03 · Separate energy transport from delivered heat.** [Finding B](docs/audit.md#b-an-imposed-load-can-be-mistaken-for-delivered-heat). Report requested, available and unmet watts per room. Missing room or curve data must leave coverage unverified. A passive emitter with supply at room temperature cannot receive a positive coverage verdict. Preserve the analytical bypass test.
@@ -44,7 +44,6 @@ Priority reflects sequencing, not permission to bypass a gate. For example, comp
 - [ ] **BIM-04 · Capture building and equipment context.** Extract rooms and MEP spaces, walls, windows, doors, floors, structural obstacles, relevant furniture, equipment, accessories and linked instances. Test transformed coordinates, duplicate IDs across links and unit conversions. Preserve original manufacturer families.
 - [ ] **BIM-05 · Review and synchronize model changes.** Provide bidirectional highlighting, preview, approval, parameter updates, schedules and sheets. Detect stale revisions, preserve manual edits, support transaction rollback and incremental recalculation. Verify continuous floor-pipe geometry in the host without artificial fittings.
 - [ ] **HYD-06 · Model mixed systems.** Represent separate fluid domains, multi-port transfer, generators, heat pumps, boilers, district interfaces, buffers, separators, mixing circuits, directional and pressure-independent valves, sensors and controls. Verify mass isolation, heat exchange, controller limits and Tichelmann, manifold and multi-temperature cases.
-- [ ] **LOAD-01 · Compute room design loads.** Retain imported loads. Add transmission, thermal bridges, ventilation, indoor/outdoor conditions and adjacent zones. Check every term against independent examples before enabling a normative profile.
 - [ ] **UFH-03 · Verify floor output and spatial comfort.** Include assembly and covering resistance, adjacent losses, local demand fields and surface temperatures. Compare curve estimates, mesh-refined 2D conduction and spatial simulation to reference results. Reject unmet loads and excessive temperatures under applicable project constraints.
 - [ ] **ROUTE-01 · Route distribution pipes.** Generate coordinated routes with insulation, access, collision checks and connection restrictions. Preserve fixed segments during partial rerouting. Demonstrate feasible and blocked paths and explain the limiting geometry.
 - [ ] **RAD-03 · Extend emitter types.** Include conventional and low-temperature radiators, assisted convectors and dual-fuel products. Check authorized hydronic, electric, alternating and simultaneous modes. Test forbidden combinations and never assume additive power.

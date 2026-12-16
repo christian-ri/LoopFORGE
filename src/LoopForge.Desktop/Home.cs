@@ -18,7 +18,7 @@ internal sealed partial class Workspace
     void Home()
     {
         current=null;saved=null;drawing=null;filePath=null;originalHash=null;
-        history.Clear();future.Clear();canvas=null;frame.Content=null;commitInputs=null;pending=false;
+        history.Clear();canvas=null;frame.Content=null;commitInputs=null;pending=false;
         Title="LoopFORGE   ·   Projekte";
         var start=IconButton(PlusIcon,"Neues Projekt",()=>CreatePage(),"Neues Projekt",true);
         var open=IconButton(FolderIcon,"Projekt öffnen",async()=>await Guard(Open),"Projekt öffnen");
@@ -92,7 +92,7 @@ internal sealed partial class Workspace
     void CreatePage(bool template=false,bool network=false)
     {
         current=null;saved=null;pending=false;commitInputs=null;canvas=null;frame.Content=null;drawing=null;
-        history.Clear();future.Clear();filePath=null;originalHash=null;
+        history.Clear();filePath=null;originalHash=null;
         Title="LoopFORGE   ·   Neues Projekt";
         var name=new TextBox {Watermark="z. B. Wohnhaus Lindenstraße",MaxLength=120,Height=44,FontSize=16,VerticalContentAlignment=VerticalAlignment.Center};
         var building=new RadioButton {Content="Gebäude planen",GroupName="start",IsChecked=!template&&!network};

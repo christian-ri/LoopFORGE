@@ -90,7 +90,7 @@ internal sealed partial class Workspace : Window
         get=>current?.Selection;
         set=>current=current! with { Selection=value };
     }
-    readonly List<Revision> history=[],future=[];
+    readonly EditHistory<Revision> history=new();
     bool Dirty=>current!=null && (!ReferenceEquals(saved,Model) || pending);
     readonly ProjectFiles files;
     Drawing? drawing;
@@ -198,7 +198,7 @@ internal sealed partial class Workspace : Window
     void Refresh()
     {
         if(current==null)return;
-        undo.IsEnabled=history.Count>0 || pending; redo.IsEnabled=!pending && future.Count>0;
+        undo.IsEnabled=history.CanUndo || pending; redo.IsEnabled=!pending && history.CanRedo;
         export.IsEnabled=current.Result!=null && !pending;
         string name=Model.Network.Name+(Dirty?"  •":"");
         Title=name+"  ·  LoopFORGE";
@@ -309,8 +309,7 @@ internal sealed partial class Workspace : Window
 
     void Push(Revision revision,int target)
     {
-        if(history.Count>=100)history.RemoveAt(0);
-        history.Add(current!);future.Clear();
+        history.Record(current!);
         current=revision;Section(target);
     }
 
@@ -318,10 +317,8 @@ internal sealed partial class Workspace : Window
     {
         if(working || dialog || current==null)return;
         if(pending){Section(page);Tell("Eingabe verworfen.");return;}
-        var source=forward?future:history;
-        if(source.Count==0)return;
-        (forward?history:future).Add(current);
-        current=source[^1];source.RemoveAt(source.Count-1);tool=null;
+        if(history.Move(current,forward) is not {} next)return;
+        current=next;tool=null;
         Section(page);
         Tell(forward?"Wiederhergestellt.":"Rückgängig gemacht.");
     }
@@ -433,7 +430,7 @@ internal sealed partial class Workspace : Window
         saved=path!=null || example?p:null;
         filePath=path!=null && ProjectFormat.IsCurrent(path)?path:null;
         originalHash=filePath==null?null:ProjectFiles.Fingerprint(source!);
-        history.Clear();future.Clear();tool=null;metric=BranchView;mode=0;camera.Fit();
+        history.Clear();tool=null;metric=BranchView;mode=0;camera.Fit();
         Mount(shell);Section(0);
         if(path!=null)Remember(path,p);
     }
