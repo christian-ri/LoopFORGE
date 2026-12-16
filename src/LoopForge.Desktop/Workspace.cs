@@ -18,6 +18,7 @@ namespace LoopForge.Desktop;
 internal sealed partial class Workspace : Window
 {
     const string Ink = "#14293C", Muted = "#52677D", Accent = "#FF903F", Blue = "#086E82", Line = "#DAE3EC";
+    static readonly string PreviewVersion=typeof(Workspace).Assembly.GetName().Version!.ToString(2);
     static readonly string[] Titles = ["Rohrnetz","Varianten","Heizfläche","IFC & DXF","Nachweise"];
     static readonly string[] Icons = [
         "M3 3H9V9H3ZM15 15H21V21H15ZM3 15H9V21H3ZM6 9V15M9 6H18V15",
@@ -141,7 +142,7 @@ internal sealed partial class Workspace : Window
         WindowStartupLocation=WindowStartupLocation.CenterScreen;
         using var ico=Resource("App.ico"); Icon=new WindowIcon(ico);
         var side=new DockPanel {Margin=new(8,15)};
-        var info=T("0.3",12,"#AAC2D4");info.HorizontalAlignment=HorizontalAlignment.Center;
+        var info=T(PreviewVersion,12,"#AAC2D4");info.HorizontalAlignment=HorizontalAlignment.Center;
         DockPanel.SetDock(info,Dock.Bottom);side.Children.Add(info);
         var home=Nav("Projekte",HomeIcon,async()=>await Guard(async()=>{if(await Leave())Home();}),false);
         var rule=new Border{Background=B("#2C465B"),Height=1,Margin=new(6,5)};

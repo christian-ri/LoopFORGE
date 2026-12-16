@@ -84,7 +84,7 @@ internal sealed partial class Workspace
     {
         var brand=Row(Logo(42),T("LoopFORGE",21,Ink,true));
         brand.Spacing=3;
-        var header=GridOf("*,Auto",brand,T("Vorschau  0.3     /     Keine Ausführungsfreigabe",13,Muted));
+        var header=GridOf("*,Auto",brand,T($"Vorschau  {PreviewVersion}     /     Keine Ausführungsfreigabe",13,Muted));
         var wrap=Stack(26,header,content);
         wrap.MaxWidth=1112;wrap.Margin=new(44,23,44,40);
         Mount(new ScrollViewer {Content=wrap});
