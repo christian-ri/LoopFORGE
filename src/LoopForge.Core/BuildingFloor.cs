@@ -31,6 +31,8 @@ public record FloorRoom(string Id, string Name, PlanBox[] Outline, PlanBox[] Hea
     public ReferencedRoomLoad? ExternalLoad { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public RoomHeating? Heating { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SurfaceCharacteristic[]? SurfaceCharacteristics { get; init; }
 }
 public record Layer(string Name, double ThicknessM, double ConductivityWMK);
 public record AssemblyInput(string Name, double BoundaryM2KW, Layer[] Layers)
@@ -72,6 +74,8 @@ public record FloorRun(string Id, string Room, PlanBox Panel, Circuit Coil, Poin
     double LengthM, double DesignFlowM3S, double PipeDropPa, double UsefulW, double DownW, double SurfaceC)
 {
     public bool CorridorRouted { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public SurfaceCircuitReport? SurfaceCalculation { get; init; }
 }
 public record RoomFloor(FloorRoom Input, RoomLoss Loss, FloorRun[] Runs, double UnroutedM2)
 {
@@ -133,6 +137,14 @@ public static class BuildingFloor
         foreach (var room in input.Rooms)
         {
             RoomHeatingDesign.Validate(room.Heating);
+            if (room.SurfaceCharacteristics is {} curves)
+            {
+                if (curves.Length is < 1 or > 16)
+                    throw new InvalidDataException("Pro Raum sind 1 bis 16 Kennlinien zulässig.");
+                foreach (var curve in curves) SurfaceCircuit.ValidateCharacteristic(curve);
+                if (curves.DistinctBy(c => c.PitchM).Count() != curves.Length)
+                    throw new InvalidDataException("Pro Verlegeabstand ist eine Kennlinie zulässig.");
+            }
             if(room.Contour is {} loop && !RoomContour.Panels(RoomContour.Create(loop)).SequenceEqual(room.Outline))
                 throw new InvalidDataException("Raumkontur und Rechenflächen stimmen nicht überein · "+room.Name);
             if (room.Outline.Length > 20 || room.Outline.Length == 0 && room.Contour==null || room.HeatingAreas.Length > 20 || room.Exterior.Length > 40 ||
@@ -193,6 +205,15 @@ public static class BuildingFloor
         var pitches=piece.MaxPitchM is double cap?b.PitchM.Append(cap).Where(p=>p<=cap):b.PitchM;
         foreach (double pitch in pitches.Distinct().OrderDescending())
         {
+            var curve = r.SurfaceCharacteristics?.FirstOrDefault(c =>
+                Math.Abs(c.PitchM - pitch) <= 1e-9 &&
+                Math.Abs(c.CoverM2KW - r.FinishM2KW) <= 1e-9 &&
+                Math.Abs(c.PipeInsideM - PipeBore) <= 1e-9 && Math.Abs(c.PipeOutsideM - PipeOutside) <= 1e-9);
+            double supplyK = b.FlowC + 273.15, returnK = b.ReturnC + 273.15;
+            double roomK = r.SetpointC + 273.15, belowK = (boundary?.TemperatureC ?? b.GroundC) + 273.15;
+            if (r.SurfaceCharacteristics != null &&
+                (curve == null || !SurfaceCircuit.Covers(curve, supplyK, returnK, roomK, belowK))) continue;
+
             var panel = new FloorInput(1,r.Id,b.Origin,box.Width,box.Height,Clearance,BendRadius,pitch,pitch,[pitch],
                 PipeBore,PipeOutside,Roughness,BendLoss,1,b.FlowC-b.ReturnC,1e9,b.Fluid);
             // Probe both orientations. The panel router supplies circular U-bends.
@@ -213,16 +234,7 @@ public static class BuildingFloor
                     coil=new[]{coil,PlaceCoil(true,false),PlaceCoil(false,true),PlaceCoil(true,true)}
                         .MinBy(c=>Distance(r.Access,c.Segments[0].Start)+Distance(r.Access,c.Segments[^1].End))!;
                 }
-                // Area-average screening resistance, synthetic spacing factor plus editable finish.
-                double mean = (b.FlowC + b.ReturnC) / 2;
-                double resistance = Film + r.FinishM2KW + .065 + .35 * pitch;
-                double watts = Math.Max(0,(mean-r.SetpointC) / resistance) * box.Area;
-                double surface = r.SetpointC + watts / box.Area * Film;
-                double down = Math.Max(0, mean-(boundary?.TemperatureC??b.GroundC))*box.Area /
-                    (boundary?.ResistanceM2KW??b.Ground.Resistance);
-                double flow = Hydraulics.DesignFlow(b.Fluid,new(watts+down,b.FlowC-b.ReturnC));
-                if (flow <= 0 || watts <= 0) continue;
-                if(surface>r.SurfaceLimitC || coil.LengthM>b.MaxLengthM)continue;
+                if (coil.LengthM > b.MaxLengthM) continue;
                 var start=coil.Segments[0].Start;
                 var end=coil.Segments[^1].End;
                 var pair=routing?.TryPair(r,start,end);
@@ -230,11 +242,37 @@ public static class BuildingFloor
                 var supply=pair?.Supply??Lead(b.Manifold,r.Access,start);
                 var ret=pair?.Return??Lead(new(b.Manifold.X+.12,b.Manifold.Y),new(r.Access.X+.09,r.Access.Y+.09),end);
                 double length=coil.LengthM+LeadLength(supply,b.LeadDepthM)+LeadLength(ret,b.LeadDepthM);
+                if (length > b.MaxLengthM) continue;
                 double k = LeadMinor(supply,pair!=null)+LeadMinor(ret,pair!=null)+coil.Segments.Count(s=>s.RadiusM>0)*BendLoss;
-                double drop=Hydraulics.PipeLoss(b.Fluid,new Pipe("trial","a","b",length,PipeBore,Roughness,k),flow).DropPa;
-                if(length<=b.MaxLengthM && drop<=b.MaxDropKPa*1000)
+                var pipe = new Pipe("trial","a","b",length,PipeBore,Roughness,k);
+                double watts, down, flow, drop;
+                SurfaceCircuitReport? report = null;
+                if (curve != null)
+                {
+                    var input = new SurfaceCircuitInput(curve, box.Area, supplyK, roomK, belowK,
+                        boundary!.ResistanceM2KW, boundary.Source, pipe, b.Fluid);
+                    var point = SurfaceCircuit.Solve(input, SurfaceCircuitMode.ReturnTemperature, returnK);
+                    watts = point.Water.UsefulW;
+                    down = point.Water.DownwardW;
+                    flow = point.SupplyFlowM3S;
+                    drop = point.TotalDropPa;
+                    report = new(new(input, SurfaceCircuitMode.ReturnTemperature, returnK), point);
+                }
+                else
+                {
+                    // Legacy area-average screening resistance with a synthetic spacing factor.
+                    double mean = (b.FlowC + b.ReturnC) / 2;
+                    double resistance = Film + r.FinishM2KW + .065 + .35 * pitch;
+                    watts = Math.Max(0, (mean - r.SetpointC) / resistance) * box.Area;
+                    down = Math.Max(0, mean - (boundary?.TemperatureC ?? b.GroundC)) * box.Area /
+                        (boundary?.ResistanceM2KW ?? b.Ground.Resistance);
+                    flow = Hydraulics.DesignFlow(b.Fluid, new(watts + down, b.FlowC - b.ReturnC));
+                    drop = Hydraulics.PipeLoss(b.Fluid, pipe, flow).DropPa;
+                }
+                double surface = r.SetpointC + watts / box.Area * Film;
+                if (flow > 0 && watts > 0 && surface <= r.SurfaceLimitC && drop <= b.MaxDropKPa * 1000)
                     options.Add((new("",r.Id,box,coil,supply,ret,length,flow,drop,watts,down,surface)
-                        { CorridorRouted=pair!=null },pair?.Reserve));
+                        { CorridorRouted=pair!=null, SurfaceCalculation=report },pair?.Reserve));
             }
         }
         double Miss(FloorRun run)=>Math.Max(0,requiredW-run.UsefulW);
@@ -263,7 +301,7 @@ public static class BuildingFloor
         if (NeedsEnvelope(building))
             throw new InvalidDataException("Für diesen Gebäudeaufbau fehlen überprüfte thermische Hüllflächen. Die Heizlastberechnung ist für diese Geometrie noch gesperrt.");
         if(route) RequireRouteGeometry(building);
-        return CalculatePlan(building,route);
+        return CalculatePlan(building,route,boundary:building.Layout?.Levels.Single().CircuitBoundary);
     }
 
     static void RequireRouteGeometry(FloorBuilding plan)
@@ -305,6 +343,8 @@ public static class BuildingFloor
         IReadOnlyDictionary<string,RoomLoss>? screened=null,CircuitDownwardBoundary? boundary=null)
     {
         Check(building);
+        if (route && boundary == null && building.Rooms.Any(r => r.SurfaceCharacteristics != null && r.Heating is not { FloorShare: 0 }))
+            throw new InvalidDataException("Für die Systemkennlinie unter „Einbaubedingungen“ Temperatur, Widerstand ab Heizrohrebene und Quelle erfassen.");
         var rooms = new List<RoomFloor>();
         var routing=route&&building.Plan?.Zones.Any(z=>z.Kind==FloorZoneKind.Corridor)==true?new LeadRouting(building):null;
         // Keep the placement order deterministic and give rooms with the longest access route the first lanes.
@@ -322,7 +362,18 @@ public static class BuildingFloor
             {
                 var box=piece.Area;
                 var pick = Pick(building,room,piece,designLoad * box.Area / active,routing,boundary);
-                if (pick != null) { circuits.Add(pick with { Id=$"{room.Id}-{circuits.Count+1:D2}" }); return; }
+                if (pick != null)
+                {
+                    string id = $"{room.Id}-{circuits.Count+1:D2}";
+                    var report = pick.SurfaceCalculation;
+                    if (report != null)
+                    {
+                        var input = report.Case.Input;
+                        report = report with { Case = report.Case with { Input = input with { Pipe = input.Pipe with { Id = id } } } };
+                    }
+                    circuits.Add(pick with { Id = id, SurfaceCalculation = report });
+                    return;
+                }
                 if (level == 3 || Math.Max(box.Width,box.Height) < 1.8 ||
                     (building.FlowC+building.ReturnC)/2 <= room.SetpointC) { unrouted.Add(box); return; }
                 if (box.Width >= box.Height)
@@ -339,7 +390,9 @@ public static class BuildingFloor
             if(route && room.Heating is not { FloorShare:0 })
                 foreach(var area in areas.OrderByDescending(a=>a.Area.Area))Place(area,0);
             var result=new RoomFloor(room,loss,[..circuits],unrouted.Sum(a=>a.Area)) {
-                RoutingIssue=unrouted.Count>0 && routing!=null
+                RoutingIssue=unrouted.Count>0 && room.SurfaceCharacteristics!=null
+                    ? "No route with a matching characteristic and valid temperatures within the configured geometry and circuit limits."
+                    : unrouted.Count>0 && routing!=null
                     ? "No compliant pair of supply and return lanes or circuit within the configured limits." : null,
                 UnroutedAreas=[..unrouted]
             };

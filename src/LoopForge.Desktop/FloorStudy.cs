@@ -113,7 +113,16 @@ internal sealed partial class Workspace
             Restore(true);
             if(Room?.SetpointC!=bath.SetpointC-1 || !dirty)throw new InvalidDataException("Building redo failed.");
             if(result!=null)throw new InvalidDataException("Building results were not invalidated.");
+            var thermalLayout=Layout;
+            Change(model with { Layout=thermalLayout with { Levels=thermalLayout.Levels.Select(l=>l.Id==levelId
+                ?l with { CircuitBoundary=new(8,1,"Synthetic smoke boundary") }:l).ToArray() } });
+            var thermalRoom=Room!;
+            ReplaceRoom(thermalRoom with { SurfaceCharacteristics=
+                [new("Synthetic smoke characteristic","Reference panel",.15,.012,.016,thermalRoom.FinishM2KW,10,40,1,1,40)] });
             await Calculate(true);
+            if(result?.Rooms.Single(r=>r.Input.Id==thermalRoom.Id).Runs.Any(r=>r.SurfaceCalculation!=null)!=true)
+                throw new InvalidDataException("The selected room characteristic did not reach the storey calculation.");
+            view=SurfacesView;Rebuild();await Capture("building-system-characteristic");
             // Run native PDF rendering from the unpacked application, including page selection.
             using var pdf=new MemoryStream();
             void Write(string content)=>pdf.Write(System.Text.Encoding.ASCII.GetBytes(content));
@@ -460,14 +469,19 @@ internal sealed partial class Workspace
                         Note($"Volumenstrom {heating.RadiatorFlowM3S*3600000:N1} l/h · Druckverlust {heating.RadiatorDropPa/1000:N2} kPa"),
                         Note(heating.Issue)),pad:10));
                 if(value.UnroutedM2>0)body.Children.Add(Note($"{value.UnroutedM2:N1} m² ohne zulässigen Kreis. "+
-                    (value.RoutingIssue!=null?"Breite und Lage der Zuleitungszone, Türen und Kreisgrenzen prüfen.":"Fläche oder Auslegungsgrenzen prüfen."),"#A63D20"));
+                    (room.SurfaceCharacteristics!=null?"Kennlinie, Verlegeabstand, Bodenbelag, Temperaturen und Kreisgrenzen prüfen.":
+                    value.RoutingIssue!=null?"Breite und Lage der Zuleitungszone, Türen und Kreisgrenzen prüfen.":"Fläche oder Auslegungsgrenzen prüfen."),"#A63D20"));
                 foreach(var loop in value.Runs)
                 {
                     double flow=loop.DesignFlowM3S*3600000;
                     body.Children.Add(Box(Stack(6,T($"{loop.Id}    ·    {loop.LengthM:N1} m",15,Ink,true),
                         Note($"{loop.Coil.SpacingM*1000:N0} mm Abstand · {flow:N1} l/h · {loop.PipeDropPa/1000:N2} kPa Rohrverlust\n" +
                         $"Heizfläche {loop.Coil.LengthM:N1} m · Anbindung {loop.LengthM-loop.Coil.LengthM:N1} m\n" +
-                        $"{loop.UsefulW:N0} W nach oben · {loop.DownW:N0} W nach unten · Bodenmittel {loop.SurfaceC:N1} °C")),pad:11));
+                        $"{loop.UsefulW:N0} W nach oben · {loop.DownW:N0} W nach unten · Bodenmittel (Schätzung) {loop.SurfaceC:N1} °C"),
+                        loop.SurfaceCalculation is {} thermal
+                            ?Note($"Systemkennlinie · {thermal.Case.Input.Characteristic.Assembly}\n{thermal.Case.Input.Characteristic.Source}\n"+
+                                $"Log. Übertemperatur {thermal.Point.Water.ExcessK:N2} K · Rücklauf {thermal.Point.Water.ReturnK-273.15:N1} °C")
+                            :Note("Vereinfachte Leistungsabschätzung")),pad:11));
                 }
             }
             return body;

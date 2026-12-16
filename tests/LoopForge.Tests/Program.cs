@@ -45,6 +45,90 @@ internal static class Program
         var panel = Read<FloorInput>("floor");
         var catalog = Read<DesignInput>("products");
 
+        Test("UFH-09 Coupled modes match analytical logarithms, enthalpy and laminar pressure", () =>
+        {
+            var curve = new SurfaceCharacteristic("Synthetic analytical fixture", "Test assembly",
+                .2, .02, .024, .01, 10, 20, 1, 2, 30);
+            var tube = pipe with { LengthM = 30, LocalK = 3 };
+            const double area = 2, series = 2e11;
+            var input = new SurfaceCircuitInput(curve, area, 310, 290, 280, .5, "Synthetic boundary", tube, water)
+                { SeriesResistancePaS2M6 = series };
+            double upward = area * 20 / Math.Log(2);
+            double downward = area / .5 * 10 / Math.Log(1.5);
+            double mass = (upward + downward) / 40000;
+            double q = mass / 1000;
+            double velocity = q / (Math.PI * .01 * .01);
+            double tubeDrop = 128 * .001 * 30 * q / (Math.PI * Math.Pow(.02, 4)) + 3 * 500 * velocity * velocity;
+            foreach (var (mode, value) in new (SurfaceCircuitMode, double)[]
+            {
+                (SurfaceCircuitMode.ReturnTemperature, 300),
+                (SurfaceCircuitMode.SupplyVolumeFlow, q),
+                (SurfaceCircuitMode.TargetUsefulPower, upward),
+                (SurfaceCircuitMode.AvailablePressure, tubeDrop + series * q * q)
+            })
+            {
+                var result = SurfaceCircuit.Solve(input, mode, value);
+                Near(result.Water.ReturnK, 300, 2e-6);
+                Near(result.Water.UsefulW, upward, 1e-5);
+                Near(result.Water.DownwardW, downward, 1e-5);
+                Near(result.Water.MassFlowKgS, mass, 1e-9);
+                Near(result.Water.EnergyResidualW, 0, 5e-6);
+                Near(result.Pipe.DropPa, tubeDrop, 2e-5);
+                Near(result.SeriesDropPa, series * q * q, 1e-5);
+                Near(result.Pipe.Reynolds, 1000 * velocity * .02 / .001, 1e-4);
+            }
+            var variable = input with { Properties = new("Synthetic fluid fixture", 0,
+                [new(300, 0, new(1010, .001, 3800)), new(305, 0, new(1000, .0009, 4000)),
+                 new(310, 0, new(990, .0008, 4400))]) };
+            var temperature = SurfaceCircuit.Solve(variable, SurfaceCircuitMode.ReturnTemperature, 300);
+            double variableMass = (upward + downward) / 40500;
+            Near(temperature.Water.MassFlowKgS, variableMass, 1e-12);
+            Near(temperature.SupplyFlowM3S, variableMass / 990, 1e-12);
+            Near(temperature.MeanFlowM3S, variableMass / 1000, 1e-12);
+            var flow = SurfaceCircuit.Solve(variable, SurfaceCircuitMode.SupplyVolumeFlow, variableMass / 990);
+            Near(flow.Water.ReturnK, 300, 1e-7);
+            Reject("surface.head-fluid", () => SurfaceCircuit.Solve(variable, SurfaceCircuitMode.AvailablePressure, 100));
+            Reject("surface.target", () => SurfaceCircuit.Solve(input, SurfaceCircuitMode.TargetUsefulPower, 500));
+            Reject("surface.target", () => SurfaceCircuit.Solve(input, SurfaceCircuitMode.AvailablePressure, 1e-6));
+            Reject("surface.range", () => SurfaceCircuit.Solve(input, SurfaceCircuitMode.ReturnTemperature, 290));
+            Reject("surface.range", () => SurfaceCircuit.Solve(input, SurfaceCircuitMode.ReturnTemperature, 310));
+            Reject("surface.range", () => SurfaceCircuit.Solve(input, SurfaceCircuitMode.ReturnTemperature, 311));
+            Reject("surface.boundary", () => SurfaceCircuit.Solve(input with { Pipe = tube with { DiameterM = .03 } },
+                SurfaceCircuitMode.ReturnTemperature, 300));
+            var nearIsothermal = SurfaceCircuit.Solve(input, SurfaceCircuitMode.ReturnTemperature, 309.99999);
+            Near(nearIsothermal.Water.ExcessK, 19.999995, 1e-10);
+        });
+
+        Test("UFH-10 Building persists characteristic and rejects a mismatched cover without fallback", () =>
+        {
+            var baseline = Read<FloorBuilding>("bungalow.floor");
+            var room = baseline.Rooms.First(r => r.Name.Contains("Bad", StringComparison.Ordinal));
+            var curve = new SurfaceCharacteristic("Synthetic regression", "Test assembly", .15, .012, .016,
+                room.FinishM2KW, 10, 40, 1, 1, 40);
+            var layout = BuildingLayout.Default();
+            layout = layout with { Levels = [layout.Levels[0] with { CircuitBoundary = new(8, 1, "Synthetic downward path") }] };
+            var building = baseline with { Layout = layout, Rooms = baseline.Rooms.Select(r =>
+                r.Id == room.Id ? r with { SurfaceCharacteristics = [curve] } : r).ToArray() };
+            var before = EntryPoint.Parse<FloorBuilding>(JsonSerializer.SerializeToUtf8Bytes(building, EntryPoint.Json));
+            var design = BuildingFloor.DesignStorey(BuildingHeatLoad.Calculate(before), BuildingLayout.GroundId);
+            var runs = design.Rooms.Single(r => r.Input.Id == room.Id).Runs;
+            Check(runs.Length > 0);
+            foreach (var run in runs)
+            {
+                var report = run.SurfaceCalculation!;
+                Check(report.Case.Input.Characteristic == curve && report.Case.Input.Pipe.Id == run.Id);
+                double supply = building.FlowC - room.SetpointC, outlet = building.ReturnC - room.SetpointC;
+                Near(run.UsefulW, run.Panel.Area * 4 * (supply - outlet) / Math.Log(supply / outlet), 1e-7);
+                var actual = design.Hydraulics!.Links.Single(l => l.Id == run.Id + "-coil");
+                Near(actual.FlowM3S, run.DesignFlowM3S, 5e-9);
+            }
+            var mismatch = before with { Rooms = before.Rooms.Select(r => r.Id == room.Id ? r with
+                { FinishM2KW = curve.CoverM2KW + .01 } : r).ToArray() };
+            var rejected = BuildingFloor.DesignStorey(BuildingHeatLoad.Calculate(mismatch), BuildingLayout.GroundId)
+                .Rooms.Single(r => r.Input.Id == room.Id);
+            Check(rejected.Runs.Length == 0 && rejected.UnroutedM2 > 0 && rejected.RoutingIssue != null);
+        });
+
         Test("CLM-03 Exact offline climate retains derived dataset provenance", () =>
         {
             var dresden=LocalClimate.Find("01067")!;

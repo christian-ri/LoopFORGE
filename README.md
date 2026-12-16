@@ -14,6 +14,8 @@ New projects start in building planning. Enter the site and assemblies, sketch r
 
 The detached network editor remains available from **Meine Projekte**. Start an empty network, use the one-loop template, reopen a recent project or explicitly launch **Atelier 01**. Draw connected components and switch between diagram and schedule. [Network editor](docs/editor.md).
 
+Under **Heizflächen**, assign a sourced floor-system characteristic to a room and enter the downward boundary in **Einbaubedingungen**. A matching circuit reports useful room power, downward loss, required flow and pipe pressure loss. The CLI also solves individual circuits for a supplied flow, output or available pressure. [Characteristic inputs and reference case](docs/engineering/building-calculation.md#coupled-circuit-with-a-supplied-characteristic).
+
 Download the two platform archives from a successful [main workflow](https://github.com/christian-ri/LoopFORGE/actions/workflows/verify.yml) within three days. Extract the complete archive. Launch LoopFORGE.app or LoopFORGE.Desktop.exe. These are development builds with a bundled runtime. Apple notarization and Windows publisher signing remain open.
 
 [Desktop and Revit function map](docs/function-map.md) · [Desktop workflow and CLI studies](docs/delivery.md) · [IFC and DXF exchange](docs/exchange.md) · [Revit lab](adapters/LoopForge.Revit2027/README.md)

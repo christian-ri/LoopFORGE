@@ -49,6 +49,7 @@ public static partial class Engine
         loopforge transfer <domains.json> <new-study.json>
         loopforge manifold <zones.json> <new-network.json>
         loopforge slab <assembly.json> <new-study.json>
+        loopforge surface <circuit-case.json> <new-study.json>
         loopforge building <building.lpfg|building.floor.json> <new-directory>
         loopforge heatload <building.lpfg|building.floor.json> <new-directory>
         loopforge scope <network.json> <scope.json> <new-work.json>
@@ -91,6 +92,14 @@ public static partial class Engine
         if (args is ["--help"] or ["-h"]) { Console.WriteLine(Usage); return 0; }
         try
         {
+            if (args is ["surface", var surfaceInput, var surfaceOutput])
+            {
+                var circuit = Parse<SurfaceCircuitCase>(Read(surfaceInput));
+                var point = SurfaceCircuit.Solve(circuit.Input, circuit.Mode, circuit.Value);
+                WriteNew(surfaceOutput, JsonSerializer.Serialize(new SurfaceCircuitReport(circuit, point), Json));
+                Console.WriteLine($"{point.Water.UsefulW:F2} W up · {point.Water.DownwardW:F2} W down · {point.TotalDropPa / 1000:F2} kPa");
+                return 0;
+            }
             if (args is ["heatload",var heatInput,var heatOutput])
             {
                 var study=BuildingHeatLoad.Calculate(Parse<FloorBuilding>(Read(heatInput)));

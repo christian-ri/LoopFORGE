@@ -206,11 +206,18 @@ public static partial class BuildingExport
                     $"Heizkörperbedarf {combined.RadiatorTargetW:N0} W · Heizkörper verfügbar {combined.RadiatorAvailableW?.ToString("N0")??"–"} W · " +
                     $"Fehlleistung {combined.UnmetW:N0} W · {Escape(combined.Issue??"")}</p>");
             if(r.RoutingIssue!=null)
-                html.Append("<p class='bad'>Für Teile der vorgesehenen Fläche fehlt ein Kreispaar innerhalb der Trassen-, Längen- oder Druckgrenzen.</p>");
-            html.Append("<div class='frame'><table><tr><th>Kreis</th><th>Abstand mm</th><th>Länge m</th><th>l/h</th><th>Rohrverlust kPa</th><th>Abgabe W</th><th>Nach unten W</th><th>Boden °C</th></tr>");
+                html.Append(r.Input.SurfaceCharacteristics==null
+                    ? "<p class='bad'>Für Teile der vorgesehenen Fläche fehlt ein Kreispaar innerhalb der Trassen-, Längen- oder Druckgrenzen.</p>"
+                    : "<p class='bad'>Kennlinien, Verlegeabstände, Belagswiderstände, Temperaturen und Kreisgrenzen für unverlegte Teilflächen prüfen.</p>");
+            html.Append("<div class='frame'><table><tr><th>Kreis</th><th>Abstand mm</th><th>Länge m</th><th>l/h</th><th>Rohrverlust kPa</th><th>Abgabe W</th><th>Nach unten W</th><th>Bodenmittel °C (Schätzung)</th><th>Leistungsmodell</th></tr>");
             foreach(var c in r.Runs)
+            {
+                string method = c.SurfaceCalculation is {} thermal
+                    ? $"{Escape(thermal.Case.Input.Characteristic.Assembly)} · {Escape(thermal.Case.Input.Characteristic.Source)} · ΔT log {thermal.Point.Water.ExcessK:N2} K"
+                    : "Vereinfachte Abschätzung";
                 html.Append($"<tr><th>{c.Id}</th><td>{c.Coil.SpacingM*1000:N0}</td><td>{c.LengthM:N1}</td><td>{c.DesignFlowM3S*3600000:N1}</td><td>{c.PipeDropPa/1000:N2}</td>" +
-                    $"<td>{c.UsefulW:N0}</td><td>{c.DownW:N0}</td><td>{c.SurfaceC:N1}</td></tr>");
+                    $"<td>{c.UsefulW:N0}</td><td>{c.DownW:N0}</td><td>{c.SurfaceC:N1}</td><td>{method}</td></tr>");
+            }
             html.Append("</table></div></section>");
         }
         if(s.StoreyId is {} storey)

@@ -220,7 +220,7 @@ internal sealed partial class Workspace
                 toolset.Children.Add(StudioAction("Einbaubedingungen",()=>_=Try(EditCircuitBoundary)));
                 if(ActiveLevel.CircuitBoundary is {} boundary)
                     toolset.Children.Add(Note($"Unter der Heizfläche {boundary.TemperatureC:N1} °C · R {boundary.ResistanceM2KW:N3} m²K/W"));
-                else if(ActiveLevel.BaseM>0 || Layout.Levels.Any(l=>l.BaseM<ActiveLevel.BaseM))
+                else if(ActiveLevel.BaseM>0 || Layout.Levels.Any(l=>l.BaseM<ActiveLevel.BaseM) || model.Rooms.Any(r=>r.SurfaceCharacteristics!=null))
                     toolset.Children.Add(Note("Temperatur und Wärmewiderstand unter der Heizfläche sind für dieses Geschoss noch offen.","#945017"));
                 if(routed && result?.Rooms.SelectMany(r=>r.Runs).Any(run=>!run.CorridorRouted)==true)
                     toolset.Children.Add(Note("Anbindungen schematisch · Zuleitungszonen für eine Trassenprüfung erfassen.","#945017"));
@@ -244,7 +244,14 @@ internal sealed partial class Workspace
             toolset.Children.Add(rooms);
             if(Room is {} roomSelection)
             {
-                if(surfaces)toolset.Children.Add(Details());
+                if(surfaces)
+                {
+                    toolset.Children.Add(StudioAction("Systemkennlinie hinzufügen",()=>_=Try(()=>EditSurfaceCharacteristic(roomSelection))));
+                    foreach (var curve in roomSelection.SurfaceCharacteristics ?? [])
+                        toolset.Children.Add(StudioAction($"{curve.PitchM * 1000:N0} mm · {curve.Assembly}",
+                            ()=>_=Try(()=>EditSurfaceCharacteristic(roomSelection,curve))));
+                    toolset.Children.Add(Details());
+                }
                 else
                 {
                     var fields=Stack(7,T(roomSelection.Name,17,Ink,true),Note($"{roomSelection.FloorAreaM2:N1} m² · Höhe {roomSelection.HeightM:N2} m"));

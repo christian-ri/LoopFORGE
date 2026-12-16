@@ -4,24 +4,36 @@ The numbered order controls the next actionable increment. The detailed items be
 
 | Step | Milestone | Current focus or gate |
 | --- | --- | --- |
-| 1 · P0 | Architecture | Keep building load, route variants and validation in the shared core. Continue extracting UI state only where it reduces duplication. |
-| 2 · P0 | UX | Complete inline diagnostics, shortcuts and consistent editing across the building workflow. |
-| 3 · P0 | Project integrity | Add atomic autosave and recoverable drafts against UX-02. Preserve revision and stale-file guards. |
-| 4 · P0 | Building model | LOAD-04 and LOAD-05 cover supported layered boundaries. Complete GEO-04 roof, dormer, unheated-space and complex surface contracts. |
-| 5 · P0 | Heating load | LOAD-01 must pass the independent German method references before making a DIN claim. |
-| 6 · P1 | Building authoring | Preserve calibrated documents, add storey duplication and validate IFC ingestion. |
-| 7 · P1 | Floor heating | UFH-06 covers disjoint polygon zones and screened variants. Expand to obstacles, joints, arbitrary boundaries and verified system curves. |
-| 8 · P1 | Heating surfaces | RAD-02 and THM-02 integrate reviewed floor, radiator, wall and ceiling emitters. |
-| 9 · P1 | Product database | PRD-02 and PRD-03 must retain authorized performance and stable provenance. |
-| 10 · P1 | Hydraulics | BAL-03, GEN-01 and HYD-06 cover real distribution, risers, manifolds, controls and settings. |
-| 11 · P1 | Optimization | OPT-02 needs transparent feasible alternatives and uncertainty. |
-| 12 · P2 | Revit | BIM-02 is a licensed Revit 2027 host gate. Native generation follows the validated read-only path. |
-| 13 · P2 | Visualization | VIS-02 and VIS-05 connect plan, 3D and network overlays with actionable diagnostics. |
-| 14 · P2 | Documentation | REP-03 and CON-03 govern dimensioned PDF and coordinated exchange and schedules. |
-| 15 · P2 | Renovation | Keep verified measurements and as-built revisions under COM-03. |
-| 16 · P3 | Distribution | REL-01 covers persistent signed installers, updates and compatibility. |
-| 17 · P3 | Verification | VAL-02, HYD-05 and BIM-02 require independent references, scale evidence and native host runs. |
-| 18 · P3 | Consolidation | Profile common projects, remove proven obsolete paths and add guided reference examples. |
+| 1 · P0 | Coupled heating surfaces | Close the thermal and hydraulic circuit calculation, then qualify product data, extend routing, expose editable scenarios and verify a shared network. |
+| 2 · P0 | Architecture | Keep building load, route variants and validation in the shared core. Continue extracting UI state only where it reduces duplication. |
+| 3 · P0 | UX | Complete inline diagnostics, shortcuts and consistent editing across the building workflow. |
+| 4 · P0 | Project integrity | Add atomic autosave and recoverable drafts against UX-02. Preserve revision and stale-file guards. |
+| 5 · P0 | Building model | LOAD-04 and LOAD-05 cover supported layered boundaries. Complete GEO-04 roof, dormer, unheated-space and complex surface contracts. |
+| 6 · P0 | Heating load | LOAD-01 must pass the independent German method references before making a DIN claim. |
+| 7 · P1 | Building authoring | Preserve calibrated documents, add storey duplication and validate IFC ingestion. |
+| 8 · P1 | Floor heating | UFH-06 covers disjoint polygon zones and screened variants. Expand to obstacles, joints, arbitrary boundaries and verified system curves. |
+| 9 · P1 | Heating surfaces | RAD-02 and THM-02 integrate reviewed floor, radiator, wall and ceiling emitters. |
+| 10 · P1 | Product database | PRD-02 and PRD-03 must retain authorized performance and stable provenance. |
+| 11 · P1 | Hydraulics | BAL-03, GEN-01 and HYD-06 cover real distribution, risers, manifolds, controls and settings. |
+| 12 · P1 | Optimization | OPT-02 needs transparent feasible alternatives and uncertainty. |
+| 13 · P2 | Revit | BIM-02 is a licensed Revit 2027 host gate. Native generation follows the validated read-only path. |
+| 14 · P2 | Visualization | VIS-02 and VIS-05 connect plan, 3D and network overlays with actionable diagnostics. |
+| 15 · P2 | Documentation | REP-03 and CON-03 govern dimensioned PDF and coordinated exchange and schedules. |
+| 16 · P2 | Renovation | Keep verified measurements and as-built revisions under COM-03. |
+| 17 · P3 | Distribution | REL-01 covers persistent signed installers, updates and compatibility. |
+| 18 · P3 | Verification | VAL-02, HYD-05 and BIM-02 require independent references, scale evidence and native host runs. |
+| 19 · P3 | Consolidation | Profile common projects, remove proven obsolete paths and add guided reference examples. |
+
+## Coupled heating surfaces · P0
+
+- [x] **UFH-09 · Solve an individual thermally and hydraulically coupled circuit.** Use a supplied characteristic and a sourced downward boundary. Check fixed temperatures, fixed supply flow, useful output and available pressure with analytical references. Allow a supplied fluid grid in the temperature, flow and output modes.
+- [x] **UFH-10 · Use supplied characteristics in storey design.** Persist per-room data, select matching pitch, cover and pipe dimensions, require an explicit downward boundary and retain the result with stable circuit IDs.
+- [ ] **UFH-11 · Qualify floor-system and fluid data.** Define reviewed, revisioned inputs for pipe, screed, installation depth, insulation, cover and construction. Compare heat output, surface temperatures, downward losses and pressure drop against independent German and manufacturer examples with confirmed usage rights. EN 1264 validation and FLU-01 are release gates.
+- [ ] **UFH-12 · Extend routed geometry after qualification.** Add double meander, bifilar spiral, hybrid, perimeter and variable-spacing layouts. Check swept clearances, bends, joints, obstacles, usable area and two dedicated leads per circuit. Treat changes in physical layout through explicit geometry and validated heat-transfer data.
+- [ ] **UFH-13 · Couple the designed circuits to real operating boundaries.** Add mixing and real manifold, valve and pump losses, separate fluid properties by branch, check flow direction and heat balance at network nodes, and resolve temperatures and flows together. Handle variable-property available pressure cases within a verified range.
+- [ ] **UFH-14 · Add a central editable circuit table.** Link exact circuit selection to plan, graph and room details. Expose target, flow, pressure and temperature modes, overrides and inherited values. Support sort, filter, batch edits, errors and stale-result handling.
+- [ ] **UFH-15 · Compare constrained multiobjective variants.** Lock specified installation parameters. Evaluate coverage, flow, pressure, surface temperatures, routed area and length across feasible alternatives. Explain rejected candidates and preserve chosen assumptions.
+- [ ] **UFH-16 · Validate host and exchange integration.** Reuse the calculation with Revit 2027 data and compare project, report, plan, graph, IFC and DXF from one calculation revision. Verify real product and multi-storey reference cases.
 
 ## Desktop redesign sequence
 

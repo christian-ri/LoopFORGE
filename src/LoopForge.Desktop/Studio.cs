@@ -187,5 +187,33 @@ internal sealed partial class Workspace
                 return Task.FromResult(true);
             });
         }
+
+        async Task EditSurfaceCharacteristic(FloorRoom room, SurfaceCharacteristic? existing = null)
+        {
+            var fields = Stack(8, Note("Kennwerte aus einer dokumentierten Systemkennlinie übernehmen. Die Geschossauslegung verwendet aktuell Rohre 16 × 2 mm. Verlegeabstand und Belagswiderstand müssen zum Raum passen."));
+            var source = Entry(fields, "Quelle mit Ausgabe oder Prüfbericht", existing?.Source);
+            var assembly = Entry(fields, "System und Aufbau ab Heizrohrebene", existing?.Assembly);
+            var pitch = Entry(fields, "Verlegeabstand · mm", existing is {} saved ? (saved.PitchM * 1000).ToString("G10") : null);
+            var cover = NumberEntry(fields, "Belagswiderstand der Kennlinie · m²K/W", existing?.CoverM2KW ?? room.FinishM2KW);
+            var reference = Entry(fields, "Referenz-Übertemperatur (log. Mittel) · K", existing?.ReferenceExcessK.ToString("G10"));
+            var flux = Entry(fields, "Wärmestromdichte nach oben am Referenzpunkt · W/m²", existing?.ReferenceFluxWM2.ToString("G10"));
+            var exponent = Entry(fields, "Exponent", existing?.Exponent.ToString("G10"));
+            var min = Entry(fields, "Kleinste gültige Übertemperatur · K", existing?.MinExcessK.ToString("G10"));
+            var max = Entry(fields, "Größte gültige Übertemperatur · K", existing?.MaxExcessK.ToString("G10"));
+            var remove = new CheckBox { Content = "Diese Kennlinie entfernen" };
+            if (existing != null) fields.Children.Add(remove);
+            await Form("Systemkennlinie · " + room.Name, fields, () =>
+            {
+                var other = (room.SurfaceCharacteristics ?? []).Where(c => c != existing).ToList();
+                if (remove.IsChecked != true)
+                    other.Add(new(source.Text?.Trim() ?? "", assembly.Text?.Trim() ?? "",
+                        ParseNumber(pitch.Text, "Verlegeabstand") / 1000, .012, .016, cover(),
+                        ParseNumber(reference.Text, "Referenz-Übertemperatur"), ParseNumber(flux.Text, "Wärmestromdichte"),
+                        ParseNumber(exponent.Text, "Exponent"), ParseNumber(min.Text, "Kleinste gültige Übertemperatur"),
+                        ParseNumber(max.Text, "Größte gültige Übertemperatur")));
+                ReplaceRoom(room with { SurfaceCharacteristics = other.Count == 0 ? null : other.OrderBy(c => c.PitchM).ToArray() });
+                return Task.FromResult(true);
+            });
+        }
     }
 }

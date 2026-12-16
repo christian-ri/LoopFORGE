@@ -2,6 +2,8 @@
 
 ## Current increment
 
+UFH-09 and UFH-10 add a sourced floor-system characteristic, forward circuit energy closure, a four-boundary CLI solve and fixed-temperature integration into storey design. The desktop stores the entered data with the room. Detailed exports retain the characteristic, receiving conditions and circuit point.
+
 Preview 0.11 introduces a light project hub and a building workspace inside the application window. Geometry, heating load, emitters, hydraulics, optimization and output share the current project. Recent entries include buildings, and synthetic examples are available through help. UFH-08 enables circuit design per supported storey from the current heating-load inputs.
 
 ## Decisions and blockers
@@ -13,4 +15,4 @@ Preview 0.11 introduces a light project hub and a building workspace inside the 
 
 ## Next actionable task
 
-Step 3, UX-02. Implement and verify atomic recovery snapshots for building and detached network projects, including unsaved projects, intentional discard, external file revisions and a write interruption. Continue with the unresolved geometry and normative load acceptance criteria in steps 4 and 5.
+Step 1, UFH-11. Qualify an independently documented floor system and fluid dataset against product and German reference cases, with usage rights and versioned provenance. Follow with routed geometry, the actual network operating point, editable circuit scenarios and constrained variants. UX-02 still governs work recovery.

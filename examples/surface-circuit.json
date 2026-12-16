@@ -1,0 +1,40 @@
+{
+  "input": {
+    "characteristic": {
+      "source": "Synthetic analytical fixture UFH-09",
+      "assembly": "Synthetic test panel",
+      "pitchM": 0.2,
+      "pipeInsideM": 0.02,
+      "pipeOutsideM": 0.024,
+      "coverM2KW": 0.01,
+      "referenceExcessK": 10,
+      "referenceFluxWM2": 20,
+      "exponent": 1,
+      "minExcessK": 2,
+      "maxExcessK": 30
+    },
+    "areaM2": 2,
+    "supplyK": 310,
+    "roomK": 290,
+    "belowK": 280,
+    "downwardM2KW": 0.5,
+    "downwardSource": "Synthetic analytical fixture UFH-09",
+    "pipe": {
+      "id": "test-pipe",
+      "from": "supply",
+      "to": "return",
+      "lengthM": 30,
+      "diameterM": 0.02,
+      "roughnessM": 0,
+      "localK": 3
+    },
+    "fluid": {
+      "densityKgM3": 1000,
+      "viscosityPaS": 0.001,
+      "heatCapacityJKgK": 4000
+    },
+    "seriesResistancePaS2M6": 200000000000
+  },
+  "mode": "ReturnTemperature",
+  "value": 300
+}

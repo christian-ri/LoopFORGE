@@ -1,5 +1,11 @@
 # Change log
 
+## 0.12.0-preview.1 · Coupled floor circuit design
+
+- Add a sourced floor characteristic, separate upward and downward power, a closing water energy balance and pipe pressure loss.
+- Add four circuit operating boundaries to the CLI. Accept documented fluid tables for temperature, flow and useful-power cases.
+- Assign optional room characteristics in the desktop design workspace and retain the complete circuit calculation with the building study.
+
 ## 0.11.0-preview.1 · Project studio and floor-by-floor circuit design
 
 - Added a light project hub with empty building templates, recent buildings and a single building workspace with persistent navigation and inspector preferences.
