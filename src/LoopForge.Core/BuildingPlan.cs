@@ -2,7 +2,12 @@ using System.Text.Json.Serialization;
 
 namespace LoopForge.Core;
 
-public record ClimateLocation(string Municipality, string PostalCode, string Country, string Reference, bool Assumed);
+public record BwpClimateSnapshot(string PostalCode, double DesignOutsideC, DateTimeOffset RetrievedAt,
+    double? AnnualMeanC = null, double? ReferenceAltitudeM = null);
+public record ClimateLocation(string Municipality, string PostalCode, string Country, string Reference, bool Assumed)
+{
+    public BwpClimateSnapshot? Bwp { get; init; }
+}
 public enum WallCategory { Exterior, Interior }
 public enum OpeningKind { Window, Door }
 public enum FloorZoneKind { Perimeter, Corridor, Exclusion }
@@ -55,6 +60,11 @@ public static class BuildingGeometry
             string.IsNullOrWhiteSpace(site.Country) || string.IsNullOrWhiteSpace(site.Reference) ||
             !site.Assumed && string.IsNullOrWhiteSpace(site.PostalCode)))
             throw new InvalidDataException("Ort, Postleitzahl und Quelle der Auslegungstemperatur prüfen.");
+        if(b.Site is { Bwp: {} climate } supplied &&
+            (supplied.Country!="Deutschland" || supplied.Assumed || climate.PostalCode!=supplied.PostalCode ||
+             climate.PostalCode is not { Length:5 } || climate.PostalCode.Any(c=>c is < '0' or > '9') ||
+             climate.RetrievedAt==default || climate.DesignOutsideC!=b.OutsideC))
+            throw new InvalidDataException("Der gespeicherte BWP-Klimawert passt nicht zum Standort oder zur Auslegungstemperatur.");
         if(b.Plan is not {} p)return;
         var rooms=b.Rooms.ToDictionary(r=>r.Id);
         static bool point(Point p)=>p.X is >= -10000 and <= 10000 && p.Y is >= -10000 and <= 10000;

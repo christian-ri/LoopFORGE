@@ -1,5 +1,11 @@
 # Change log
 
+## 0.7.0-preview.1 · Climate lookup and building review
+
+- Added the optional German postal-code lookup for configured BWP deployments, manual entry and offline snapshot replay.
+- Added undo and redo for committed building edits and warnings for unresolved floor layout areas and schematic leads.
+- Documented climate provenance, building and emitter equations, routing, hydraulics and remaining acceptance gates.
+
 ## 0.6.0-preview.1 · German building workflow
 
 - Made building planning the default for new projects and kept the hydraulic workspace as an explicit tool.

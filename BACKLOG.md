@@ -11,6 +11,8 @@
 
 ## P0
 
+- [x] **CLM-01 · Add climate lookup and offline project replay for configured installations.** Match the exact postal code, save source and retrieval metadata, and keep a manual entry path. [Configuration and evidence boundaries](docs/climate.md).
+
 - [ ] **CLM-02 · Make automatic German climate lookup available to every installation.** Confirm BWP usage, retention and distribution rights or obtain a validated, redistributable offline dataset. Provision access without planner-entered credentials. Test representative real postal areas and missing values.
 - [ ] **LOAD-01 · Validate the German room and building design heat load.** Start from the applicable DIN EN 12831-1 and national supplement editions. Verify transmission, ground, bridges, adjacent spaces, ventilation, any additional heating-up power and building aggregation with independent licensed examples. Keep external room loads usable and report their provenance.
 - [ ] **UX-02 · Recover unsaved work.** Restore each document from an atomic, versioned local recovery snapshot. Test a new project, a saved project changed externally, a crash during write and intentional discard.

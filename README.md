@@ -10,9 +10,9 @@ See the [prioritized backlog](BACKLOG.md) for the comparison with the original p
 
 ## Desktop preview
 
-Version **0.5.0-preview.1** starts the building study with site and assembly input, then provides a drawing surface for walls, windows, doors and floor zones. Use the bungalow example to inspect room loads, bounded circuits, lead reservations, remaining gaps and DXF/IFC4 reference exports. Start with **Bungalow planen** or trace a JPG/PNG plan. [Building study workflow and assumptions](docs/bungalow.md).
+New projects start in building planning. Enter the site and assemblies, draw walls, openings and floor zones, and review room loads, bounded circuits and hydraulics. Use **Bungalow planen** to inspect the synthetic reference workflow or trace a JPG/PNG. The optional German postal-code lookup stores the BWP climate source alongside the design temperature. [Climate setup](docs/climate.md) · [Building calculations](docs/engineering/building-calculation.md) · [Planning milestones](docs/planning-milestones.md).
 
-Version **0.3.0-preview.1** opens **Meine Projekte**. Start an empty network, use the one-loop template, reopen a recent project or explicitly launch **Atelier 01**. Place components by clicking their two endpoints. Switch between the diagram, schedule and split view. Drafts with open connections can be saved and reopened. [Using the network editor and outstanding work](docs/editor.md).
+The detached network editor remains available from **Meine Projekte**. Start an empty network, use the one-loop template, reopen a recent project or explicitly launch **Atelier 01**. Draw connected components and switch between diagram and schedule. [Network editor](docs/editor.md).
 
 Download the two platform archives from a successful [main workflow](https://github.com/christian-ri/LoopFORGE/actions/workflows/verify.yml) within three days. Extract the complete archive. Launch LoopFORGE.app or LoopFORGE.Desktop.exe. These are development builds with a bundled runtime. Apple notarization and Windows publisher signing remain open.
 

@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Layout;
+using LoopForge.Application;
 using LoopForge.Core;
 using Point = LoopForge.Core.Point;
 
@@ -13,24 +14,137 @@ internal sealed partial class Workspace
         string? activeWall;
         BuildingPlan PlanData=>BuildingGeometry.FromLegacy(model);
 
+        static readonly HttpClient ClimateHttp=new(new HttpClientHandler { AllowAutoRedirect=false })
+        {
+            Timeout=TimeSpan.FromSeconds(10),
+            MaxResponseContentBufferSize=65536
+        };
+
         async Task EditSite()
         {
+            const string temperatureLabel="Auslegungs-Außentemperatur · °C";
             var fields=Stack(10);
             var prior=model.Site;
             var town=Entry(fields,"Ort",prior?.Municipality);
             var code=Entry(fields,"Postleitzahl",prior?.PostalCode);
             var country=Entry(fields,"Land",prior?.Country??"Deutschland");
-            var temp=NumberEntry(fields,"Norm-Außentemperatur / Auslegungswert · °C",model.OutsideC);
+            var status=Note("");
+            var climate=prior?.Bwp;
+            var token=Environment.GetEnvironmentVariable("LOOPFORGE_BWP_TOKEN")?.Trim();
+            using var lookupLifetime=new CancellationTokenSource();
+            var tokenForLookup=lookupLifetime.Token;
+            bool lookingUp=false;
+            var lookup=ButtonFor("Klimadaten anhand der PLZ abrufen");
+            fields.Children.Add(lookup);
+            fields.Children.Add(status);
+            var temp=Entry(fields,temperatureLabel,prior==null?null:model.OutsideC.ToString("R"));
             var source=Entry(fields,"Quelle oder Begründung",prior?.Reference);
             var assumed=new CheckBox { Content="Vorläufiger Klimawert",IsChecked=prior?.Assumed??true };
             fields.Children.Add(assumed);
-            fields.Children.Add(Note("Für Deutschland den PLZ-Wert der Norm-Außentemperatur aus der BWP-Klimakarte mit Quelle übernehmen."));
+            var manual=ButtonFor("Klimawert manuell bearbeiten");
+            fields.Children.Add(manual);
+            fields.Children.Add(ButtonFor("BWP-Klimakarte öffnen",async()=>
+            {
+                if(!await Launcher.LaunchUriAsync(new Uri("https://www.waermepumpe.de/werkzeuge/klimakarte/")))
+                    status.Text="Die Klimakarte konnte nicht geöffnet werden.";
+            }));
+
+            string? boundCode=prior?.PostalCode;
+            string? boundCountry=prior?.Country;
+            void ApplyLookup(ClimateLocation found)
+            {
+                climate=found.Bwp!;
+                boundCode=found.PostalCode;boundCountry=found.Country;
+                town.Text=found.Municipality;
+                temp.Text=climate.DesignOutsideC.ToString("R");
+                source.Text=found.Reference;
+                assumed.IsChecked=false;
+                RefreshFields();
+            }
+            void RefreshLookup() => lookup.IsEnabled=!lookingUp && !string.IsNullOrEmpty(token) &&
+                country.Text?.Trim()=="Deutschland" && GermanClimate.IsPostalCode(code.Text?.Trim()??"");
+            void RefreshFields()
+            {
+                town.IsReadOnly=temp.IsReadOnly=source.IsReadOnly=climate!=null;
+                assumed.IsEnabled=climate==null;
+                manual.IsVisible=climate!=null;
+                status.Text=climate!=null?$"BWP-Datensatz für {climate.PostalCode} · abgerufen am {climate.RetrievedAt.LocalDateTime:d}":
+                    string.IsNullOrEmpty(token)?"BWP-Zugang ist für diese Installation nicht eingerichtet. Klimakarte öffnen oder Wert mit Quelle eingeben.":
+                    "Für den Abruf wird nur die deutsche PLZ an BWP übermittelt.";
+                RefreshLookup();
+            }
+            void AddressChanged()
+            {
+                if(boundCountry!=null && (boundCode!=code.Text?.Trim() || boundCountry!=country.Text?.Trim()))
+                {
+                    climate=null;boundCode=boundCountry=null;
+                    town.Text=temp.Text=source.Text="";
+                    assumed.IsChecked=true;
+                }
+                RefreshFields();
+            }
+            lookup.Click+=async(_,_)=>{
+                string requested=code.Text?.Trim()??"";
+                lookingUp=true;
+                RefreshLookup();
+                status.Text="BWP-Klimadaten werden abgerufen …";
+                try
+                {
+                    var found=await new GermanClimate(ClimateHttp).LookupAsync(requested,token!,tokenForLookup);
+                    if(tokenForLookup.IsCancellationRequested)return;
+                    if(requested!=code.Text?.Trim() || country.Text?.Trim()!="Deutschland")
+                    {
+                        status.Text="Standort geändert. Bitte die aktuelle PLZ abrufen.";
+                        return;
+                    }
+                    ApplyLookup(found);
+                }
+                catch(OperationCanceledException) when(tokenForLookup.IsCancellationRequested) { }
+                catch(ClimateLookupException e)
+                {
+                    status.Text=e.Error switch {
+                        ClimateLookupError.Access=>"Der BWP-Zugang dieser Installation wurde abgelehnt.",
+                        ClimateLookupError.Rejected=>"BWP konnte diese PLZ nicht auflösen oder hat die Anfrage abgelehnt.",
+                        ClimateLookupError.InvalidResponse=>"Die BWP-Antwort enthält keinen passenden gültigen Klimawert.",
+                        _=>"BWP ist gerade nicht erreichbar."
+                    }+" Bitte erneut versuchen oder den Wert aus einer dokumentierten Quelle eingeben.";
+                }
+                finally
+                {
+                    lookingUp=false;
+                    if(!tokenForLookup.IsCancellationRequested)RefreshLookup();
+                }
+            };
+            manual.Click+=(_,_)=>{
+                climate=null;
+                source.Text="";
+                assumed.IsChecked=true;
+                RefreshFields();
+                temp.Focus();
+            };
+            code.TextChanged+=(_,_)=>AddressChanged();
+            country.TextChanged+=(_,_)=>AddressChanged();
+            RefreshFields();
+
             await Form("Standort und Auslegungsklima",fields,()=>{
-                Change(model with {OutsideC=temp(),Site=new(town.Text?.Trim()??"",code.Text?.Trim()??"",
-                    country.Text?.Trim()??"",source.Text?.Trim()??"",assumed.IsChecked==true)});
+                string postal=code.Text?.Trim()??"";
+                string nation=country.Text?.Trim()??"";
+                if(nation=="Deutschland" && (postal.Length!=0 || assumed.IsChecked!=true) && !GermanClimate.IsPostalCode(postal))
+                    throw new InvalidDataException("Für Deutschland eine fünfstellige Postleitzahl eingeben.");
+                double outside=ParseNumber(temp.Text,temperatureLabel);
+                var site=new ClimateLocation(town.Text?.Trim()??"",postal,nation,source.Text?.Trim()??"",assumed.IsChecked==true)
+                    {Bwp=climate};
+                Change(model with {OutsideC=outside,Site=site});
                 return Task.FromResult(true);
             });
+            await lookupLifetime.CancelAsync();
         }
+
+        static string ClimateSource(ClimateLocation site) => site.Bwp is {} snapshot
+            ? $"{site.Reference} · {snapshot.RetrievedAt.LocalDateTime:d}" +
+                (snapshot.AnnualMeanC is double mean?$" · Jahresmittel {mean:N1} °C":"") +
+                (snapshot.ReferenceAltitudeM is double altitude?$" · Bezugshöhe {altitude:N0} m":"")
+            : site.Reference+(site.Assumed?" · Vorläufig":" · Manuell erfasst");
 
         static string Category(WallCategory c)=>c==WallCategory.Exterior?"Außenwand":"Innenwand";
 

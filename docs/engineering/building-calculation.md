@@ -1,0 +1,62 @@
+# Building calculation and review
+
+This document describes the Germany building preview in the standalone app, the Revit 2027 prototype and the CLI. All three execute the same `BuildingFloor.Calculate` entry point. The equations below describe a steady-state screening calculation and a geometric and hydraulic design preview. Standards validation, manufacturer product verification and installation approval require separate evidence.
+
+## Workflow and inputs
+
+| Step | Planner action | Result and checks |
+| --- | --- | --- |
+| 1 · Project and climate | Create a building project or open a `.lpfg`. Confirm the site, design outdoor temperature and source. | See [climate lookup and offline replay](../climate.md). A changed input invalidates the displayed result. |
+| 2 · Envelope and plan | Review layers and surface resistances. Draw the rooms, assign wall types and place windows and doors on their wall IDs. Enter room height, setpoint and effective air changes. | Room and heating polygons are represented as unions of disjoint axis-aligned rectangles on one level. A JPG/PNG can be calibrated for tracing during the session. Revit capture preserves the supported orthogonal geometry with identity and revision fingerprints. |
+| 3 · Heating load | Run **Heizlast berechnen**. Compare room loss terms. Assign an external room design load and source where available. | The external value drives emitter sizing for that room. The screening estimate remains visible for comparison. |
+| 4 · Floor and radiator design | Set water temperatures, active rectangles, perimeter pitches, excluded footprints, lead corridors and manifold location. Enter radiator share and verified curve data where applicable. | Inspect **Übersicht** for load and coverage, then **Raumdetails** for the contributing terms, layout and each branch. Inspect unplaced areas even when modeled capacity is sufficient. |
+| 5 · Hydraulics and export | Open **Hydraulik** and inspect the parallel floor branches. Export the same study to a new folder. | The HTML/JSON record the results and assumptions. GraphML describes the floor manifold. DXF and IFC4 contain reference traces with IDs for walls, openings, zones and pipe paths. |
+
+See the [German Revit workflow](../german-revit-workflow.md) for snapshot handoff and [building fixture](../bungalow.md) for the synthetic inputs. CLI reproduction from the repository root:
+
+```sh
+dotnet run -c Release --project src/LoopForge.Cli -- building examples/bungalow.floor.json artifacts/bungalow
+```
+
+## Room load
+
+[BuildingFloor](../../src/LoopForge.Core/BuildingFloor.cs) and [BuildingGeometry](../../src/LoopForge.Core/BuildingPlan.cs) evaluate the following terms using metres, watts and kelvin differences. Temperatures displayed in Celsius can be subtracted directly for these differences.
+
+- A homogeneous layer contributes `R_layer = d / λ` in m² K/W. The total assembly resistance adds the supplied boundary resistance and all layer terms. Assembly transmittance is `U = 1/R`.
+- A typed wall begins with length times height. An interior party wall uses the lower of the two room heights. The net opaque area subtracts opening areas. Each opening contributes its own `U × width × height`. The external terms use `T_room − T_out`; walls between heated rooms use `T_room − T_adjacent` and appear with opposite signs in the two rooms. Legacy exterior faces and partitions use the global properties where the current plan rules permit them.
+- Roof loss uses `A_room (T_room − T_out)/R_roof`. Ground loss uses `A_room (T_room − T_ground)/R_ground`. Both use the room footprint. This ground term represents conduction to the user-supplied boundary temperature.
+- The airflow term uses `0.34 × A_room × h × n × (T_room − T_out)`, where `n` is the effective air-change rate in h⁻¹. The coefficient uses volumetric heat capacity in Wh/(m³ K). The preview does not derive infiltration, airflow balance or heat recovery.
+- Room screening output is the sum of all signed terms clamped at zero. The dashboard aggregates selected room targets. A validated building heat-load procedure may require aggregation rules beyond that sum, especially with differing setpoints, ground contact, thermal bridges, ventilation systems, adjoining unheated spaces or heating-up requirements.
+
+LOAD-02 and LOAD-03 verify the arithmetic against independent sums and cancellation of transfer between rooms. The generic scenario calculation has a separate LOAD-01 test with user-defined bridge and ventilation terms. Neither test establishes completion of [DIN/TS 12831-1](https://www.dinmedia.de/de/vornorm/din-ts-12831-1/316645651).
+
+## Zones and circuit generation
+
+1. Start with designated room heating rectangles. Subtract the intersections with exclusion and transit rectangles. Keep the remaining disjoint strips. Split at perimeter rectangles and use the smallest applicable pitch cap in overlapping capped zones. A cap applies to pitches offered to the affected pieces.
+2. Distribute the floor design target by the ratio of each piece area to the active room area. Try offered pitches and both axis orientations. A meander uses straight lanes and tangent semicircular U-bends of radius `pitch/2`. Lane centres start after the wall allowance plus half the pipe outer diameter, and centre the residual transverse width. A panel must fit two or more lanes. With `N` lanes and straight length `s`, its centreline length is `N s + (N−1) πr`.
+3. With lead zones defined, the deterministic search gives the most distant access points first use of the lanes. An orthogonal 40 mm grid runs within corridor rectangles and the destination room. Walls block movement except at door portals. The search uses an 18 mm buffer for boundaries and 26 mm pairwise segment separation for routed leads. It tries nearby manifold port pairs, preserves reserved grid cells and checks path spacing before reserving both leads. Without corridor zones, the leads are schematic polylines. Lead polylines have no bend rounding and the search does not model complete three-dimensional installation clearances.
+4. Circuit length is the coil centreline plus both lead polylines and one depth allowance on each lead. Candidates must fit the configured total length and pipe-pressure limits and room surface temperature limit. The feasible candidate with the least unmet panel target wins, breaking ties on shortest length. A rejected piece can split along its longer side up to three times. Remaining rejected pieces are marked as unrouted. A legal candidate can still have insufficient output.
+
+The preview uses a 16 mm outer diameter, 12 mm bore, 7 µm roughness, 65 mm wall allowance and 60 mm minimum curve radius. The values describe the model. The pressure and length limits apply to all of the selected pipe length including both leads. UFH-01/04/05 cover bends, continuity, partitioning and isolated corridors. Contact around holes, leads near coils, real manifold access, actual pipe bending and vertical coordination still need additional validation.
+
+## Thermal output and coverage
+
+Let `T_mean = (T_supply + T_return)/2`. For a floor piece of area `A` and pitch `p` in metres:
+
+| Quantity | Current calculation |
+| --- | --- |
+| Upward resistance | `0.105 + R_finish + 0.065 + 0.35 p` in m² K/W. The fixed terms and pitch multiplier are screening approximations. |
+| Upward heat | `A max(0, T_mean − T_room) / R_up` in W |
+| Surface temperature | `T_room + 0.105 × P_up/A` in °C |
+| Downward heat | `A max(0, T_mean − T_ground) / R_ground` in W |
+| Floor design flow | `(P_up + P_down)/(ρ c_p (T_supply − T_return))` in m³/s |
+
+The room floor reserve is upward capacity minus the selected load. In a combined room, the floor credit is capped at the assigned share of the load. The radiator targets the remaining positive load. A supplied characteristic gives `P_ref (ΔT_mean/ΔT_ref)^n` within its documented interval, with return warmer than the room. A missing or out-of-range curve leaves unresolved capacity. The radiator design flow uses the smaller of radiator capacity and remaining demand. Optional supplied resistance gives `Δp = k Q²`. A missing resistance leaves the value blank. Radiators are currently assessed alongside the floor manifold and do not enter its graph. See RAD-04 and [German Revit workflow](../german-revit-workflow.md).
+
+## Hydraulics and balancing
+
+For volumetric flow `Q`, pipe internal diameter `D`, dynamic viscosity `μ` and density `ρ`, compute `v = 4Q/(πD²)` and `Re = ρ |v| D/μ`. Pipe drop is `(f L/D + ΣK) ρ v|v|/2` in Pa. The Darcy factor is `64/Re` at or below 2000, uses Colebrook at or above 4000, and blends the two smoothly in between. The loss is zero at rest. The model uses `K=0.45` per modeled coil bend, and divides a total fixed lead allowance of 3 between inlet and outlet. Routed lead bends also receive the model bend coefficient. [General hydraulic derivations, equations and references](mathematics.md) document signs, pressure datum, pump and valve laws and the solver.
+
+The building graph compiles each branch into a valve, inlet, coil and outlet between shared headers. A constant reference pump uses the largest pipe loss plus 3,000 Pa. Each ideal valve is sized by inverting the `Kv` relation for the residual pressure at design flow. The continuity and energy equations are solved again for the graph. The graph illustrates nominal design flow and pressure allocation. It does not specify a real pump, preset or measured result. The preview emits no manifold solve when there are zero circuits or more than 60. The detached network editor has its own balancing path that evaluates supplied discrete settings and re-solves the accepted candidate.
+
+Read `m³/s × 3,600,000` as L/h and `Pa / 1,000` as kPa. The water-property assumptions, routing limits, coverage and unresolved cases travel with the saved input and result. Run the [verification plan](../verification.md) for regression evidence. Elevation changes, near-zero and reverse flows belong to the separate network suite. For construction-grade floor output and spacing, independent product and design evidence is required. [BDH floor design guidance](https://www.flaechenheizung-bdh.de/publikationen/grundlagen/grundlagen-details/teil-3-die-raumflaechenintegrierte-flaechenheizung-kuehlung)

@@ -111,7 +111,7 @@ internal sealed partial class Workspace
         {
             var b=Stack(14);
             b.Children.Add(Box(Stack(10,T("Standort und Auslegungsklima",17,Ink,true),
-                Note(model.Site is {} site?$"{site.Municipality} {site.PostalCode} · {site.Country} · {model.OutsideC:N1} °C\n{site.Reference}":
+                Note(model.Site is {} site?$"{site.Municipality} {site.PostalCode} · {site.Country} · {model.OutsideC:N1} °C\n{ClimateSource(site)}":
                     "Ort, PLZ und Norm-Außentemperatur aus einer dokumentierten Quelle erfassen."),
                 Row(ButtonFor("Standort bearbeiten",async()=>await Try(EditSite),true),
                     ButtonFor("BWP-Klimakarte",()=>_=Try(async()=>

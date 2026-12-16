@@ -232,7 +232,7 @@ internal sealed partial class Workspace
             var calculate=ButtonFor("Heizlast berechnen",async()=>await Try(()=>Calculate(false)),true);
             var circuits=ButtonFor("Kreise auslegen",async()=>await Try(()=>Calculate(true)),result!=null);
             circuits.IsEnabled=result!=null;
-            var top=Box(Stack(8,T("Raumheizlast",18,Ink,true),
+            var top=Box(Stack(8,T("Raumheizlast · Abschätzung",18,Ink,true),
                 Note(model.Site is {} site?$"{site.Municipality} · {model.OutsideC:N1} °C · {site.Reference}":
                     "Auslegungs-Außentemperatur zuerst unter Eingaben erfassen."),
                 Row(calculate,circuits)));
@@ -256,8 +256,12 @@ internal sealed partial class Workspace
                 if(routed)
                 {
                     int missing=computed.Rooms.Count(r=>r.CombinedReserveW<-.5);
-                    body.Children.Add(T(missing==0?"Alle Räume rechnerisch gedeckt":$"{missing} Räume mit Unterdeckung",
+                    body.Children.Add(T(missing==0?"Wärmebedarf im Modell rechnerisch gedeckt":$"{missing} Räume mit Unterdeckung",
                         14,missing==0?Blue:"#A53E20",true));
+                    int unrouted=computed.Rooms.Count(r=>r.UnroutedM2>0);
+                    if(unrouted>0)body.Children.Add(Note($"{unrouted} Räume mit unverlegten Teilflächen. Raumdetails öffnen und Zonen oder Kreisgrenzen prüfen.","#A53E20"));
+                    if(computed.Rooms.SelectMany(r=>r.Runs).Any(r=>!r.CorridorRouted))
+                        body.Children.Add(Note("Anbindungen sind schematisch. Zuleitungszonen im Grundriss ergänzen.","#A53E20"));
                 }
             }
             body.Children.Add(T($"{model.Rooms.Length} Räume    ·    {Plan.Rooms.Sum(r=>r.AreaM2):N1} m²",13,Muted));

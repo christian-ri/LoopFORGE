@@ -210,8 +210,18 @@ public static class BuildingExport
             html.Append("</table></div></section>");
         }
         var b=s.Input;
-        if(b.Site is {} site)html.Append($"<p>{Escape(site.Municipality)} {Escape(site.PostalCode)} · {Escape(site.Country)} · {Escape(site.Reference)}.</p>");
-        html.Append($"<h2>Ansätze</h2><p>Außen {b.OutsideC:N0} °C · Erdreich {b.GroundC:N0} °C · Wasser {b.FlowC:N0}/{b.ReturnC:N0} °C · Fenster / Türen U {b.OpeningUw:N2} W/(m²K)</p>");
+        if(b.Site is {} site)
+        {
+            string provenance=site.Assumed?"Vorläufiger Klimawert":"Manuell erfasster Klimawert";
+            if(site.Bwp is {} climate)
+            {
+                provenance=$"BWP-Abfrage {climate.RetrievedAt.UtcDateTime:yyyy-MM-dd HH:mm} UTC";
+                if(climate.AnnualMeanC is double mean)provenance+=$" · Jahresmittel {mean:N1} °C";
+                if(climate.ReferenceAltitudeM is double altitude)provenance+=$" · Bezugshöhe {altitude:N0} m";
+            }
+            html.Append($"<p>{Escape(site.Municipality)} {Escape(site.PostalCode)} · {Escape(site.Country)} · {Escape(site.Reference)} · {Escape(provenance)}</p>");
+        }
+        html.Append($"<h2>Ansätze</h2><p>Außen {b.OutsideC:N1} °C · Erdreich {b.GroundC:N0} °C · Wasser {b.FlowC:N0}/{b.ReturnC:N0} °C · Fenster / Türen U {b.OpeningUw:N2} W/(m²K)</p>");
         foreach(var a in new[]{b.Wall,b.Roof,b.Ground})
             html.Append($"<p>{Escape(a.Name)} · R {a.Resistance:N3} m²K/W · U {1/a.Resistance:N3} W/(m²K) · {Escape(string.Join(", ",a.Layers.Select(l=>$"{l.Name} {l.ThicknessM*100:N1} cm")))}.</p>");
         return html.ToString();

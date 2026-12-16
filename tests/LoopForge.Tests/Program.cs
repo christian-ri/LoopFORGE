@@ -45,6 +45,66 @@ internal static class Program
         var panel = Read<FloorInput>("floor");
         var catalog = Read<DesignInput>("products");
 
+        Test("CLM-01 BWP request, provenance, design temperature and offline replay", () =>
+        {
+            using var client = new HttpClient(new ClimateHandler(request =>
+            {
+                Check(request.Method == HttpMethod.Post);
+                Check(request.RequestUri!.AbsoluteUri == "https://api.waermepumpe.de/api/1.0/climate/zip");
+                Check(request.Headers.Authorization?.Scheme == "Bearer" &&
+                    request.Headers.Authorization.Parameter == "test-only");
+                using var posted = JsonDocument.Parse(request.Content!.ReadAsStringAsync().GetAwaiter().GetResult());
+                Check(posted.RootElement.GetProperty("zipCode").GetString() == "01234");
+                return new(System.Net.HttpStatusCode.OK) {
+                    Content = new StringContent("""
+                        {"zip":"01234","title":"Synthetic place","designOutsideTemperature":-12.4,"averageAnnualTemperature":8.4,"altitude":210}
+                        """)
+                };
+            }));
+            var location = new GermanClimate(client).LookupAsync("01234", "test-only", default).GetAwaiter().GetResult();
+            var observed = location.Bwp!;
+            Check(location.PostalCode == "01234" && !location.Assumed && observed.RetrievedAt != default);
+            Near(observed.DesignOutsideC, -12.4, 1e-12);
+            Near(observed.AnnualMeanC!.Value, 8.4, 1e-12);
+            Near(observed.ReferenceAltitudeM!.Value, 210, 1e-12);
+            var project = Read<FloorBuilding>("bungalow.floor") with { Site=location, OutsideC=observed.DesignOutsideC };
+            byte[] data = JsonSerializer.SerializeToUtf8Bytes(project, EntryPoint.Json);
+            Check(!Encoding.UTF8.GetString(data).Contains("test-only", StringComparison.Ordinal));
+            var reopened = EntryPoint.Parse<FloorBuilding>(data);
+            Check(reopened.Site == location);
+            var room = BuildingFloor.Calculate(reopened,false).Rooms.First();
+            Near(room.Loss.RoofW,room.AreaM2*(room.Input.SetpointC+12.4)/project.Roof.Resistance,1e-8);
+            try
+            {
+                BuildingFloor.Calculate(reopened with { OutsideC=-10 },false);
+                throw new Exception("Stale BWP climate evidence accepted.");
+            }
+            catch(InvalidDataException) { }
+        });
+
+        Test("CLM-01 No fallback temperature for wrong PLZ, malformed data or service failure", () =>
+        {
+            void RejectLookup(ClimateLookupError expected, Func<HttpRequestMessage,HttpResponseMessage> respond)
+            {
+                using var client = new HttpClient(new ClimateHandler(respond));
+                try { new GermanClimate(client).LookupAsync("01234", "test-only", default).GetAwaiter().GetResult(); }
+                catch(ClimateLookupException failure) when(failure.Error == expected) { return; }
+                throw new Exception($"Expected climate error {expected}");
+            }
+            foreach(string body in new[]{
+                "{",
+                """{"zip":"12345","title":"Synthetic place","designOutsideTemperature":-10}""",
+                """{"zip":"01234","title":"Synthetic place","averageAnnualTemperature":8}""",
+                """{"zip":"01234","title":"Synthetic place","designOutsideTemperature":1e999}"""
+            })
+                RejectLookup(ClimateLookupError.InvalidResponse,
+                    _=>new(System.Net.HttpStatusCode.OK) { Content=new StringContent(body) });
+            RejectLookup(ClimateLookupError.Rejected,_=>new(System.Net.HttpStatusCode.BadRequest));
+            RejectLookup(ClimateLookupError.Access,_=>new(System.Net.HttpStatusCode.Forbidden));
+            RejectLookup(ClimateLookupError.Unavailable,_=>throw new HttpRequestException("Test offline"));
+            Check(!GermanClimate.IsPostalCode("1234") && !GermanClimate.IsPostalCode("٠١٢٣٤"));
+        });
+
         Test("RAD-04 Mixed emission credits each watt of design load once", () =>
         {
             var input=BuildingFloor.Empty("Reference");
@@ -751,5 +811,11 @@ internal static class Program
         });
         Console.WriteLine($"{count - failures}/{count} checks passed.");
         return failures == 0 ? 0 : 1;
+    }
+
+    private sealed class ClimateHandler(Func<HttpRequestMessage,HttpResponseMessage> respond) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(respond(request));
     }
 }

@@ -57,14 +57,15 @@ internal sealed partial class Workspace : Window
         Child=c,Background=B(bg),Padding=new Thickness(pad),CornerRadius=new CornerRadius(9),
         BorderBrush=B(Line),BorderThickness=new Thickness(outlined ? 1 : 0)
     };
-    static Button ButtonFor(string label,Action action,bool primary=false)
+    static Button ButtonFor(string label,Action? action=null,bool primary=false)
     {
         var button=new Button { Content=label,Foreground=B(Ink),Background=B(primary ? Accent : "#FFFFFF"),
             BorderBrush=B(primary ? Accent : Line),FontSize=13,FontWeight=FontWeight.SemiBold,CornerRadius=new(6),
             Padding=new(14,9),VerticalContentAlignment=VerticalAlignment.Center };
         button.Resources["ButtonBackgroundPointerOver"]=B(primary?"#FFAA66":"#E8F3F6");
         button.Resources["ButtonBackgroundPressed"]=B(primary?"#ED7C34":"#DAE9EF");
-        button.Click+=(_,_)=>action();return button;
+        if(action!=null)button.Click+=(_,_)=>action();
+        return button;
     }
     static Stream Resource(string name)
     {
