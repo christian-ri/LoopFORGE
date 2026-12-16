@@ -15,5 +15,6 @@
     <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.23" />
     <EmbeddedResource Include="App.ico;Mark.png" />
     <EmbeddedResource Include="../../examples/two-pipe.json;../../examples/products.json;../../examples/floor.json;../../examples/work.json" />
+    <EmbeddedResource Include="../../examples/bungalow.floor.json" />
   </ItemGroup>
 </Project>

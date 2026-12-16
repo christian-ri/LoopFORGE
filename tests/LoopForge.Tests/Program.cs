@@ -45,6 +45,71 @@ internal static class Program
         var panel = Read<FloorInput>("floor");
         var catalog = Read<DesignInput>("products");
 
+        Test("UFH-04 Building loads, complete paths, loop flow, IFC and DXF", () =>
+        {
+            var input = Read<FloorBuilding>("bungalow.floor");
+            var loadOnly = BuildingFloor.Calculate(input,false);
+            var study = BuildingFloor.Calculate(input);
+            Check(loadOnly.Hydraulics==null && loadOnly.Rooms.All(r=>r.Runs.Length==0));
+            Check(study.Rooms.Single(r=>r.Input.Id=="BAD").Input.Name=="Bad");
+            Check(study.Rooms.All(r=>r.UnroutedM2==0 && r.Runs.Length>0));
+            Check(study.Rooms.Select(r=>r.Loss).SequenceEqual(loadOnly.Rooms.Select(r=>r.Loss)));
+            Near(study.Rooms.Sum(r=>r.Loss.AdjacentW),0,1e-8);
+            var flows = study.Hydraulics!.Links.ToDictionary(f=>f.Id);
+            var drawing = BuildingExport.Geometry(study);
+            foreach(var run in study.Rooms.SelectMany(r=>r.Runs))
+            {
+                var traces = drawing.Lines.Where(l=>l.Id.StartsWith(run.Id+"-",StringComparison.Ordinal)).ToArray();
+                Check(traces.Length==3 && traces[0].Points[^1]==traces[1].Points[0] && traces[1].Points[^1]==traces[2].Points[0]);
+                Near(traces.Sum(t=>t.LengthM),run.LengthM,.0015*run.LengthM);
+                Near(flows[run.Id+"-coil"].FlowM3S,run.DesignFlowM3S,1e-12);
+                Near(new[]{"-in","-coil","-out"}.Sum(s=>flows[run.Id+s].DropPa),run.PipeDropPa,.0001);
+                Check(traces[1].Points.All(p=>p.X>=run.Panel.X && p.X<=run.Panel.X+run.Panel.Width &&
+                    -p.Y>=run.Panel.Y && -p.Y<=run.Panel.Y+run.Panel.Height));
+            }
+            string dir=Path.Combine(Path.GetTempPath(),"loopforge-building-"+Guid.NewGuid().ToString("N"));
+            try
+            {
+                BuildingExport.Write(study,dir);
+                var savedInput = EntryPoint.Read(Path.Combine(dir,"building.lpfg"));
+                using var project = ProjectFormat.ReadObject(savedInput);
+                Check(ProjectFormat.ContainsBuilding(project.RootElement));
+                Check(EntryPoint.Parse<FloorBuilding>(savedInput).Rooms.Length==7);
+                foreach(string ext in new[]{"ifc","dxf"})
+                {
+                    var imported=Drawing.Open(Path.Combine(dir,"plan."+ext));
+                    Check(imported.Lines.Length==drawing.Lines.Length);
+                    Near(imported.Lines.Sum(t=>t.LengthM),drawing.Lines.Sum(t=>t.LengthM),1e-5);
+                }
+            }
+            finally { if(Directory.Exists(dir)) Directory.Delete(dir,true); }
+        });
+
+        Test("LOAD-02 Stationary fixture with explicit window, roof, wall, ground and air losses", () =>
+        {
+            var input=BuildingFloor.Empty("Reference");
+            var box=new PlanBox(0,0,4,3);
+            var room=new FloorRoom("R","Room",[box],[box],[new(new(0,0),new(4,0),2,"Window")],20,2.5,.5,
+                "Tile",.015,29,new(0,1));
+            AssemblyInput Build(double r)=>new("Reference layer",0,[new("Layer",r,1)]);
+            var loss=BuildingFloor.Calculate(input with {Rooms=[room],Wall=Build(2),Roof=Build(4),Ground=Build(3),
+                OpeningUw=1.5,OutsideC=-10,GroundC=8},false).Rooms.Single().Loss;
+            Near(loss.WallW,120,1e-9);
+            Near(loss.OpeningsW,90,1e-9);
+            Near(loss.RoofW,90,1e-9);
+            Near(loss.GroundW,48,1e-9);
+            Near(loss.AirW,153,1e-9);
+            Near(loss.LoadW,501,1e-9);
+        });
+        Test("BIM-06 Orthogonal boundary decomposition preserves an interior exclusion", () =>
+        {
+            LoopForge.Core.Point[] shell=[new(0,0),new(6,0),new(6,4),new(0,4)];
+            LoopForge.Core.Point[] hole=[new(2,1),new(4,1),new(4,3),new(2,3)];
+            var boxes=RoomGeometry.OrthogonalPanels([shell,hole]);
+            Near(boxes.Sum(b=>b.Area),20,1e-10);
+            Check(boxes.All(b=>b.Overlap(new(2,1,2,2))==0));
+        });
+
         Test("EDIT-01 Start empty, persist open connections and finish the loop", () =>
         {
             var start=Drafts.Empty("  My project  ");

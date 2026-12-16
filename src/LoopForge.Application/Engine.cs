@@ -127,7 +127,7 @@ public static partial class Engine
             var n = run.Input;
             var study = run.Hydraulic;
             Save("results.json",JsonSerializer.Serialize(run,Json));
-            Save("project.loopforge",JsonSerializer.Serialize(run.Original,Json));
+            Save("project."+ProjectFormat.Extension,JsonSerializer.Serialize(run.Original,Json));
             Save("network.svg",Graphics.Network(n,study.Result,de,run.Status));
             if (study.Candidates > 0 && study.Baseline != null)
                 Save("initial.svg",Graphics.Network(n,study.Baseline,de,run.Status));

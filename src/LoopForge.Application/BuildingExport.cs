@@ -1,0 +1,207 @@
+using System.Globalization;
+using System.Text;
+using System.Text.Json;
+using System.Xml.Linq;
+using LoopForge.Core;
+using LoopForge.Exchange;
+
+namespace LoopForge.Application;
+
+public static class BuildingExport
+{
+    static Vertex At(Point p, double z = 0) => new(p.X,-p.Y,z);
+    static string N(double n) => n.ToString("0.###",CultureInfo.InvariantCulture);
+    static string Escape(string s) => System.Net.WebUtility.HtmlEncode(s);
+
+    public static Vertex[] CoilPoints(FloorRun run)
+    {
+        var segments = run.Coil.Segments;
+        var points = new List<Vertex> { At(segments[0].Start) };
+        foreach (var s in segments)
+        {
+            if (s.RadiusM > 0)
+            {
+                double x = (s.Start.X+s.End.X)/2, y = (s.Start.Y+s.End.Y)/2;
+                double start = Math.Atan2(s.Start.Y-y,s.Start.X-x);
+                int chords = (int)Math.Ceiling(Math.PI / (2 * Math.Acos(1 - .0001/s.RadiusM)));
+                for (int i=1;i<chords;i++)
+                {
+                    double angle = start + (s.Clockwise ? 1 : -1) * Math.PI * i / chords;
+                    points.Add(new(x+s.RadiusM*Math.Cos(angle),-y-s.RadiusM*Math.Sin(angle)));
+                }
+            }
+            points.Add(At(s.End));
+        }
+        return [.. points];
+    }
+
+    public static Drawing Geometry(BuildingFloorResult result)
+    {
+        var traces = new List<Trace>();
+        foreach (var r in result.Rooms)
+        {
+            foreach (var part in r.Input.Outline.Select((box,i)=>(box,i)))
+            {
+                var (b,i) = part;
+                traces.Add(new($"{r.Input.Id}-room-{i+1}","LF_ROOMS",
+                    [new(b.X,-b.Y),new(b.X+b.Width,-b.Y),new(b.X+b.Width,-b.Y-b.Height),new(b.X,-b.Y-b.Height),new(b.X,-b.Y)]));
+            }
+            foreach (var face in r.Input.Exterior.Where(f=>f.OpeningAreaM2>0).Select((face,i)=>(face,i)))
+                traces.Add(new($"{r.Input.Id}-opening-{face.i+1}","LF_OPENINGS",[At(face.face.Start),At(face.face.End)]));
+            foreach (var loop in r.Runs)
+            {
+                double supplyZ = -result.Input.LeadDepthM;
+                double returnZ = -result.Input.LeadDepthM;
+                var coil = CoilPoints(loop);
+                traces.Add(new(loop.Id+"-in","LF_SUPPLY_"+loop.Id,[.. loop.Supply.Select(p=>At(p,supplyZ)),coil[0]]));
+                traces.Add(new(loop.Id+"-coil","LF_COIL_"+loop.Id,coil));
+                traces.Add(new(loop.Id+"-out","LF_RETURN_"+loop.Id,[coil[^1],.. loop.Return.Reverse().Select(p=>At(p,returnZ))]));
+            }
+        }
+        return new(result.Input.Name,[..traces],[],["Study geometry in metres, not checked for installation. Leads are conceptual."]);
+    }
+
+    public static void Write(BuildingFloorResult study, string destination)
+    {
+        if (Directory.Exists(destination) || File.Exists(destination)) throw new IOException("Bitte einen neuen Ausgabeordner wählen.");
+        string staging = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
+        Directory.CreateDirectory(staging);
+        string PathFor(string name) => Path.Combine(staging,name);
+        try
+        {
+            var drawing = Geometry(study);
+            Engine.WriteNew(PathFor("building."+ProjectFormat.Extension),JsonSerializer.Serialize(study.Input,Engine.Json));
+            Engine.WriteNew(PathFor("results.json"),JsonSerializer.Serialize(study,Engine.Json));
+            if (drawing.Lines.Length > 0)
+            {
+                Engine.ExportDrawing(drawing,PathFor("plan.ifc"));
+                Engine.ExportDrawing(drawing,PathFor("plan.dxf"));
+                Engine.WriteNew(PathFor("plan.svg"),PlanSvg(study,drawing));
+            }
+            if (study.Network is {} graph)
+            {
+                Engine.WriteNew(PathFor("hydraulics.json"),JsonSerializer.Serialize(graph,Engine.Json));
+                XNamespace ns = "http://graphml.graphdrawing.org/xmlns";
+                var content = new XElement(ns+"graph",new XAttribute("edgedefault","directed"),
+                    graph.Nodes.Select(n=>new XElement(ns+"node",new XAttribute("id",n.Id))),
+                    graph.Links.Select(l=>new XElement(ns+"edge",new XAttribute("id",l.Id),new XAttribute("source",l.From),new XAttribute("target",l.To))));
+                Engine.WriteNew(PathFor("hydraulics.graphml"),new XElement(ns+"graphml",content).ToString());
+            }
+            Engine.WriteNew(PathFor("report.html"),Report(study,drawing));
+            Directory.Move(staging,destination);
+        }
+        finally
+        {
+            if (Directory.Exists(staging)) Directory.Delete(staging,true);
+        }
+    }
+
+    static string PlanSvg(BuildingFloorResult result, Drawing drawing)
+    {
+        var points = drawing.Lines.SelectMany(t=>t.Points).ToArray();
+        if (points.Length==0) return "";
+        double x = points.Min(p=>p.X)-.25, top = -points.Max(p=>p.Y)-.25;
+        double w = points.Max(p=>p.X)-x+.25, h = -points.Min(p=>p.Y)-top+.25;
+        var svg = new StringBuilder($"<svg xmlns='http://www.w3.org/2000/svg' viewBox='{N(x)} {N(top)} {N(w)} {N(h)}' role='img' aria-label='Fußbodenheizung im Grundriss'>");
+        foreach (var t in drawing.Lines)
+        {
+            var color = t.Layer switch {
+                "LF_ROOMS"=>"#526477","LF_OPENINGS"=>"#007e87",
+                _ when t.Layer.StartsWith("LF_RETURN",StringComparison.Ordinal)=>"#27759b",
+                _ when t.Layer.StartsWith("LF_SUPPLY",StringComparison.Ordinal)=>"#ae562b",
+                _=>"#bd5021"};
+            string fill=t.Layer=="LF_ROOMS"?"#f1f5f8":"none";
+            svg.Append($"<polyline fill='{fill}' stroke='{color}' stroke-width='.025' points='{string.Join(' ',t.Points.Select(p=>$"{N(p.X)},{N(-p.Y)}"))}'><title>{Escape(t.Id)}</title></polyline>");
+        }
+        foreach(var room in result.Rooms)
+        {
+            var p=room.Input.Outline.OrderByDescending(b=>b.Area).First().Center;
+            string label=room.Input.Id;
+            svg.Append($"<text x='{N(p.X)}' y='{N(p.Y)}' fill='#132a3c' font-size='.23' stroke='#fff' stroke-width='.055' paint-order='stroke' font-family='sans-serif' font-weight='700' text-anchor='middle'>{Escape(label)}</text>");
+        }
+        return svg.Append("</svg>").ToString();
+    }
+
+    static string Report(BuildingFloorResult s, Drawing drawing)
+    {
+        var html = new StringBuilder("""
+            <!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+            <title>LoopFORGE · Fußbodenplanung</title><style>
+            body{font:15px system-ui;color:#122d41;max-width:1100px;margin:2.5rem auto;padding:0 1rem}
+            h1,h2{line-height:1.15} p{max-width:78ch}svg{width:100%;max-height:650px}
+            table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}th,td{text-align:left;padding:.6rem;border-bottom:1px solid #d4dfe8}
+            .bad{color:#aa3d19} .frame{overflow:auto} small{color:#4d657b}meter{width:7rem}
+            .graph svg{display:block;max-height:none;min-width:540px}
+            @media print {body{margin:0}tr,svg{break-inside:avoid}}
+            </style>
+            """);
+        html.Append($"<h1>{Escape(s.Input.Name)}</h1><p>{Escape(s.Input.Origin)}</p><p><strong>Vorplanung mit Annahmen.</strong> " +
+            "Heizlast als stationäre Abschätzung. Leitungsanbindungen als Trassenvorschlag bei angenommener Tiefe. Ausführung und Herstellerkennlinien fachlich prüfen.</p>");
+        html.Append($"<h2>Schnellübersicht</h2><p>{s.Rooms.Sum(r=>r.AreaM2):N1} m² · {s.Rooms.Sum(r=>r.Loss.LoadW):N0} W Heizlast · " +
+            $"{s.Rooms.Sum(r=>r.Runs.Length)} Kreise · {s.Rooms.Sum(r=>r.Runs.Sum(c=>c.LengthM)):N1} m Rohr · " +
+            $"{s.Rooms.Count(r=>r.ReserveW<-.5)} Räume mit Unterdeckung</p>");
+        html.Append("<div class='frame'><table><thead><tr><th>Raum</th><th>Soll °C</th><th>Heizlast W</th><th>Leistung W</th><th>Reserve W</th><th>Deckung</th><th>Kreise</th></tr></thead><tbody>");
+        foreach (var r in s.Rooms)
+        {
+            double coverage=r.Loss.LoadW>0?r.AvailableW/r.Loss.LoadW:0;
+            string bar=r.Loss.LoadW<=0?"–":$"<meter min='0' max='1' value='{N(Math.Min(1,coverage))}' aria-label='Deckung'></meter> {coverage:P0}";
+            html.Append($"<tr><th><a href='#{Escape(r.Input.Id)}'>{Escape(r.Input.Name)}</a></th><td>{r.Input.SetpointC:N1}</td><td>{r.Loss.LoadW:N0}</td><td>{r.AvailableW:N0}</td>" +
+                $"<td class='{(r.ReserveW<-.5?"bad":"")}'>{r.ReserveW:+0;-0;0}</td><td>{bar}</td><td>{r.Runs.Length}</td></tr>");
+        }
+        html.Append("</tbody></table></div><h2>Grundriss</h2>").Append(PlanSvg(s,drawing));
+        html.Append("<p><small>Rot und Orange markieren Heizleitungen und Zuleitungen. Blaue Linien sind Rückleitungen. Lagekreuzungen und Verteileranschlüsse sind zu prüfen.</small></p>");
+        if(s.Hydraulics is {} solved)
+        {
+            html.Append($"<h2>Hydraulischer Graph</h2><p>Idealer Verteiler · {(-solved.Links.Single(l=>l.Id=="pump").DropPa/1000):N2} kPa Differenzdruck. " +
+                "<a href='hydraulics.graphml'>GraphML</a> · <a href='hydraulics.json'>Netzdaten</a></p>");
+            html.Append("<div class='frame graph'>").Append(GraphSvg(s,solved)).Append("</div>");
+        }
+        html.Append("<h2>Raumdetails</h2>");
+        foreach(var r in s.Rooms)
+        {
+            var l=r.Loss;
+            html.Append($"<section id='{Escape(r.Input.Id)}'><h3>{Escape(r.Input.Name)} · {r.AreaM2:N1} m²</h3>" +
+                $"<p>Wand {l.WallW:N0} W · Fenster / Türen {l.OpeningsW:N0} W · Dach {l.RoofW:N0} W · " +
+                $"Boden {l.GroundW:N0} W · Nachbarräume {l.AdjacentW:N0} W · Luftwechsel {l.AirW:N0} W</p>" +
+                $"<p>{Escape(r.Input.Finish)} · Widerstand {r.Input.FinishM2KW:N3} m²K/W · {r.UnroutedM2:N1} m² vorgesehene Fläche ohne verlegbaren Kreis</p>");
+            html.Append("<div class='frame'><table><tr><th>Kreis</th><th>Abstand mm</th><th>Länge m</th><th>l/h</th><th>Rohrverlust kPa</th><th>Abgabe W</th><th>Nach unten W</th><th>Boden °C</th></tr>");
+            foreach(var c in r.Runs)
+                html.Append($"<tr><th>{c.Id}</th><td>{c.Coil.SpacingM*1000:N0}</td><td>{c.LengthM:N1}</td><td>{c.DesignFlowM3S*3600000:N1}</td><td>{c.PipeDropPa/1000:N2}</td>" +
+                    $"<td>{c.UsefulW:N0}</td><td>{c.DownW:N0}</td><td>{c.SurfaceC:N1}</td></tr>");
+            html.Append("</table></div></section>");
+        }
+        var b=s.Input;
+        html.Append($"<h2>Ansätze</h2><p>Außen {b.OutsideC:N0} °C · Erdreich {b.GroundC:N0} °C · Wasser {b.FlowC:N0}/{b.ReturnC:N0} °C · Fenster / Türen U {b.OpeningUw:N2} W/(m²K)</p>");
+        foreach(var a in new[]{b.Wall,b.Roof,b.Ground})
+            html.Append($"<p>{Escape(a.Name)} · R {a.Resistance:N3} m²K/W · U {1/a.Resistance:N3} W/(m²K) · {Escape(string.Join(", ",a.Layers.Select(l=>$"{l.Name} {l.ThicknessM*100:N1} cm")))}.</p>");
+        return html.ToString();
+    }
+
+    static string GraphSvg(BuildingFloorResult study, Solution solved)
+    {
+        var loops=study.Rooms.SelectMany(r=>r.Runs).ToArray();
+        int height=84+loops.Length*30;
+        var svg=new StringBuilder($"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 760 {height}' role='img' aria-label='Verteiler und parallele Kreise'>");
+        svg.Append("<g fill='#163549' font-family='system-ui' font-size='13' text-anchor='middle'>");
+        void Text(int x,int y,string text) => svg.Append($"<text x='{x}' y='{y}'>{Escape(text)}</text>");
+        void Line(int ax,int ay,int bx,int by,string color)=>svg.Append($"<path d='M{ax} {ay}L{bx} {by}' stroke='{color}' stroke-width='2'/>");
+        Text(62,23,"Vorlauf");Text(696,23,"Rücklauf");
+        int bottom=height-18;
+        Line(62,34,62,bottom,"#B74C28");Line(696,34,696,bottom,"#226C9D");
+        int y=54;
+        foreach (var loop in loops)
+        {
+            Line(62,y,696,y,"#6B889A");
+            var f=solved.Links.Single(q=>q.Id==loop.Id+"-coil");
+            svg.Append($"<rect x='245' y='{y-10}' width='260' height='21' rx='4' fill='#F1F6F9' stroke='#6B889A'/>");
+            Text(375,y+5,$"{loop.Id}  →  {f.FlowM3S*3600000:N1} l/h  ·  {loop.PipeDropPa/1000:N2} kPa Rohr");
+            Text(154,y-4,"Ventil / Zuleitung");
+            Text(605,y-4,"Rückleitung");
+            y+=30;
+        }
+        Line(62,bottom,696,bottom,"#6B889A");
+        svg.Append($"<rect x='295' y='{bottom-10}' width='160' height='21' rx='4' fill='#F1F6F9' stroke='#6B889A'/>");
+        Text(375,bottom+5,"← Referenzpumpe");
+        return svg.Append("</g></svg>").ToString();
+    }
+}

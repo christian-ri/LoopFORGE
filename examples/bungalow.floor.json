@@ -1,0 +1,755 @@
+{
+  "schemaVersion": 1,
+  "name": "Bungalow · Fußbodenheizung",
+  "origin": "Manuell vektorisierter Maßplan · 13,662 × 10,026 m. Nutzungen und Bauteilwerte teils angenommen.",
+  "rooms": [
+    {
+      "id": "W",
+      "name": "Wohnen / Essen / Küche",
+      "outline": [
+        {
+          "x": 2.29076,
+          "y": 0.2154,
+          "width": 5.13873,
+          "height": 4.38638
+        },
+        {
+          "x": 2.29076,
+          "y": 4.60178,
+          "width": 1.58908,
+          "height": 1.27283
+        },
+        {
+          "x": 0.20637,
+          "y": 4.60178,
+          "width": 2.08439,
+          "height": 1.27283
+        },
+        {
+          "x": 0.20637,
+          "y": 5.87461,
+          "width": 5.77849,
+          "height": 3.95557
+        }
+      ],
+      "heatingAreas": [
+        {
+          "x": 2.43522,
+          "y": 0.35248,
+          "width": 4.87044,
+          "height": 4.11222
+        },
+        {
+          "x": 0.35084,
+          "y": 4.73885,
+          "width": 3.38454,
+          "height": 1.01827
+        },
+        {
+          "x": 0.35084,
+          "y": 5.9921,
+          "width": 4.74661,
+          "height": 3.15271
+        }
+      ],
+      "exterior": [
+        {
+          "start": {
+            "x": 2.29076,
+            "y": 0.2154
+          },
+          "end": {
+            "x": 5.59275,
+            "y": 0.2154
+          },
+          "openingAreaM2": 0,
+          "opening": ""
+        },
+        {
+          "start": {
+            "x": 5.59275,
+            "y": 0.2154
+          },
+          "end": {
+            "x": 7.05801,
+            "y": 0.2154
+          },
+          "openingAreaM2": 1.73,
+          "opening": "Fenster"
+        },
+        {
+          "start": {
+            "x": 7.05801,
+            "y": 0.2154
+          },
+          "end": {
+            "x": 7.42949,
+            "y": 0.2154
+          },
+          "openingAreaM2": 0,
+          "opening": ""
+        },
+        {
+          "start": {
+            "x": 2.29076,
+            "y": 0.2154
+          },
+          "end": {
+            "x": 2.29076,
+            "y": 0.68537
+          },
+          "openingAreaM2": 0,
+          "opening": ""
+        },
+        {
+          "start": {
+            "x": 2.29076,
+            "y": 0.68537
+          },
+          "end": {
+            "x": 2.29076,
+            "y": 4.42554
+          },
+          "openingAreaM2": 7.2,
+          "opening": "Terrassenverglasung"
+        },
+        {
+          "start": {
+            "x": 2.29076,
+            "y": 4.42554
+          },
+          "end": {
+            "x": 2.29076,
+            "y": 4.60178
+          },
+          "openingAreaM2": 0,
+          "opening": ""
+        },
+        {
+          "start": {
+            "x": 0.20637,
+            "y": 4.60178
+          },
+          "end": {
+            "x": 1.46526,
+            "y": 4.60178
+          },
+          "openingAreaM2": 1.5,
+          "opening": "Fenster"
+        },
+        {
+          "start": {
+            "x": 1.46526,
+            "y": 4.60178
+          },
+          "end": {
+            "x": 2.29076,
+            "y": 4.60178
+          },
+          "openingAreaM2": 0,
+          "opening": ""
+        },
+        {
+          "start": {
+            "x": 0.20637,
+            "y": 4.60178
+          },
+          "end": {
+            "x": 0.20637,
+            "y": 4.75843
+          },
+          "openingAreaM2": 0,
+          "opening": ""
+        },
+        {
+          "start": {
+            "x": 0.20637,
+            "y": 4.75843
+          },
+          "end": {
+            "x": 0.20637,
+            "y": 5.62004
+          },
+          "openingAreaM2": 1.0,
+          "opening": "Fenster"
+        },
+        {
+          "start": {
+            "x": 0.20637,
+            "y": 5.62004
+          },
+          "end": {
+            "x": 0.20637,
+            "y": 6.2075
+          },
+          "openingAreaM2": 0,
+          "opening": ""
+        },
+        {
+          "start": {
+            "x": 0.20637,
+            "y": 6.2075
+          },
+          "end": {
+            "x": 0.20637,
+            "y": 7.10828
+          },
+          "openingAreaM2": 1.0,
+          "opening": "Fenster"
+        },
+        {
+          "start": {
+            "x": 0.20637,
+            "y": 7.10828
+          },
+          "end": {
+            "x": 0.20637,
+            "y": 9.83018
+          },
+          "openingAreaM2": 0,
+          "opening": ""
+        },
+        {
+          "start": {
+            "x": 0.20637,
+            "y": 9.83018
+          },
+          "end": {
+            "x": 5.98486,
+            "y": 9.83018
+          },
+          "openingAreaM2": 0,
+          "opening": ""
+        },
+        {
+          "start": {
+            "x": 5.98486,
+            "y": 9.83018
+          },
+          "end": {
+            "x": 5.98486,
+            "y": 8.34195
+          },
+          "openingAreaM2": 0,
+          "opening": ""
+        }
+      ],
+      "setpointC": 21,
+      "heightM": 2.55,
+      "airChangesPerHour": 0.5,
+      "finish": "Parkett / Fliese · Ersatzwert",
+      "finishM2KW": 0.06,
+      "surfaceLimitC": 29,
+      "access": {
+        "x": 6.60399,
+        "y": 4.64094
+      }
+    },
+    {
+      "id": "SZ",
+      "name": "Schlafen",
+      "outline": [
+        {
+          "x": 9.84407,
+          "y": 0.2154,
+          "width": 3.61156,
+          "height": 3.72059
+        }
+      ],
+      "heatingAreas": [
+        {
+          "x": 10.02981,
+          "y": 0.37206,
+          "width": 3.17817,
+          "height": 2.89814
+        }
+      ],
+      "exterior": [
+        {
+          "start": {
+            "x": 9.84407,
+            "y": 0.2154
+          },
+          "end": {
+            "x": 13.45563,
+            "y": 0.2154
+          },
+          "openingAreaM2": 0,
+          "opening": ""
+        },
+        {
+          "start": {
+            "x": 13.45563,
+            "y": 0.2154
+          },
+          "end": {
+            "x": 13.45563,
+            "y": 1.46865
+          },
+          "openingAreaM2": 0,
+          "opening": ""
+        },
+        {
+          "start": {
+            "x": 13.45563,
+            "y": 1.46865
+          },
+          "end": {
+            "x": 13.45563,
+            "y": 3.25062
+          },
+          "openingAreaM2": 2.15,
+          "opening": "Fenster"
+        },
+        {
+          "start": {
+            "x": 13.45563,
+            "y": 3.25062
+          },
+          "end": {
+            "x": 13.45563,
+            "y": 3.93599
+          },
+          "openingAreaM2": 0,
+          "opening": ""
+        }
+      ],
+      "setpointC": 19,
+      "heightM": 2.55,
+      "airChangesPerHour": 0.5,
+      "finish": "Parkett",
+      "finishM2KW": 0.085,
+      "surfaceLimitC": 29,
+      "access": {
+        "x": 10.17427,
+        "y": 3.75975
+      }
+    },
+    {
+      "id": "N",
+      "name": "Nebenraum Nord",
+      "outline": [
+        {
+          "x": 7.55331,
+          "y": 0.2154,
+          "width": 2.00184,
+          "height": 2.78065
+        },
+        {
+          "x": 8.68837,
+          "y": 2.99605,
+          "width": 0.86678,
+          "height": 1.58615
+        }
+      ],
+      "heatingAreas": [
+        {
+          "x": 7.67714,
+          "y": 0.35248,
+          "width": 1.73354,
+          "height": 2.48691
+        },
+        {
+          "x": 8.79156,
+          "y": 3.09396,
+          "width": 0.6604,
+          "height": 1.37074
+        }
+      ],
+      "exterior": [
+        {
+          "start": {
+            "x": 7.55331,
+            "y": 0.2154
+          },
+          "end": {
+            "x": 9.55515,
+            "y": 0.2154
+          },
+          "openingAreaM2": 0,
+          "opening": ""
+        }
+      ],
+      "setpointC": 20,
+      "heightM": 2.55,
+      "airChangesPerHour": 0.5,
+      "finish": "Parkett",
+      "finishM2KW": 0.075,
+      "surfaceLimitC": 29,
+      "access": {
+        "x": 9.18367,
+        "y": 4.48429
+      }
+    },
+    {
+      "id": "AR",
+      "name": "Abstellnische",
+      "outline": [
+        {
+          "x": 7.55331,
+          "y": 3.11354,
+          "width": 0.9906,
+          "height": 1.44907
+        }
+      ],
+      "heatingAreas": [
+        {
+          "x": 7.67714,
+          "y": 3.23104,
+          "width": 0.70167,
+          "height": 1.03784
+        }
+      ],
+      "exterior": [],
+      "setpointC": 18,
+      "heightM": 2.55,
+      "airChangesPerHour": 0.35,
+      "finish": "Fliese",
+      "finishM2KW": 0.02,
+      "surfaceLimitC": 29,
+      "access": {
+        "x": 8.04861,
+        "y": 4.44512
+      }
+    },
+    {
+      "id": "F",
+      "name": "Flur / Eingang",
+      "outline": [
+        {
+          "x": 4.00367,
+          "y": 4.75843,
+          "width": 6.97546,
+          "height": 0.7637
+        },
+        {
+          "x": 6.23251,
+          "y": 5.87461,
+          "width": 2.22885,
+          "height": 2.19319
+        },
+        {
+          "x": 7.75969,
+          "y": 5.52213,
+          "width": 0.70167,
+          "height": 0.35248
+        },
+        {
+          "x": 7.09929,
+          "y": 8.0678,
+          "width": 1.36207,
+          "height": 0.35247
+        }
+      ],
+      "heatingAreas": [
+        {
+          "x": 4.16877,
+          "y": 4.85634,
+          "width": 6.68654,
+          "height": 0.56788
+        },
+        {
+          "x": 6.3357,
+          "y": 5.9921,
+          "width": 1.96056,
+          "height": 1.91904
+        }
+      ],
+      "exterior": [
+        {
+          "start": {
+            "x": 7.09929,
+            "y": 8.42027
+          },
+          "end": {
+            "x": 8.46136,
+            "y": 8.42027
+          },
+          "openingAreaM2": 2.85,
+          "opening": "Haustür"
+        },
+        {
+          "start": {
+            "x": 6.23251,
+            "y": 8.0678
+          },
+          "end": {
+            "x": 7.09929,
+            "y": 8.0678
+          },
+          "openingAreaM2": 0,
+          "opening": ""
+        }
+      ],
+      "setpointC": 20,
+      "heightM": 2.55,
+      "airChangesPerHour": 0.5,
+      "finish": "Fliese",
+      "finishM2KW": 0.015,
+      "surfaceLimitC": 29,
+      "access": {
+        "x": 8.21371,
+        "y": 6.34458
+      }
+    },
+    {
+      "id": "H",
+      "name": "Hauswirtschaft",
+      "outline": [
+        {
+          "x": 8.9773,
+          "y": 5.67879,
+          "width": 1.98119,
+          "height": 1.58614
+        }
+      ],
+      "heatingAreas": [
+        {
+          "x": 9.12176,
+          "y": 5.81586,
+          "width": 1.67163,
+          "height": 1.29242
+        }
+      ],
+      "exterior": [
+        {
+          "start": {
+            "x": 8.9773,
+            "y": 7.26493
+          },
+          "end": {
+            "x": 10.95849,
+            "y": 7.26493
+          },
+          "openingAreaM2": 0,
+          "opening": ""
+        }
+      ],
+      "setpointC": 18,
+      "heightM": 2.55,
+      "airChangesPerHour": 0.4,
+      "finish": "Fliese",
+      "finishM2KW": 0.02,
+      "surfaceLimitC": 29,
+      "access": {
+        "x": 10.23618,
+        "y": 5.75712
+      }
+    },
+    {
+      "id": "BAD",
+      "name": "Bad",
+      "outline": [
+        {
+          "x": 11.16487,
+          "y": 4.09264,
+          "width": 2.29076,
+          "height": 4.75844
+        }
+      ],
+      "heatingAreas": [
+        {
+          "x": 11.28869,
+          "y": 4.85634,
+          "width": 2.00184,
+          "height": 2.89814
+        }
+      ],
+      "exterior": [
+        {
+          "start": {
+            "x": 13.45563,
+            "y": 4.09264
+          },
+          "end": {
+            "x": 13.45563,
+            "y": 5.18924
+          },
+          "openingAreaM2": 0,
+          "opening": ""
+        },
+        {
+          "start": {
+            "x": 13.45563,
+            "y": 5.18924
+          },
+          "end": {
+            "x": 13.45563,
+            "y": 6.9712
+          },
+          "openingAreaM2": 1.8,
+          "opening": "Fenster"
+        },
+        {
+          "start": {
+            "x": 13.45563,
+            "y": 6.9712
+          },
+          "end": {
+            "x": 13.45563,
+            "y": 8.85108
+          },
+          "openingAreaM2": 0,
+          "opening": ""
+        },
+        {
+          "start": {
+            "x": 11.16487,
+            "y": 8.85108
+          },
+          "end": {
+            "x": 13.45563,
+            "y": 8.85108
+          },
+          "openingAreaM2": 0,
+          "opening": ""
+        },
+        {
+          "start": {
+            "x": 11.16487,
+            "y": 8.85108
+          },
+          "end": {
+            "x": 11.16487,
+            "y": 7.44117
+          },
+          "openingAreaM2": 0,
+          "opening": ""
+        }
+      ],
+      "setpointC": 24,
+      "heightM": 2.55,
+      "airChangesPerHour": 0.75,
+      "finish": "Fliese",
+      "finishM2KW": 0.015,
+      "surfaceLimitC": 33,
+      "access": {
+        "x": 11.30933,
+        "y": 4.87593
+      }
+    }
+  ],
+  "partitions": [
+    {
+      "a": "W",
+      "b": "N",
+      "lengthM": 2.8
+    },
+    {
+      "a": "W",
+      "b": "AR",
+      "lengthM": 1.45
+    },
+    {
+      "a": "W",
+      "b": "F",
+      "lengthM": 6
+    },
+    {
+      "a": "N",
+      "b": "SZ",
+      "lengthM": 3.3
+    },
+    {
+      "a": "SZ",
+      "b": "BAD",
+      "lengthM": 2.4
+    },
+    {
+      "a": "SZ",
+      "b": "F",
+      "lengthM": 1.8
+    },
+    {
+      "a": "F",
+      "b": "H",
+      "lengthM": 2.5
+    },
+    {
+      "a": "H",
+      "b": "BAD",
+      "lengthM": 1.55
+    },
+    {
+      "a": "F",
+      "b": "BAD",
+      "lengthM": 0.65
+    },
+    {
+      "a": "N",
+      "b": "AR",
+      "lengthM": 1.4
+    }
+  ],
+  "wall": {
+    "name": "Mauerwerk mit Außendämmung",
+    "boundaryM2KW": 0.17,
+    "layers": [
+      {
+        "name": "Mauerwerk",
+        "thicknessM": 0.2,
+        "conductivityWMK": 0.6
+      },
+      {
+        "name": "Mineralwolle",
+        "thicknessM": 0.1,
+        "conductivityWMK": 0.038
+      }
+    ]
+  },
+  "roof": {
+    "name": "Gedämmte Dachdecke",
+    "boundaryM2KW": 0.14,
+    "layers": [
+      {
+        "name": "Mineralwolle",
+        "thicknessM": 0.18,
+        "conductivityWMK": 0.038
+      },
+      {
+        "name": "Gipskarton",
+        "thicknessM": 0.0125,
+        "conductivityWMK": 0.25
+      }
+    ]
+  },
+  "ground": {
+    "name": "Bodenplatte mit EPS · Ersatzmodell",
+    "boundaryM2KW": 0.21,
+    "layers": [
+      {
+        "name": "EPS",
+        "thicknessM": 0.1,
+        "conductivityWMK": 0.035
+      },
+      {
+        "name": "Beton",
+        "thicknessM": 0.18,
+        "conductivityWMK": 2.1
+      }
+    ]
+  },
+  "openingUw": 1.35,
+  "partitionU": 1.8,
+  "outsideC": -10,
+  "groundC": 8,
+  "flowC": 35,
+  "returnC": 30,
+  "manifold": {
+    "x": 8.21371,
+    "y": 6.36416
+  },
+  "leadDepthM": 0.12,
+  "maxLengthM": 100,
+  "maxDropKPa": 25,
+  "pitchM": [
+    0.12,
+    0.15,
+    0.2
+  ],
+  "fluid": {
+    "densityKgM3": 997,
+    "viscosityPaS": 0.00075,
+    "heatCapacityJKgK": 4180
+  }
+}

@@ -4,6 +4,8 @@ The executable contract consists of the records under `src/LoopForge.Core` and s
 
 Projects are UTF-8 JSON with network, balance, optional catalog, panel, plan, scenario and acceptedDiameterM. Use --scenario for dated load, fluid and limit records defined in Review.cs. Use --accept-mm with a feasible studied diameter. For measurements use schema 2 and designSha256. A .loopforge file excludes separate observations and CAD files. The pump speed field is a ratio. Optional pipe heatLoss uses uaWK and adjacentK. A profile identifies jurisdiction, reviewer, licence and active interval. Its limits apply to explicit component IDs. No automatic statutory compliance is implied.
 
+LoopFORGE 0.4 writes hydraulic projects and building studies with the `.lpfg` extension. Both use UTF-8 JSON. Hydraulic projects have a top-level `network` and building studies have top-level `rooms` and `manifold`. Older `.loopforge` and `.floor.json` files remain readable. Saving from the desktop creates a new file for a project opened from a legacy extension. The building schemas use metre plan coordinates, degrees Celsius and the [boundary and material inputs](bungalow.md).
+
 ## Desktop draft extension (0.3)
 
 The optional `layout` contains `nodes` and `symbols` dictionaries keyed by stable IDs. Each value carries unitless `x` and `y` coordinates in the range ±1,000,000. Each node needs exactly one position. An absent symbol uses the midpoint of its two nodes. Layout is excluded from `designSha256`. Optional `startingValues` tracks components created with synthetic assumptions, including after edits. These IDs are included in the revision. The application raises a review flag for them.

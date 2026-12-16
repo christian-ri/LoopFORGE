@@ -13,7 +13,7 @@ public sealed record FloorResult(Status Status, Circuit? Preview, string[] Rejec
 public static class Floor
 {
     // One rectangular obstacle-free panel. Semicircles join adjacent lanes tangentially.
-    public static FloorResult Route(FloorInput f)
+    public static FloorResult Route(FloorInput f, string? directionFilter = null)
     {
         if (f.SchemaVersion != 1 || string.IsNullOrWhiteSpace(f.Room) || string.IsNullOrWhiteSpace(f.Origin) ||
             f.Fluid is null || f.SpacingOptionsM is not { Length: > 0 and <= 100 } ||
@@ -31,6 +31,7 @@ public static class Floor
         foreach (double pitch in f.SpacingOptionsM.Distinct().Order())
         {
             string direction = rotated ? "vertical" : "horizontal";
+            if (directionFilter != null && direction != directionFilter) continue;
             string option = FormattableString.Invariant($"{direction} {pitch:G5} m");
             double radius = pitch / 2;
             if (pitch < Math.Max(f.MinSpacingM, f.OuterDiameterM) || pitch > f.MaxSpacingM || radius < f.MinBendRadiusM)

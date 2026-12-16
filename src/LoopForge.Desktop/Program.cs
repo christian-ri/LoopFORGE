@@ -95,7 +95,7 @@ internal sealed partial class Workspace
         await Draw(PartKind.Source,a,b);
         await Draw(PartKind.Pump,b,c);
         await Draw(PartKind.Pipe,c,d);
-        var path=Path.GetFullPath(Path.Combine(folder,"draft.loopforge"));
+        var path=Path.GetFullPath(Path.Combine(folder,"draft.lpfg"));
         await Store(path,null);
         Home();await Shot("recent");
         if(files.Read().Single().Path!=path)throw new Exception("Missing recent project.");
@@ -142,11 +142,11 @@ internal sealed partial class Workspace
         if(File.ReadAllText(path)!=unchanged)throw new Exception("Original file lost.");
         await Store(path,originalHash);
         if(files.Read().Length!=1 || files.Read()[0].Parts!=5)throw new Exception("Duplicate recent file.");
-        await Store(Path.Combine(folder,"circuit.loopforge"),null);
+        await Store(Path.Combine(folder,"circuit.lpfg"),null);
         Home();
         await ReplaceProject(Drafts.Circuit("Heizkreis"));
         await Shot("circuit");
-        await Store(Path.Combine(folder,"template.loopforge"),null);
+        await Store(Path.Combine(folder,"template.lpfg"),null);
         Home();
         await ReplaceProject(Demo(),example:true);
         if(Dirty)throw new Exception("Unmodified example marked dirty.");
@@ -179,7 +179,10 @@ internal sealed partial class Workspace
             await Shot(ext);
         }
         saved=Model;
-        await Load(Path.Combine(root,"project.loopforge"));
+        var legacy=Path.Combine(root,"legacy.loopforge");
+        File.Copy(Path.Combine(root,"project.lpfg"),legacy);
+        await Load(legacy);
+        if(filePath!=null)throw new InvalidDataException("A legacy project should be saved as a new .lpfg file.");
         if (run.DesignSha256!=LoopForge.Application.Engine.Calculate(Demo()).DesignSha256)throw new InvalidDataException("Project replay changed the design.");
         await Apply(Model with {AcceptedDiameterM=.019},1);
         if (!run.Input.Links.OfType<LoopForge.Core.Pipe>().Any(p=>p.DiameterM==.019))
@@ -189,5 +192,9 @@ internal sealed partial class Workspace
         await Shot("floor");
         Section(4);
         await Shot("work");
+        var studyWindow = new FloorStudyWindow(Example<FloorBuilding>("bungalow.floor"));
+        studyWindow.Show(this);
+        try { await studyWindow.Verify(folder); }
+        finally { studyWindow.Close(); }
     }
 }

@@ -20,6 +20,8 @@ Each implemented ID below also appears in the console test output. Paths without
 | PRD-01, RAD-01 | P1 | Require origin and rights fields, respect declared excess-temperature range and available space. | Design · synthetic radiator screening |
 | OPT-01 | P1 | Compare candidate diameters, hydraulic power and scoped cost. Explain rejections. | Design · bounded enumeration |
 | UFH-01 | P1 | Reject illegal spacing, bend radius or panel loss. Emit tangent arcs with continuous endpoints. | Floor · rectangular fixture |
+| LOAD-02, UFH-04 | P1 | Reproduce an independent heat-loss sum. Compare building room loads, bounded coil paths, nominal branch flows and IFC/DXF round trips. | BuildingFloor, BuildingExport · synthetic reference and bungalow fixtures |
+| BIM-06 | P1 | Preserve orthogonal room boundaries including holes for a one-level building study. | RoomGeometry and Revit adapter · portable geometry check, host gate open |
 | VIS-01, REP-01 | P1 | Preserve every connection in SVG. Reproduce numerical results across report languages. | Cli/Graphics, Report · CLI integration |
 | EDIT-01, EDIT-02 | P0 | Open a blank draft, preserve open paths and IDs across saves, create, split, reconnect, remove and undo edits. | Application/Drafts, Desktop/Program · portable tests and packaged smoke path |
 | VIS-03, VIS-04 | P0 | Show all components, synchronize selection and settings, distinguish signed supply, return and shared paths. Layout changes keep the same engineering revision. | Application/Schematic, Desktop/NetworkCanvas · two-pipe, reversed, stagnant and bypass tests |

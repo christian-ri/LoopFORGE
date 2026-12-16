@@ -49,8 +49,9 @@ public static partial class Engine
         loopforge transfer <domains.json> <new-study.json>
         loopforge manifold <zones.json> <new-network.json>
         loopforge slab <assembly.json> <new-study.json>
+        loopforge building <building.lpfg|building.floor.json> <new-directory>
         loopforge scope <network.json> <scope.json> <new-work.json>
-        loopforge length <project.loopforge> <drawing.ifc|dxf> <curve-index> <pipe-id> <new-directory>
+        loopforge length <project.lpfg> <drawing.ifc|dxf> <curve-index> <pipe-id> <new-directory>
         loopforge route <drawing.ifc|dxf> <route.json> <new.ifc|dxf|json>
         loopforge cad <drawing.ifc|dxf> <new.json|ifc|dxf> [unitless-metres-per-unit]
         loopforge <network.json> <new-directory> [--balance] [--lang en|de]
@@ -89,6 +90,13 @@ public static partial class Engine
         if (args is ["--help"] or ["-h"]) { Console.WriteLine(Usage); return 0; }
         try
         {
+            if (args is ["building", var buildingInput, var buildingOutput])
+            {
+                var study = BuildingFloor.Calculate(Parse<FloorBuilding>(Read(buildingInput)));
+                BuildingExport.Write(study,Path.GetFullPath(buildingOutput));
+                Console.WriteLine($"{study.Rooms.Length} rooms · {study.Rooms.Sum(r=>r.Runs.Length)} circuits");
+                return 0;
+            }
             if (args is ["compile", var source, var bindings, var target])
             {
                 var compiled = Mapping.Compile(Parse<Snapshot>(Read(source)),Parse<Enrichment>(Read(bindings)));
@@ -188,7 +196,17 @@ public static partial class Engine
             if (Directory.Exists(output) || File.Exists(output))
                 throw new IOException("Choose a new output directory. Existing files are preserved.");
             byte[] input = Read(args[0]);
-            if (Path.GetExtension(args[0]).Equals(".loopforge",StringComparison.OrdinalIgnoreCase))
+            if (ProjectFormat.IsBuildingFile(args[0]))
+            {
+                using var document = ProjectFormat.ReadObject(input);
+                if (ProjectFormat.ContainsBuilding(document.RootElement))
+                {
+                    if (options.Count != 0) throw new ArgumentException("Reopen a building project without analysis options.");
+                    BuildingExport.Write(BuildingFloor.Calculate(Parse<FloorBuilding>(input)), output);
+                    return 0;
+                }
+            }
+            if (ProjectFormat.IsHydraulicProject(args[0]))
             {
                 if (options.Keys.Any(key=>key is not ("--lang" or "--readings"))) throw new ArgumentException("Reopen a project with --lang and --readings only.");
                 var replay = Calculate(Parse<Project>(input),Load<Measurements>("--readings"));

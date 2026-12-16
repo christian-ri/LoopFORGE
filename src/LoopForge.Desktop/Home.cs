@@ -69,6 +69,10 @@ internal sealed partial class Workspace
         }
         var starters=Stack(14,T("Schnellstart",20,Ink,true),
             Starter("Heizkreis als Vorlage","Mit sechs Bauteilen beginnen",Icons[0],()=>CreatePage(true)),
+            Starter("Bungalow planen","Heizlast und Fußbodenkreise im Grundriss",Icons[3],async()=>await Guard(()=>
+                new FloorStudyWindow(Example<LoopForge.Core.FloorBuilding>("bungalow.floor")).ShowDialog(this))),
+            Starter("Gebäudestudie erstellen","Grundriss nachzeichnen oder eine Studie öffnen",PlusIcon,async()=>await Guard(()=>
+                new FloorStudyWindow(LoopForge.Core.BuildingFloor.Empty("Neue Gebäudestudie")).ShowDialog(this))),
             Starter("Atelier 01 ansehen","Beispiel mit zwei Heizkörpern",Icons[4],async()=>await Guard(()=>ReplaceProject(Demo(),example:true))),
             Note("Vorlage und Beispiel verwenden synthetische Kennwerte."));
         var content=Stack(28,banner,GridOf("*,324",library,starters));

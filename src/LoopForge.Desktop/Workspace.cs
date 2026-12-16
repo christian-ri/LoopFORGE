@@ -68,7 +68,8 @@ internal sealed partial class Workspace : Window
     static Stream Resource(string name)
     {
         var a=typeof(Workspace).Assembly;
-        return a.GetManifestResourceStream(a.GetManifestResourceNames().Single(x=>x.EndsWith(name,StringComparison.Ordinal)))!;
+        return a.GetManifestResourceStream(typeof(Workspace).Namespace+"."+name)
+            ?? throw new InvalidDataException("Missing desktop resource: "+name);
     }
     static T Example<T>(string name) where T:class
     {
@@ -388,8 +389,8 @@ internal sealed partial class Workspace : Window
         {
             var name=string.Concat(Model.Network.Name.Select(c=>Path.GetInvalidFileNameChars().Contains(c)?'_':c));
             var file=await StorageProvider.SaveFilePickerAsync(new(){Title="Projekt speichern",
-                SuggestedFileName=name+(copy?" – Kopie":"")+".loopforge",DefaultExtension="loopforge",ShowOverwritePrompt=true,
-                FileTypeChoices=[new FilePickerFileType("LoopFORGE"){Patterns=["*.loopforge"]}]});
+                SuggestedFileName=name+(copy?" – Kopie":"")+"."+ProjectFormat.Extension,DefaultExtension=ProjectFormat.Extension,ShowOverwritePrompt=true,
+                FileTypeChoices=[new FilePickerFileType("LoopFORGE"){Patterns=[ProjectFormat.Pattern]}]});
             if(file?.TryGetLocalPath() is not string destination)return false;
             path=destination;
             if(File.Exists(path))expected=path==filePath?originalHash:ProjectFiles.Fingerprint(Engine.Read(path));
@@ -429,7 +430,7 @@ internal sealed partial class Workspace : Window
         }
         current=revision;drawing=null;
         saved=path!=null || example?p:null;
-        filePath=path!=null && path.EndsWith(".loopforge",StringComparison.OrdinalIgnoreCase)?path:null;
+        filePath=path!=null && ProjectFormat.IsCurrent(path)?path:null;
         originalHash=filePath==null?null:ProjectFiles.Fingerprint(source!);
         history.Clear();future.Clear();tool=null;metric=BranchView;mode=0;camera.Fit();
         Mount(shell);Section(0);
@@ -438,7 +439,7 @@ internal sealed partial class Workspace : Window
 
     async Task Open()
     {
-        if (await Pick("loopforge","json","ifc","dxf") is string path)await Load(path);
+        if (await Pick(ProjectFormat.Extension,"loopforge","json","ifc","dxf") is string path)await Load(path);
     }
 
     public Task OpenPath(string path)=>Guard(()=>Load(path));
@@ -454,8 +455,13 @@ internal sealed partial class Workspace : Window
             drawing=input;Section(3);return;
         }
         var bytes=await Task.Run(()=>Engine.Read(path));
-        using var doc=JsonDocument.Parse(bytes.AsMemory(bytes.AsSpan().StartsWith(System.Text.Encoding.UTF8.Preamble)?3:0));
-        if(doc.RootElement.TryGetProperty("network",out _))await ReplaceProject(Engine.Parse<Project>(bytes),path,bytes);
+        using var doc=ProjectFormat.ReadObject(bytes);
+        if(ProjectFormat.ContainsBuilding(doc.RootElement))
+        {
+            var building=Engine.Parse<FloorBuilding>(bytes);
+            await new FloorStudyWindow(building,path,ProjectFiles.Fingerprint(bytes)).ShowDialog(this);
+        }
+        else if(doc.RootElement.TryGetProperty("network",out _))await ReplaceProject(Engine.Parse<Project>(bytes),path,bytes);
         else if(doc.RootElement.TryGetProperty("ports",out _))await Compile(Engine.Parse<Snapshot>(bytes));
         else await ReplaceProject(new Project(Engine.Parse<Network>(bytes),false),path,bytes);
     }

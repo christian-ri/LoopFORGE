@@ -1,5 +1,13 @@
 # Change log
 
+## 0.4.0-preview.1 · Building heat and floor circuits
+
+- Added the dimensioned bungalow, editable thermal assumptions and room calculations.
+- Added raster calibration, manual room capture and floor heating design, overview and hydraulic views.
+- Added coherent IFC/DXF reference traces, HTML, GraphML and machine-readable study results.
+- Added a Revit rooms and spaces export prototype. Native Revit host verification remains open.
+- Save and export projects as `.lpfg`. Existing `.loopforge` and `.floor.json` inputs remain readable.
+
 ## 0.3.0-preview.1 · Standalone network editor
 
 - Replaced the automatic example with a project home, recent files, a blank draft and an optional heating circuit template.

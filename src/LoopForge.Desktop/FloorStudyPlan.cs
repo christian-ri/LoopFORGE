@@ -1,0 +1,154 @@
+using System.Globalization;
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Media;
+using Avalonia.Media.Imaging;
+using LoopForge.Application;
+using LoopForge.Core;
+using APoint = Avalonia.Point;
+using PlanPoint = LoopForge.Core.Point;
+
+namespace LoopForge.Desktop;
+
+internal record PlanBackdrop(Bitmap Image, double MetresPerPixel, PlanPoint Origin)
+{
+    public PlanBox Bounds => new(Origin.X,Origin.Y,Image.PixelSize.Width * MetresPerPixel,Image.PixelSize.Height * MetresPerPixel);
+}
+
+internal sealed class PlanViewport
+{
+    public double Zoom { get; set; }=1;
+    public Vector Offset { get; set; }
+    public void Fit(){Zoom=1;Offset=default;}
+}
+
+internal sealed class FloorStudyPlan : Control
+{
+    readonly BuildingFloorResult study;
+    readonly string? selected;
+    readonly PlanBackdrop? backdrop;
+    readonly bool leads;
+    readonly LoopForge.Exchange.Drawing drawing;
+    readonly PlanViewport viewport;
+    double scale=1;
+    APoint origin;
+    APoint? press;
+    bool moved;
+    public Action<PlanPoint>? DrawPoint { get; set; }
+    public Action<string>? SelectRoom { get; set; }
+    public PlanPoint? Marker { get; set; }
+
+    public FloorStudyPlan(BuildingFloorResult study,string? selected,PlanBackdrop? backdrop,bool leads,PlanViewport viewport)
+    {
+        this.study=study;this.selected=selected;this.backdrop=backdrop;this.leads=leads;
+        this.viewport=viewport;
+        drawing=BuildingExport.Geometry(study);
+        ClipToBounds=true;
+        PointerWheelChanged+=(_,ev)=>{
+            var p=ev.GetPosition(this);
+            var prior=viewport.Zoom;
+            viewport.Zoom=Math.Clamp(prior*Math.Pow(1.2,ev.Delta.Y),.5,16);
+            APoint middle=new(Bounds.Width/2,Bounds.Height/2);
+            viewport.Offset=(Vector)(p-middle)-(Vector)(p-middle-viewport.Offset)*(viewport.Zoom/prior);
+            InvalidateVisual();ev.Handled=true;
+        };
+        PointerPressed+=(_,ev)=>{
+            press=ev.GetPosition(this);moved=false;
+            ev.Pointer.Capture(this);
+        };
+        PointerMoved+=(_,ev)=>{
+            if (press is not {} p) return;
+            var at=ev.GetPosition(this);Vector d=at-p;
+            if (moved || d.Length>4)
+            {
+                moved=true;viewport.Offset+=d;press=at;InvalidateVisual();
+            }
+        };
+        PointerReleased+=(_,ev)=>{
+            if(press!=null && !moved)
+            {
+                var p=ev.GetPosition(this);
+                var world=new PlanPoint((p.X-origin.X)/scale,(p.Y-origin.Y)/scale);
+                var room=study.Rooms.FirstOrDefault(r=>r.Input.Outline.Any(b=>world.X>=b.X && world.X<=b.X+b.Width &&
+                    world.Y>=b.Y && world.Y<=b.Y+b.Height));
+                if(DrawPoint!=null)DrawPoint(world);
+                else if(room!=null)SelectRoom?.Invoke(room.Input.Id);
+            }
+            press=null;ev.Pointer.Capture(null);
+        };
+        PointerCaptureLost+=(_,_)=>press=null;
+    }
+
+    public void Fit(){viewport.Fit();InvalidateVisual();}
+    static IBrush BrushFor(string color)=>Brush.Parse(color);
+    static void Label(DrawingContext c,APoint p,string text,string color,double size=12)
+    {
+        var f=new FormattedText(text,CultureInfo.CurrentCulture,FlowDirection.LeftToRight,
+            new Typeface(FontFamily.Default,FontStyle.Normal,FontWeight.SemiBold),size,BrushFor(color));
+        var pos=p-new Vector(f.Width/2,f.Height/2);
+        c.DrawRectangle(BrushFor("#F9FCFF"),null,new Rect(pos.X-4,pos.Y-2,f.Width+8,f.Height+4),3,3);
+        c.DrawText(f,pos);
+    }
+
+    public override void Render(DrawingContext c)
+    {
+        c.FillRectangle(BrushFor("#F5F8FB"),new Rect(Bounds.Size));
+        var rectangles=study.Rooms.SelectMany(r=>r.Input.Outline).ToList();
+        if(backdrop!=null)rectangles.Add(backdrop.Bounds);
+        if(backdrop==null)rectangles.Add(new(0,0,14,10));
+        double left=rectangles.Min(b=>b.X),top=rectangles.Min(b=>b.Y);
+        double width=rectangles.Max(b=>b.X+b.Width)-left,height=rectangles.Max(b=>b.Y+b.Height)-top;
+        scale=viewport.Zoom*Math.Max(1,Math.Min((Bounds.Width-56)/width,(Bounds.Height-56)/height));
+        origin=new APoint(Bounds.Width/2-(left+width/2)*scale,Bounds.Height/2-(top+height/2)*scale)+viewport.Offset;
+        APoint At(double x,double y)=>origin+new Vector(x*scale,y*scale);
+        Rect RectFor(PlanBox b)=>new(At(b.X,b.Y),new Size(b.Width*scale,b.Height*scale));
+        if(backdrop!=null) c.DrawImage(backdrop.Image,new Rect(backdrop.Image.Size),RectFor(backdrop.Bounds));
+        else
+        {
+            double grid=Math.Max(18,scale);
+            var dot=BrushFor("#DCE6EE");
+            for(double x=origin.X%grid;x<Bounds.Width;x+=grid)
+                for(double y=origin.Y%grid;y<Bounds.Height;y+=grid)c.DrawEllipse(dot,null,new APoint(x,y),1,1);
+        }
+        foreach(var room in study.Rooms)
+        {
+            bool active=selected==room.Input.Id;
+            var fill=active ? backdrop!=null?"#A6BCE7E8":"#CDE9E9" : backdrop!=null?"#59D3EBEE":"#E3EDF4";
+            foreach(var r in room.Input.Outline)
+                c.DrawRectangle(BrushFor(fill),new Pen(BrushFor(active?"#136E79":"#688397"),active?2:1.2),RectFor(r));
+        }
+        foreach(var trace in drawing.Lines.Where(t=>t.Layer!="LF_ROOMS"))
+        {
+            bool opening=trace.Layer=="LF_OPENINGS";
+            bool coil=trace.Layer.StartsWith("LF_COIL_",StringComparison.Ordinal);
+            if(!opening && !coil && !leads)continue;
+            bool emphasized=selected!=null && trace.Id.StartsWith(selected+"-",StringComparison.Ordinal);
+            string color=opening?"#00869B":coil?emphasized?"#C14617":"#C77949":
+                trace.Layer.StartsWith("LF_SUPPLY",StringComparison.Ordinal)?"#BD5F30":"#276CAA";
+            var pen=new Pen(BrushFor(color),opening?3:emphasized?1.8:1.05,opening || coil?null:DashStyle.Dash);
+            var path=new StreamGeometry();
+            using(var g=path.Open())
+            {
+                g.BeginFigure(At(trace.Points[0].X,-trace.Points[0].Y),false);
+                foreach(var p in trace.Points.Skip(1))g.LineTo(At(p.X,-p.Y));
+                g.EndFigure(false);
+            }
+            c.DrawGeometry(null,pen,path);
+        }
+        foreach(var room in study.Rooms)
+        {
+            var p=room.Input.Outline.OrderByDescending(r=>r.Area).First().Center;
+            string label=room.AreaM2*scale*scale > 6000 ? room.Input.Name : room.Input.Id;
+            Label(c,At(p.X,p.Y),label,"#163549");
+        }
+        if(study.Rooms.Any(r=>r.Runs.Length>0))
+        {
+            var p=study.Input.Manifold;
+            c.DrawRectangle(BrushFor("#16364D"),new Pen(Brushes.White,1),new Rect(At(p.X,p.Y)-new Vector(5,5),new Size(10,10)),2,2);
+        }
+        if(Marker is {} mark)c.DrawEllipse(Brushes.White,new Pen(BrushFor("#007384"),2.5),At(mark.X,mark.Y),6,6);
+        if(backdrop==null && study.Rooms.Length==0)
+            Label(c,new APoint(Bounds.Width/2,Bounds.Height/2),"Bild öffnen oder einen Raum über zwei Eckpunkte einzeichnen","#163549",14);
+    }
+}

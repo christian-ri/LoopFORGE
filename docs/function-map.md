@@ -14,7 +14,7 @@ flowchart TD
     New --> Project
     Home --> Demo["Optional Atelier 01 study"] --> Project
     Home --> File
-    File["Saved .loopforge project or network JSON"] --> Project
+    File["Saved .lpfg project or network JSON"] --> Project
     BIM["Revit export or IFC ports"] --> Map["Reviewed mapping JSON"]
     Map -->|Verify references and characteristics| Project
     CAD["IFC or DXF drawing"] -->|Choose curve and existing pipe| Project
@@ -30,7 +30,7 @@ flowchart TD
     Review --> Export["Report folder"]
     Calc --> Export
     Panel["Heizfläche · independent panel"] -->|Optional study| Export
-    Project --> Save["Save as .loopforge"]
+    Project --> Save["Save as .lpfg"]
     Export --> View["Interactive network diagram in report.html"]
     Net -->|Versioned host element only| Pick["Selection JSON for Revit"]
 ```

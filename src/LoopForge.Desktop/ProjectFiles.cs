@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text.Json;
 using LoopForge.Application;
+using LoopForge.Core;
 
 namespace LoopForge.Desktop;
 
@@ -32,11 +33,17 @@ internal sealed class ProjectFiles(string directory)
 
     public static string Fingerprint(byte[] bytes)=>Convert.ToHexString(SHA256.HashData(bytes));
 
-    public static string Save(string path,Project model,string? original)
+    public static string Save(string path,Project model,string? original) =>
+        SaveDocument(path,Drafts.Prepare(model),original);
+
+    public static string Save(string path,FloorBuilding model,string? original) =>
+        SaveDocument(path,model,original);
+
+    static string SaveDocument<T>(string path,T model,string? original)
     {
-        if(!path.EndsWith(".loopforge",StringComparison.OrdinalIgnoreCase))
-            throw new InvalidDataException("Bitte die Dateiendung .loopforge verwenden.");
-        var data=JsonSerializer.SerializeToUtf8Bytes(Drafts.Prepare(model),Engine.Json);
+        if(!ProjectFormat.IsCurrent(path))
+            throw new InvalidDataException("Bitte die Dateiendung .lpfg verwenden.");
+        var data=JsonSerializer.SerializeToUtf8Bytes(model,Engine.Json);
         if(data.Length>4_194_304)throw new IOException("Projekt über 4 MiB. Bitte die Referenzgeometrie vereinfachen.");
         if(original!=null && (!File.Exists(path) || original!=Fingerprint(Engine.Read(path))))
             throw new IOException("Die Projektdatei wurde extern geändert oder verschoben. Bitte eine Kopie speichern.");

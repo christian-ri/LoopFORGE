@@ -10,6 +10,8 @@ See the [prioritized backlog](BACKLOG.md) for the comparison with the original p
 
 ## Desktop preview
 
+Version **0.4.0-preview.1** includes a dimensioned bungalow example with room heat load, radiant floor circuits, coverage and loss diagrams, a hydraulic graph, and DXF and IFC4 reference exports. Start with **Bungalow planen** or build an editable study by tracing a JPG/PNG plan. [Building study workflow and assumptions](docs/bungalow.md).
+
 Version **0.3.0-preview.1** opens **Meine Projekte**. Start an empty network, use the one-loop template, reopen a recent project or explicitly launch **Atelier 01**. Place components by clicking their two endpoints. Switch between the diagram, schedule and split view. Drafts with open connections can be saved and reopened. [Using the network editor and outstanding work](docs/editor.md).
 
 Download the two platform archives from a successful [main workflow](https://github.com/christian-ri/LoopFORGE/actions/workflows/verify.yml) within three days. Extract the complete archive. Launch LoopFORGE.app or LoopFORGE.Desktop.exe. These are development builds with a bundled runtime. Apple notarization and Windows publisher signing remain open.
@@ -33,7 +35,7 @@ Open `artifacts/demo/report.html` in a browser. Switch between the two states, s
 
 | Output | Contents |
 | --- | --- |
-| `project.loopforge` | Reopen the calculation, with its options and accepted bore |
+| `project.lpfg` | Reopen the calculation, with its options and accepted bore |
 | `schedule.xlsx`, `schedule.csv`, `network.graphml` | Component data, operating point and topology |
 | `panel.ifc`, `panel.dxf` | Optional reference curves in metres |
 | `results.json` | Input snapshot and SHA-256, software version, hydraulic and thermal states, options, constraints, diagnostics and field comparisons |

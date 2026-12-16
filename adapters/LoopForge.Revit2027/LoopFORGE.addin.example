@@ -16,4 +16,12 @@
     <VendorId>LFGE</VendorId>
     <VisibilityMode>NotVisibleInFamily</VisibilityMode>
   </AddIn>
+  <AddIn Type="Command">
+    <Assembly>REPLACE_WITH_ABSOLUTE_PATH\LoopForge.Revit2027.dll</Assembly>
+    <AddInId>bcfa5b2b-fa04-47ae-8dae-5d2d162b4131</AddInId>
+    <FullClassName>LoopForge.Revit2027.BuildingCommand</FullClassName>
+    <Text>LoopFORGE · Export selected rooms</Text>
+    <VendorId>LFGE</VendorId>
+    <VisibilityMode>NotVisibleInFamily</VisibilityMode>
+  </AddIn>
 </RevitAddIns>
