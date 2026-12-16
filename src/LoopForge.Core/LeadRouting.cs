@@ -57,9 +57,9 @@ internal sealed class LeadRouting
         var usable=corridors.Concat(room.Outline).ToArray();
         var blocked=plan.Zones.Where(z=>z.Kind==FloorZoneKind.Exclusion&&(z.RoomId==null||z.RoomId==room.Id))
             .SelectMany(z=>z.Regions).ToArray();
-        var walls=plan.Walls.Select(w=>(Wall:w,Depth:plan.WallDepth(w)/2,
+        var walls=plan.Walls.Where(w=>w.Form!=WallForm.OpenBoundary).Select(w=>(Wall:w,Depth:plan.WallDepth(w)/2,
             Length:BuildingGeometry.Distance(w.Start,w.End),
-            Doors:plan.Openings.Where(o=>o.WallId==w.Id && o.Kind==OpeningKind.Door).ToArray())).ToArray();
+            Doors:plan.Openings.Where(o=>o.WallId==w.Id && o.Kind is OpeningKind.Door or OpeningKind.Passage).ToArray())).ToArray();
         bool Allowed(Point p)
         {
             if(blocked.Any(b=>In(b,p,-Buffer)))return false;

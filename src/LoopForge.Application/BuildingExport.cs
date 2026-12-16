@@ -89,7 +89,7 @@ public static partial class BuildingExport
             :"Study geometry in metres. Lead traces are conceptual."]);
     }
 
-    public static void Write(BuildingFloorResult study, string destination)
+    public static void Write(BuildingFloorResult study, string destination,FloorBuilding? project=null)
     {
         if (Directory.Exists(destination) || File.Exists(destination)) throw new IOException("Bitte einen neuen Ausgabeordner wählen.");
         string staging = destination + "." + Guid.NewGuid().ToString("N") + ".tmp";
@@ -98,7 +98,7 @@ public static partial class BuildingExport
         try
         {
             var drawing = Geometry(study);
-            Engine.WriteNew(PathFor("building."+ProjectFormat.Extension),JsonSerializer.Serialize(study.Input,Engine.Json));
+            Engine.WriteNew(PathFor("building."+ProjectFormat.Extension),JsonSerializer.Serialize(project??study.Input,Engine.Json));
             Engine.WriteNew(PathFor("results.json"),JsonSerializer.Serialize(study,Engine.Json));
             if (drawing.Lines.Length > 0)
             {
@@ -213,6 +213,10 @@ public static partial class BuildingExport
                     $"<td>{c.UsefulW:N0}</td><td>{c.DownW:N0}</td><td>{c.SurfaceC:N1}</td></tr>");
             html.Append("</table></div></section>");
         }
+        if(s.StoreyId is {} storey)
+            html.Append($"<p>Auslegungsumfang · {Escape(s.Input.Layout?.Levels.Single(l=>l.Id==storey).Name??"Erdgeschoss")} · Geschossverteiler</p>");
+        if(s.DownwardBoundary is {} boundary)
+            html.Append($"<p>Unter der Heizfläche · {boundary.TemperatureC:N1} °C · R {boundary.ResistanceM2KW:N3} m²K/W · {Escape(boundary.Source)}</p>");
         var b=s.Input;
         if(b.Site is {} site)
         {

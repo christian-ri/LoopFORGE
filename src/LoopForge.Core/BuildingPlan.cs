@@ -193,7 +193,7 @@ public static class BuildingGeometry
         {
             // The sketch follows wall axes. Keep the physical wall footprint out of
             // the active rectangular panels before applying lead and perimeter zones.
-            var walls=building.Plan.Walls.Where(w=>w.FromContour && w.Form==WallForm.Full &&
+            var walls=building.Plan.Walls.Where(w=>w.FromContour && w.Form is WallForm.Full or WallForm.Low &&
                 (w.RoomId==room.Id||w.AdjacentId==room.Id) && (w.Start.X==w.End.X || w.Start.Y==w.End.Y));
             zones=walls.Select(w=>{
                 double halfDepth=building.Plan.WallDepth(w)/2;

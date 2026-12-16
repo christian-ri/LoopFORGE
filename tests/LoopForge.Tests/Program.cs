@@ -123,6 +123,42 @@ internal static class Program
             catch(InvalidDataException e) {Check(e.Message.Contains("schneidet das Gelände"));}
         });
 
+        Test("UFH-08 Storey circuit design uses its heat load and documented downward boundary", () =>
+        {
+            var outline=new PlanBox(0,0,4,4);
+            var room=new FloorRoom("R","Room",[outline],[outline],[],20,2.5,0,"Tile",.01,29,new(0,2));
+            var seed=BuildingLayout.Default();
+            var top=new BuildingStorey("U","Upper",StoreyKind.Upper,2.5,2.5){Draft=new([room],[],null,new(0,2),null)};
+            var project=BuildingFloor.Empty("Separate manifolds") with {Rooms=[room],Layout=seed with {Levels=[..seed.Levels,top]}};
+            var loads=BuildingHeatLoad.Calculate(project);
+            var lowest=BuildingFloor.DesignStorey(loads,BuildingLayout.GroundId);
+            Check(lowest.Network!=null && lowest.StoreyId==BuildingLayout.GroundId);
+            try
+            {
+                BuildingFloor.DesignStorey(loads,"U");
+                throw new Exception("Upper circuit reused the ground boundary.");
+            }
+            catch(InvalidDataException e) {Check(e.Message.Contains("Einbaubedingungen",StringComparison.Ordinal));}
+            var boundary=new CircuitDownwardBoundary(20,2,"Supplied fixture");
+            project=project with {Layout=seed with {Levels=[..seed.Levels,top with {CircuitBoundary=boundary}]}};
+            loads=BuildingHeatLoad.Calculate(project);
+            var upper=BuildingFloor.DesignStorey(loads,"U");
+            var calculated=upper.Rooms.Single();
+            Check(upper.StoreyId=="U" && upper.DownwardBoundary==boundary && upper.Network!=null);
+            Near(calculated.DesignLoadW,16*30/project.Roof.Resistance,1e-8);
+            Near(calculated.Runs.Sum(run=>run.DownW),16*(32.5-20)/2,1e-8);
+            Near(calculated.Runs.Sum(run=>run.DesignFlowM3S),
+                calculated.Runs.Sum(run=>run.UsefulW+run.DownW)/(project.Fluid.DensityKgM3*project.Fluid.HeatCapacityJKgK*5),1e-12);
+            var export=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+            try
+            {
+                BuildingExport.Write(upper,export,project);
+                var reopened=EntryPoint.Parse<FloorBuilding>(File.ReadAllBytes(Path.Combine(export,"building.lpfg")));
+                Check(reopened.Layout!.Levels.Length==2 && File.ReadAllText(Path.Combine(export,"report.html")).Contains("Auslegungsumfang"));
+            }
+            finally { if(Directory.Exists(export))Directory.Delete(export,true); }
+        });
+
         Test("UFH-06 Disjoint polygon zones retain area, pitch and candidate constraints", () =>
         {
             var outline=new PlanBox(0,0,6,5);

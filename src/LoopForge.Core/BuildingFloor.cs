@@ -84,7 +84,13 @@ public record RoomFloor(FloorRoom Input, RoomLoss Loss, FloorRun[] Runs, double 
     public PlanBox[] UnroutedAreas { get; init; }=[];
     public RoomHeatingResult? HeatingResult { get; init; }
 }
-public record BuildingFloorResult(FloorBuilding Input, RoomFloor[] Rooms, Network? Network, Solution? Hydraulics);
+public record BuildingFloorResult(FloorBuilding Input, RoomFloor[] Rooms, Network? Network, Solution? Hydraulics)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? StoreyId { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CircuitDownwardBoundary? DownwardBoundary { get; init; }
+}
 
 public static class BuildingFloor
 {
@@ -180,7 +186,7 @@ public static class BuildingFloor
     public static double LeadLength(Point[] line, double depth) =>
         depth + line.Zip(line.Skip(1), Distance).Sum();
 
-    static FloorRun? Pick(FloorBuilding b,FloorRoom r,PlanPiece piece,double requiredW,LeadRouting? routing)
+    static FloorRun? Pick(FloorBuilding b,FloorRoom r,PlanPiece piece,double requiredW,LeadRouting? routing,CircuitDownwardBoundary? boundary)
     {
         var box=piece.Area;
         var options = new List<(FloorRun Run,Action? Reserve)>();
@@ -212,7 +218,8 @@ public static class BuildingFloor
                 double resistance = Film + r.FinishM2KW + .065 + .35 * pitch;
                 double watts = Math.Max(0,(mean-r.SetpointC) / resistance) * box.Area;
                 double surface = r.SetpointC + watts / box.Area * Film;
-                double down = Math.Max(0, mean-b.GroundC) * box.Area / b.Ground.Resistance;
+                double down = Math.Max(0, mean-(boundary?.TemperatureC??b.GroundC))*box.Area /
+                    (boundary?.ResistanceM2KW??b.Ground.Resistance);
                 double flow = Hydraulics.DesignFlow(b.Fluid,new(watts+down,b.FlowC-b.ReturnC));
                 if (flow <= 0 || watts <= 0) continue;
                 if(surface>r.SurfaceLimitC || coil.LengthM>b.MaxLengthM)continue;
@@ -255,11 +262,32 @@ public static class BuildingFloor
         building.Layout?.Validate();
         if (NeedsEnvelope(building))
             throw new InvalidDataException("Für diesen Gebäudeaufbau fehlen überprüfte thermische Hüllflächen. Die Heizlastberechnung ist für diese Geometrie noch gesperrt.");
-        if(route && building.Plan?.Walls.Any(w=>w.Form==WallForm.Partition)==true)
-            throw new InvalidDataException("Teilwände werden noch nicht als Rohrhindernisse verarbeitet. Kreisauslegung für diesen Grundriss ist gesperrt.");
-        if(route && building.Rooms.Any(r=>r.Contour!=null && r.Outline.Length==0 && r.Heating is not { FloorShare:0 }))
-            throw new InvalidDataException("Für schräge oder sehr kleinteilige Raumkonturen lässt sich noch keine Fußbodenheizung verlegen.");
+        if(route) RequireRouteGeometry(building);
         return CalculatePlan(building,route);
+    }
+
+    static void RequireRouteGeometry(FloorBuilding plan)
+    {
+        if(plan.Plan?.Walls.Any(w=>w.Form==WallForm.Partition)==true)
+            throw new InvalidDataException("Teilwände werden noch nicht als Rohrhindernisse verarbeitet. Für dieses Geschoss kann kein Kreisplan erstellt werden.");
+        if(plan.Rooms.Any(r=>r.Contour!=null && r.Outline.Length==0 && r.Heating is not { FloorShare:0 }))
+            throw new InvalidDataException("Für schräge oder sehr kleinteilige Raumkonturen lässt sich noch keine Fußbodenheizung verlegen.");
+    }
+
+    public static BuildingFloorResult DesignStorey(BuildingHeatLoadResult loads,string id,CircuitObjective? objective=null)
+    {
+        var scoped=loads.Storeys.Single(level=>level.Id==id);
+        var plan=scoped.Study.Input;
+        var level=loads.Input.Layout?.Levels.Single(l=>l.Id==id);
+        var boundary=level?.CircuitBoundary;
+        bool lowest=loads.Storeys.All(other=>other.BaseM>=scoped.BaseM);
+        if(boundary==null && (!lowest || scoped.BaseM>0))
+            throw new InvalidDataException($"Für „{scoped.Name}“ fehlen Temperatur und Wärmewiderstand unter der Heizfläche. „Einbaubedingungen“ öffnen und die belegten Werte erfassen.");
+        RequireRouteGeometry(plan);
+        plan=plan with {CircuitObjective=objective??loads.Input.CircuitObjective};
+        var losses=scoped.Study.Rooms.ToDictionary(r=>r.Input.Id,r=>r.Loss);
+        var study=CalculatePlan(plan,true,losses,boundary);
+        return study with {StoreyId=id,DownwardBoundary=boundary??new(plan.GroundC,plan.Ground.Resistance,"Projektansatz Boden gegen Erdreich")};
     }
 
     public static BuildingFloorResult Preview(FloorBuilding level)
@@ -273,7 +301,8 @@ public static class BuildingFloor
         return CalculatePlan(level,false);
     }
 
-    static BuildingFloorResult CalculatePlan(FloorBuilding building,bool route)
+    static BuildingFloorResult CalculatePlan(FloorBuilding building,bool route,
+        IReadOnlyDictionary<string,RoomLoss>? screened=null,CircuitDownwardBoundary? boundary=null)
     {
         Check(building);
         var rooms = new List<RoomFloor>();
@@ -283,7 +312,7 @@ public static class BuildingFloor
             building.Rooms.OrderByDescending(r=>Distance(building.Manifold,r.Access)).ToArray();
         foreach (var room in placement)
         {
-            var loss = Loss(building,room);
+            var loss = screened?[room.Id]??Loss(building,room);
             double designLoad=(room.ExternalLoad?.Watts??loss.LoadW)*(room.Heating?.FloorShare??1);
             var circuits = new List<FloorRun>();
             var unrouted = new List<PlanBox>();
@@ -292,7 +321,7 @@ public static class BuildingFloor
             void Place(PlanPiece piece,int level)
             {
                 var box=piece.Area;
-                var pick = Pick(building,room,piece,designLoad * box.Area / active,routing);
+                var pick = Pick(building,room,piece,designLoad * box.Area / active,routing,boundary);
                 if (pick != null) { circuits.Add(pick with { Id=$"{room.Id}-{circuits.Count+1:D2}" }); return; }
                 if (level == 3 || Math.Max(box.Width,box.Height) < 1.8 ||
                     (building.FlowC+building.ReturnC)/2 <= room.SetpointC) { unrouted.Add(box); return; }

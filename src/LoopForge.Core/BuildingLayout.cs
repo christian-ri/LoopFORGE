@@ -8,8 +8,12 @@ public enum RoofKind { Flat, Gable, Hip }
 public record StoreyDraft(FloorRoom[] Rooms, RoomPartition[] Partitions, BuildingPlan? Plan,
     Point Manifold, PlanUnderlay? Underlay);
 
+public record CircuitDownwardBoundary(double TemperatureC,double ResistanceM2KW,string Source);
+
 public record BuildingStorey(string Id, string Name, StoreyKind Kind, double BaseM, double HeightM)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public CircuitDownwardBoundary? CircuitBoundary { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public StoreyDraft? Draft { get; init; }
 }
@@ -63,7 +67,9 @@ public record BuildingLayout(BuildingStorey[] Levels, RoofGeometry Roof)
         if (Levels.Length is < 1 or > 20 || Levels.DistinctBy(l => l.Id).Count() != Levels.Length ||
             Levels.Count(l => l.Kind == StoreyKind.Ground && l.Id == GroundId && l.BaseM == 0 && l.Draft == null) != 1 ||
             Levels.Any(l => !Validation.Key(l.Id) || string.IsNullOrWhiteSpace(l.Name) ||
-                !Enum.IsDefined(l.Kind) || l.HeightM is not (>= 1.5 and <= 12) || l.BaseM is not (>= -40 and <= 100) ||
+                !Enum.IsDefined(l.Kind) || l.CircuitBoundary is {} boundary &&
+                (boundary.TemperatureC is not (>= -60 and <= 60) || boundary.ResistanceM2KW is not (>= .01 and <= 100) ||
+                 string.IsNullOrWhiteSpace(boundary.Source)) || l.HeightM is not (>= 1.5 and <= 12) || l.BaseM is not (>= -40 and <= 100) ||
                 (l.Kind == StoreyKind.Ground) != (l.Id == GroundId) ||
                 (l.Kind == StoreyKind.Basement && l.BaseM >= 0) ||
                 (l.Kind is StoreyKind.Upper or StoreyKind.Attic && l.BaseM <= 0)) ||

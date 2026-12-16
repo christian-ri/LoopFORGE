@@ -11,9 +11,14 @@ public record BuildingCircuitVariant(CircuitObjective Objective, BuildingFloorRe
 public static class BuildingCircuitVariants
 {
     public static BuildingCircuitVariant[] Compare(FloorBuilding snapshot) =>
+        Compare(objective=>BuildingFloor.Calculate(snapshot with {CircuitObjective=objective}));
+
+    public static BuildingCircuitVariant[] Compare(BuildingHeatLoadResult loads,string storeyId) =>
+        Compare(objective=>BuildingFloor.DesignStorey(loads,storeyId,objective));
+
+    static BuildingCircuitVariant[] Compare(Func<CircuitObjective,BuildingFloorResult> design) =>
         Enum.GetValues<CircuitObjective>()
-            .Select(objective=>new BuildingCircuitVariant(objective,
-                BuildingFloor.Calculate(snapshot with {CircuitObjective=objective})))
+            .Select(objective=>new BuildingCircuitVariant(objective,design(objective)))
             .OrderBy(v=>v.UnroutedM2).ThenBy(v=>v.UnmetW).ThenBy(v=>v.TotalPipeM).ThenBy(v=>v.PeakPipeDropPa)
             .ToArray();
 }
