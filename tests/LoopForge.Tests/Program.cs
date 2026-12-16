@@ -59,6 +59,100 @@ internal static class Program
             Check(read.Site==project.Site && BuildingFloor.Calculate(read,false).Input.Site==dresden);
         });
 
+        Test("LOAD-04 Shared floors conserve transfer and separate roof, soil and exposed underside", () =>
+        {
+            FloorRoom Room(string id,double x,double t) =>
+                new(id,id,[new(x,0,4,4)],[],[],t,2.5,0,"Tile",.01,29,new(x,1));
+            var ground=Room("Lower",0,20);
+            var upper=Room("Upper",2,22);
+            var baseline=BuildingLayout.Default();
+            var layout=baseline with {Levels=[..baseline.Levels,new("U","Upper",StoreyKind.Upper,2.5,2.5)
+                {Draft=new([upper],[],null,new(0,0),null)}]};
+            var project=BuildingFloor.Empty("Overlap") with {Rooms=[ground],Layout=layout,InterstoreyU=.5,ExposedFloorU=.4};
+            var study=BuildingHeatLoad.Calculate(project);
+            var lower=study.Storeys[0].Study.Rooms.Single().Loss;
+            var top=study.Storeys[1].Study.Rooms.Single().Loss;
+            Near(lower.AdjacentW,-8,1e-10);
+            Near(top.AdjacentW,8,1e-10);
+            Near(lower.RoofW,8*30/project.Roof.Resistance,1e-8);
+            Near(lower.GroundW,16*12/project.Ground.Resistance,1e-8);
+            Near(top.RoofW,16*32/project.Roof.Resistance,1e-8);
+            Near(top.ExposedFloorW,102.4,1e-8);
+            Near(top.GroundW,0,1e-10);
+            foreach(var incomplete in new[]{project with {InterstoreyU=null}, project with {ExposedFloorU=null}})
+            {
+                try {BuildingHeatLoad.Calculate(incomplete);throw new Exception("Missing thermal value accepted.");}
+                catch(InvalidDataException e) {Check(e.Message.Contains("U-Wert",StringComparison.Ordinal));}
+            }
+            var directory=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+            try
+            {
+                BuildingExport.WriteHeatLoad(study,directory);
+                var reopened=EntryPoint.Parse<FloorBuilding>(File.ReadAllBytes(Path.Combine(directory,"building.lpfg")));
+                Near(BuildingHeatLoad.Calculate(reopened).RoomTargetsW,study.RoomTargetsW,1e-10);
+                Check(File.ReadAllText(Path.Combine(directory,"report.html")).Contains("Freier Boden"));
+            }
+            finally { if(Directory.Exists(directory))Directory.Delete(directory,true); }
+        });
+
+        Test("LOAD-05 Part-buried wall uses separate air and soil temperatures and rejects buried glazing", () =>
+        {
+            var box=new PlanBox(0,0,6,2);
+            var room=new FloorRoom("B","Basement",[box],[],[],20,2,0,"Tile",.01,29,new(0,1))
+                {Contour=RoomContour.Rectangle(box)};
+            var project=BuildingFloor.Empty("Slope");
+            var floor=project with {Rooms=[room]};
+            var plan=RoomWalls.Rebuild(floor);
+            string wallId=plan.Walls.Single(w=>w.Start.Y==0 && w.End.Y==0).Id;
+            plan=plan with {Walls=plan.Walls.Select(w=>w with {Terrain=w.Id==wallId?new(-3,1):new(-3,-3)}).ToArray()};
+            var groundRoom=room with {Id="G",Name="Ground",HeightM=2.5};
+            var layout=BuildingLayout.Default();
+            layout=layout with {Levels=[..layout.Levels,new("B","Basement",StoreyKind.Basement,-2,2)
+                {Draft=new([room],[],plan,new(0,0),null)}]};
+            project=project with {Rooms=[groundRoom],Layout=layout};
+            var loss=BuildingHeatLoad.Calculate(project).Storeys[0].Study.Rooms.Single().Loss;
+            Near(loss.SoilWallW,6*12/project.Wall.Resistance,1e-8);
+            Near(loss.WallW,26*30/project.Wall.Resistance,1e-8);
+            var obstructed=plan with {Openings=[new("W1",wallId,OpeningKind.Window,4,1,.6,1.1){SillM=1}]};
+            var levels=layout.Levels.Select(l=>l.Draft==null?l:l with {Draft=l.Draft with {Plan=obstructed}}).ToArray();
+            try
+            {
+                BuildingHeatLoad.Calculate(project with {Layout=layout with {Levels=levels}});
+                throw new Exception("A window below grade was accepted.");
+            }
+            catch(InvalidDataException e) {Check(e.Message.Contains("schneidet das Gelände"));}
+        });
+
+        Test("UFH-06 Disjoint polygon zones retain area, pitch and candidate constraints", () =>
+        {
+            var outline=new PlanBox(0,0,6,5);
+            var room=new FloorRoom("R","Room",[outline],[outline],[],20,2.5,.5,"Tile",.01,29,new(0,2));
+            FloorZone Zone(string id,FloorZoneKind kind,Point[] loop,string? roomId,double? pitch=null) =>
+                new(id,kind,RoomContour.Bounds(loop),roomId,pitch){Contour=loop};
+            var standard=Zone("A",FloorZoneKind.Heating,[new(0,0),new(4,0),new(4,1),new(1,1),new(1,3),new(0,3)],"R");
+            var edge=Zone("B",FloorZoneKind.Perimeter,RoomContour.Rectangle(new(4,0,2,1)),"R",.12);
+            var route=Zone("C",FloorZoneKind.Corridor,RoomContour.Rectangle(new(0,3,6,1)),null);
+            var noPipe=Zone("D",FloorZoneKind.Exclusion,RoomContour.Rectangle(new(0,4,2,1)),"R");
+            var draft=BuildingFloor.Empty("Zones") with {Rooms=[room]};
+            var plan=BuildingGeometry.FromLegacy(draft) with {Zones=[standard,edge,route,noPipe]};
+            var project=draft with {Plan=plan};
+            var pieces=BuildingGeometry.HeatingPieces(project,room);
+            Near(pieces.Sum(p=>p.Area.Area),8,1e-10);
+            Near(pieces.Where(p=>p.MaxPitchM==.12).Sum(p=>p.Area.Area),2,1e-10);
+            BuildingFloor.Preview(EntryPoint.Parse<FloorBuilding>(JsonSerializer.SerializeToUtf8Bytes(project,EntryPoint.Json)));
+            try
+            {
+                var overlap=Zone("Bad",FloorZoneKind.Exclusion,RoomContour.Rectangle(new(0,0,2,2)),"R");
+                BuildingFloor.Preview(project with {Plan=plan with {Zones=[..plan.Zones,overlap]}});
+                throw new Exception("Overlapping zones were accepted.");
+            }
+            catch(InvalidDataException e) {Check(e.Message.Contains("überlappen"));}
+            var variants=BuildingCircuitVariants.Compare(draft);
+            Check(variants.Length==3 && variants.Select(v=>v.Objective).Distinct().Count()==3);
+            Check(variants.All(v=>v.TotalPipeM>0 && v.PeakPipeDropPa<=draft.MaxDropKPa*1000));
+            Check(variants.SelectMany(v=>v.Study.Rooms.SelectMany(r=>r.Runs)).All(run=>run.LengthM<=draft.MaxLengthM));
+        });
+
         Test("GEO-05 Concave rooms yield exact area, shared wall segments and stable openings", () =>
         {
             FloorRoom Room(string id,Point[] points)

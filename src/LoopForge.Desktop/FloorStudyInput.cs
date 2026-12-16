@@ -61,7 +61,9 @@ internal sealed partial class Workspace
             var picked=await StorageProvider.OpenFolderPickerAsync(new(){Title="Ziel für den Ausgabeordner wählen"});
             if(picked.FirstOrDefault()?.TryGetLocalPath() is not string folder)return;
             string path=Path.Combine(folder,"LoopFORGE-Fußboden-"+DateTime.Now.ToString("yyyyMMdd-HHmmssfff"));
-            await Task.Run(()=>BuildingExport.Write(computed,path));
+            var loads=heatLoads;
+            if(!routed && loads!=null)await Task.Run(()=>BuildingExport.WriteHeatLoad(loads,path));
+            else await Task.Run(()=>BuildingExport.Write(computed,path));
             SetNote("Export abgeschlossen · "+path);
         }
         async Task<bool> ConfirmClose()
@@ -119,6 +121,9 @@ internal sealed partial class Workspace
             b.Children.Add(Box(Stack(10,T("Geschosse und Dach",17,Ink,true),
                 Note(string.Join(" · ",layout.Levels.OrderBy(l=>l.BaseM).Select(l=>$"{l.Name} {l.BaseM:+0.00;-0.00;0.00} m / {l.HeightM:N2} m"))),
                 ButtonFor("Gebäudeaufbau bearbeiten",async()=>await Try(EditLayout)))));
+            b.Children.Add(Box(Stack(8,T("Geschossdecken und frei liegende Böden",17,Ink,true),
+                Note($"Geschossdecke {model.InterstoreyU?.ToString("N3")??"offen"} · Boden gegen Außenluft {model.ExposedFloorU?.ToString("N3")??"offen"} W/(m²K)"),
+                ButtonFor("U-Werte bearbeiten",async()=>await Try(EditSlabs)))));
             b.Children.Add(Box(Stack(10,T("Heizsystem und Grenzen",17,Ink,true),Note(model.Origin),
                 ButtonFor("Heizsystem bearbeiten",async()=>await Try(EditBuilding)),
                 Note($"Außen {model.OutsideC:N1} °C · Erdreich {model.GroundC:N1} °C · Vorlauf / Rücklauf {model.FlowC:N1}/{model.ReturnC:N1} °C\n"+
@@ -166,6 +171,18 @@ internal sealed partial class Workspace
             fields.Children.Add(ButtonFor("Schicht hinzufügen",()=>Add(null)));
             foreach(var l in a.Layers)Add(l);
             await Form(label,fields,()=>{Change(update(new(name.Text??"",boundary(),layers.Select(l=>l()).OfType<Layer>().ToArray())));return Task.FromResult(true);});
+        }
+
+        async Task EditSlabs()
+        {
+            var fields=Stack(8,Note("Die Geschossdecke wird für angrenzende Räume mit unterschiedlichen Solltemperaturen benötigt. Der Boden gegen Außenluft gilt zum Beispiel für einen Überhang."));
+            var between=Entry(fields,"Geschossdecke · W/(m²K)",model.InterstoreyU?.ToString("G10"));
+            var exposed=Entry(fields,"Boden gegen Außenluft · W/(m²K)",model.ExposedFloorU?.ToString("G10"));
+            double? Read(TextBox value,string label)=>string.IsNullOrWhiteSpace(value.Text)?null:ParseNumber(value.Text,label);
+            await Form("U-Werte der horizontalen Bauteile",fields,()=>{
+                Change(model with {InterstoreyU=Read(between,"Geschossdecke"),ExposedFloorU=Read(exposed,"Boden gegen Außenluft")});
+                return Task.FromResult(true);
+            });
         }
 
         async Task EditBuilding()
@@ -357,19 +374,16 @@ internal sealed partial class Workspace
                 "partition"=>"Anfang und Ende der Teilwand im aktiven Raum wählen.",
                 "window" or "door" or "passage"=>"Erste Kante auf einer Wand wählen. Die zweite bleibt an derselben Wand.",
                 "room" or "reshape"=>"Raumecken der Reihe nach wählen. Startpunkt, Enter oder „Kontur schließen“ beendet die Kontur.",
-                "panel"=>"Gegenüberliegende Ecken der freien Verlegefläche wählen.",
-                "perimeter"=>"Zwei Ecken der Randzone wählen.",
-                "corridor"=>"Zwei Ecken der Zuleitungszone wählen. Die Breite muss Vor- und Rückläufe aufnehmen.",
-                "exclusion"=>"Zwei Ecken der Aussparung wählen.",
+                "panel" or "perimeter" or "corridor" or "exclusion"=>"Zonenecken rechtwinklig anklicken. Startpunkt oder Enter zum Schließen.",
                 _=>"Gegenüberliegende Raumecken wählen."};
             Rebuild();
         }
 
         async Task PlanClick(Point p)
         {
-            if(draw is "room" or "reshape")
+            if(IsPolygonTool)
             {
-                if(contourPoints.Count>=3 && p==contourPoints[0]){CloseContour();return;}
+                if(contourPoints.Count>=3 && p==contourPoints[0]){await FinishSketch();return;}
                 if(contourPoints.Contains(p))throw new InvalidDataException("Diesen Eckpunkt gibt es bereits.");
                 if(contourPoints.Count==100)throw new InvalidDataException("Kontur auf höchstens 100 Eckpunkte begrenzen.");
                 contourPoints.Add(p);
@@ -401,14 +415,6 @@ internal sealed partial class Workspace
                 await EditWall(wall,a,p,partition:mode=="partition");Rebuild();return;
             }
 
-            var rect=new PlanBox(Math.Min(a.X,p.X),Math.Min(a.Y,p.Y),Math.Abs(a.X-p.X),Math.Abs(a.Y-p.Y));
-            if(rect.Width<.1 || rect.Height<.1){Rebuild();SetNote("Zwei Ecken mit mindestens 10 cm Abstand in beiden Achsen wählen.",true);return;}
-            if(mode=="panel" && Room is {} room)
-            {
-                ReplaceRoom(room with {HeatingAreas=[..room.HeatingAreas,rect]});return;
-            }
-            if(mode is "corridor" or "perimeter" or "exclusion")
-            {await CreateZone(mode,rect);Rebuild();}
 
         }
     }

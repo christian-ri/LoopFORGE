@@ -41,7 +41,9 @@ The current floor workspace is planar. Storey base elevations give it a consiste
 
 The single-level flat study uses the existing screening entry point. The new polygon sketch supplies its exact axis-based footprint area and wall lengths. Orthogonal polygons project into the existing rectangular circuit planner. The planner excludes half the modeled wall thickness on the room side and then applies its existing pipe constraints. Diagonal polygon rooms can supply screening loads, while automatic circuits require orthogonal routable panels. A standalone physical partial wall can be displayed within a room. Circuits for that configuration remain blocked pending obstacle routing.
 
-The building calculator also blocks unresolved envelope cases including multiple storeys, pitched roofs, explicit wall terrain and open or low boundaries between separate rooms. This avoids applying thermal terms across a fictitious closed wall. The Bungalow remains a regression case for existing .lpfg projects.
+The standalone heating-load action uses the shared screening engine for supported flat-roof storeys and explicit sloping wall terrain. Pitched roofs, openings intersecting ground and open connections between different indoor setpoints produce actionable diagnostics. The circuit planner still limits automatic routing to the supported simple envelope. See [building calculations](engineering/building-calculation.md) for calculation boundaries. The Bungalow remains a regression case for existing .lpfg projects.
+
+The storey dialog orders entries from above to below and includes an elevation diagram. Selecting a storey in the diagram moves focus to its height field. In the plan, selecting a wall exposes the opening width, clear reveal height and lower and upper elevations relative to the finished floor.
 
 ## Target envelope contract
 

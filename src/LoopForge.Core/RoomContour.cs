@@ -56,6 +56,12 @@ public static class RoomContour
         return panels.Length<=20 && panels.All(p=>p.Width is >=.1 and <=100 && p.Height is >=.1 and <=100) ? panels : [];
     }
 
+    public static PlanBox Bounds(Point[] loop)
+    {
+        double x=loop.Min(p=>p.X),y=loop.Min(p=>p.Y);
+        return new(x,y,loop.Max(p=>p.X)-x,loop.Max(p=>p.Y)-y);
+    }
+
     public static Point[] Rectangle(PlanBox b) =>
         [new(b.X,b.Y), new(b.X+b.Width,b.Y), new(b.X+b.Width,b.Y+b.Height), new(b.X,b.Y+b.Height)];
 

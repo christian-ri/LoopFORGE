@@ -22,7 +22,7 @@ internal sealed class LeadRouting
     {
         this.building=building;
         plan=building.Plan!;
-        corridors=plan.Zones.Where(z=>z.Kind==FloorZoneKind.Corridor).Select(z=>z.Area).ToArray();
+        corridors=plan.Zones.Where(z=>z.Kind==FloorZoneKind.Corridor).SelectMany(z=>z.Regions).ToArray();
     }
     static Point At(Cell a)=>new(a.X*GridM,a.Y*GridM);
     static Cell Near(Point a)=>new((int)Math.Round(a.X/GridM),(int)Math.Round(a.Y/GridM));
@@ -56,7 +56,7 @@ internal sealed class LeadRouting
     {
         var usable=corridors.Concat(room.Outline).ToArray();
         var blocked=plan.Zones.Where(z=>z.Kind==FloorZoneKind.Exclusion&&(z.RoomId==null||z.RoomId==room.Id))
-            .Select(z=>z.Area).ToArray();
+            .SelectMany(z=>z.Regions).ToArray();
         var walls=plan.Walls.Select(w=>(Wall:w,Depth:plan.WallDepth(w)/2,
             Length:BuildingGeometry.Distance(w.Start,w.End),
             Doors:plan.Openings.Where(o=>o.WallId==w.Id && o.Kind==OpeningKind.Door).ToArray())).ToArray();

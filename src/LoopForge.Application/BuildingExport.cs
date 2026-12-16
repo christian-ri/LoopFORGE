@@ -7,7 +7,7 @@ using LoopForge.Exchange;
 
 namespace LoopForge.Application;
 
-public static class BuildingExport
+public static partial class BuildingExport
 {
     static Vertex At(Point p, double z = 0) => new(p.X,-p.Y,z);
     static string N(double n) => n.ToString("0.###",CultureInfo.InvariantCulture);
@@ -54,7 +54,8 @@ public static class BuildingExport
                     [At(BuildingGeometry.Along(wall,opening.OffsetM)),At(BuildingGeometry.Along(wall,opening.OffsetM+opening.WidthM))]));
             }
             foreach(var zone in plan.Zones)
-                traces.Add(new(zone.Id,$"LF_ZONE_{zone.Kind.ToString().ToUpperInvariant()}",BoxLine(zone.Area)));
+                traces.Add(new(zone.Id,$"LF_ZONE_{zone.Kind.ToString().ToUpperInvariant()}",
+                    zone.Contour is {} zoneLoop ? [..zoneLoop.Select(p=>At(p)),At(zoneLoop[0])] : BoxLine(zone.Area)));
         }
         foreach (var r in result.Rooms)
         {

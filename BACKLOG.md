@@ -1,15 +1,32 @@
 # LoopFORGE · prioritized implementation backlog
 
-**Baseline** · Reviewed against commit `f61184f` (0.6.0-preview.1) for Germany and Revit 2027. See the [milestone assessment](docs/planning-milestones.md) for functionality, acceptance criteria and dependencies. See the [engineering requirements](docs/requirements.md) and [verification](docs/verification.md) for existing reference coverage.
+The numbered order controls the next actionable increment. The detailed items below hold acceptance evidence and remaining dependencies. [Working state](DEVELOPMENT_STATE.md) records the current handoff.
 
-| Priority | Start here |
-| --- | --- |
-| [P0](#p0) | Make location and design inputs traceable. Validate the German room-load method and the read-only Revit workflow. |
-| [P1](#p1) | Preserve calibrated geometry, verify circuit constructability and connect emitters to a common hydraulic model. |
-| [P2](#p2) | Extend model acquisition, synchronization, visualization and downstream deliverables. |
-| [P3](#p3) | Expand optimization and operations. Signed distribution and release gates also apply to any supported preview. |
+| Step | Milestone | Current focus or gate |
+| --- | --- | --- |
+| 1 · P0 | Architecture | Keep building load, route variants and validation in the shared core. Continue extracting UI state only where it reduces duplication. |
+| 2 · P0 | UX | Complete inline diagnostics, shortcuts and consistent editing across the building workflow. |
+| 3 · P0 | Project integrity | Add atomic autosave and recoverable drafts against UX-02. Preserve revision and stale-file guards. |
+| 4 · P0 | Building model | LOAD-04 and LOAD-05 cover supported layered boundaries. Complete GEO-04 roof, dormer, unheated-space and complex surface contracts. |
+| 5 · P0 | Heating load | LOAD-01 must pass the independent German method references before making a DIN claim. |
+| 6 · P1 | Building authoring | Preserve calibrated documents, add storey duplication and validate IFC ingestion. |
+| 7 · P1 | Floor heating | UFH-06 covers disjoint polygon zones and screened variants. Expand to obstacles, joints, arbitrary boundaries and verified system curves. |
+| 8 · P1 | Heating surfaces | RAD-02 and THM-02 integrate reviewed floor, radiator, wall and ceiling emitters. |
+| 9 · P1 | Product database | PRD-02 and PRD-03 must retain authorized performance and stable provenance. |
+| 10 · P1 | Hydraulics | BAL-03, GEN-01 and HYD-06 cover real distribution, risers, manifolds, controls and settings. |
+| 11 · P1 | Optimization | OPT-02 needs transparent feasible alternatives and uncertainty. |
+| 12 · P2 | Revit | BIM-02 is a licensed Revit 2027 host gate. Native generation follows the validated read-only path. |
+| 13 · P2 | Visualization | VIS-02 and VIS-05 connect plan, 3D and network overlays with actionable diagnostics. |
+| 14 · P2 | Documentation | REP-03 and CON-03 govern dimensioned PDF and coordinated exchange and schedules. |
+| 15 · P2 | Renovation | Keep verified measurements and as-built revisions under COM-03. |
+| 16 · P3 | Distribution | REL-01 covers persistent signed installers, updates and compatibility. |
+| 17 · P3 | Verification | VAL-02, HYD-05 and BIM-02 require independent references, scale evidence and native host runs. |
+| 18 · P3 | Consolidation | Profile common projects, remove proven obsolete paths and add guided reference examples. |
 
 ## P0
+
+- [x] **LOAD-04 · Recover flat multi-storey heating-load screening.** Account for floor and ceiling overlap, paired transfers and exposed underside. Report a missing U-value at the affected room and preserve per-level results. Analytical check for an 8 m² overlap and 102.4 W exposed-floor loss.
+- [x] **LOAD-05 · Separate soil and air on sloped wall boundaries.** Use gross wall split, check glazing against terrain, keep each loss visible and retain the screening label. Analytical wall split and buried-window rejection.
 
 - [x] **GEO-05 · Sketch room polygons with shared walls and hosted openings.** Validate contour and adjacency, preserve wall attributes and expose snapping and material thickness. [Drawing workflow](docs/building-geometry.md).
 
@@ -30,6 +47,9 @@
 - [ ] **IP-02 · Resolve licensing and disclosure.** Owner and qualified reviewers decide the source licence, logo, fixture, documentation, contribution and dataset terms. Record actual disclosure dates, prior-art review and any escalation separately. Reconcile the [licence proposal](LICENSE), [register](docs/ip-register.md) and notices before a licensed release. Public repository visibility does not resolve these decisions.
 
 ## P1
+
+- [x] **UFH-06 · Draw disjoint orthogonal polygon zones and compare circuit candidates.** Share room drawing controls, allow touching boundaries, reject positive overlaps, retain the perimeter cap and compare three objectives with the same constraints.
+- [ ] **UFH-07 · Derive physically feasible zones and circuits for whole buildings.** Automatically propose perimeter and transit zones from verified boundaries and manifold access. Support arbitrary polygons, obstacle sweeps, real bends, different storeys and joint EN 1264 validation.
 
 - [x] **GEO-06 / VIS-05 · Chain levels and provide stable plan and building views.** Keep linked room heights and intentional overrides. Expose both 3D wall geometry and elevation.
 - [ ] **GEO-05 follow-up · Extend the circuit planner to general polygons and physical obstacles.** Test swept clearances around partial walls, diagonal contours and overlapping thermal boundaries. Check centreline dimensions against measured clear dimensions.

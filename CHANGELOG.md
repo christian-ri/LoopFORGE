@@ -1,5 +1,11 @@
 # Change log
 
+## 0.10.0-preview.1 · Storey heat loads and polygon heating zones
+
+- Restored heating-load screening for supported multi-storey flat-roof buildings, including signed shared floor and ceiling transfer and slope-aware exterior wall terms.
+- Added a standalone heat-load report, top-down storey editing and elevation preview, visible reveal dimensions and cached 3D projection.
+- Added disjoint orthogonal heating zone polygons and three bounded automatic layout objectives.
+
 ## 0.9.0-preview.1 · Room contours and building views
 
 - Added point-to-point room sketching, reference snapping, automatic shared and exterior walls and wall-hosted openings.

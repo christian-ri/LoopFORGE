@@ -50,6 +50,7 @@ public static partial class Engine
         loopforge manifold <zones.json> <new-network.json>
         loopforge slab <assembly.json> <new-study.json>
         loopforge building <building.lpfg|building.floor.json> <new-directory>
+        loopforge heatload <building.lpfg|building.floor.json> <new-directory>
         loopforge scope <network.json> <scope.json> <new-work.json>
         loopforge length <project.lpfg> <drawing.ifc|dxf> <curve-index> <pipe-id> <new-directory>
         loopforge route <drawing.ifc|dxf> <route.json> <new.ifc|dxf|json>
@@ -90,6 +91,13 @@ public static partial class Engine
         if (args is ["--help"] or ["-h"]) { Console.WriteLine(Usage); return 0; }
         try
         {
+            if (args is ["heatload",var heatInput,var heatOutput])
+            {
+                var study=BuildingHeatLoad.Calculate(Parse<FloorBuilding>(Read(heatInput)));
+                BuildingExport.WriteHeatLoad(study,Path.GetFullPath(heatOutput));
+                Console.WriteLine($"{study.Storeys.Length} storeys · {study.RoomTargetsW:N0} W · screening");
+                return 0;
+            }
             if (args is ["building", var buildingInput, var buildingOutput])
             {
                 var study = BuildingFloor.Calculate(Parse<FloorBuilding>(Read(buildingInput)));

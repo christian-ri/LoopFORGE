@@ -37,11 +37,18 @@ public record AssemblyInput(string Name, double BoundaryM2KW, Layer[] Layers)
 {
     public double Resistance => BoundaryM2KW + Layers.Sum(layer => layer.ThicknessM / layer.ConductivityWMK);
 }
+public enum CircuitObjective { Shortest, LowPressure, MaximumOutput }
 public record FloorBuilding(int SchemaVersion, string Name, string Origin, FloorRoom[] Rooms, RoomPartition[] Partitions,
     AssemblyInput Wall, AssemblyInput Roof, AssemblyInput Ground, double OpeningUw, double PartitionU,
     double OutsideC, double GroundC, double FlowC, double ReturnC, Point Manifold, double LeadDepthM,
     double MaxLengthM, double MaxDropKPa, double[] PitchM, Fluid Fluid)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public CircuitObjective CircuitObjective { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? InterstoreyU { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? ExposedFloorU { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ClimateLocation? Site { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -55,7 +62,11 @@ public record FloorBuilding(int SchemaVersion, string Name, string Origin, Floor
 }
 public record RoomLoss(double WallW, double OpeningsW, double RoofW, double GroundW, double AdjacentW, double AirW)
 {
-    public double LoadW => Math.Max(0, WallW + OpeningsW + RoofW + GroundW + AdjacentW + AirW);
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public double ExposedFloorW { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public double SoilWallW { get; init; }
+    public double LoadW => Math.Max(0, WallW + OpeningsW + RoofW + GroundW + AdjacentW + AirW + ExposedFloorW + SoilWallW);
 }
 public record FloorRun(string Id, string Room, PlanBox Panel, Circuit Coil, Point[] Supply, Point[] Return,
     double LengthM, double DesignFlowM3S, double PipeDropPa, double UsefulW, double DownW, double SurfaceC)
@@ -89,7 +100,7 @@ public static class BuildingFloor
         new("Ground floor over insulation", .21, [new("EPS", .10, .035), new("Concrete", .18, 2.1)]),
         1.35, 1.8, -10, 8, 35, 30, new(0, 0), .12, 100, 25, [.12,.15,.20], new(997,.00075,4180));
 
-    static void Check(FloorBuilding input)
+    internal static void Check(FloorBuilding input)
     {
         bool assembly(AssemblyInput a) => a.Layers.Length is > 0 and <= 20 && a.BoundaryM2KW is >= 0 and <= 2 &&
             a.Layers.All(l => Validation.Positive(l.ThicknessM) && Validation.Positive(l.ConductivityWMK)) &&
@@ -97,7 +108,9 @@ public static class BuildingFloor
         bool point(Point p) => p.X is >= -10000 and <= 10000 && p.Y is >= -10000 and <= 10000;
         bool box(PlanBox b) => point(new(b.X,b.Y)) && b.Width is >= .1 and <= 100 && b.Height is >= .1 and <= 100;
         bool disjoint(PlanBox[] rectangles) => rectangles.SelectMany((a, i) => rectangles.Skip(i + 1).Select(a.Overlap)).All(o => o < 1e-8);
-        if (input.SchemaVersion != 1 || string.IsNullOrWhiteSpace(input.Name) || input.Rooms.Length > 30 ||
+        if (input.SchemaVersion != 1 || string.IsNullOrWhiteSpace(input.Name) || input.Rooms.Length > 30 || !Enum.IsDefined(input.CircuitObjective) ||
+            input.InterstoreyU is double between && !(between is >=.01 and <=10) ||
+            input.ExposedFloorU is double exposed && !(exposed is >=.01 and <=10) ||
             !assembly(input.Wall) || !assembly(input.Roof) || !assembly(input.Ground) || !point(input.Manifold) ||
             !Temperature(input.OutsideC) || !Temperature(input.GroundC) || !Temperature(input.FlowC) || !Temperature(input.ReturnC) ||
             !(input.FlowC > input.ReturnC && input.ReturnC >= 5 && input.FlowC <= 60) ||
@@ -141,14 +154,22 @@ public static class BuildingFloor
         input.Underlay?.Validate();
     }
 
-    static RoomLoss Loss(FloorBuilding b, FloorRoom r)
+    static RoomLoss Loss(FloorBuilding b, FloorRoom r) =>
+        ScreeningLoss(b,r,0,r.FloorAreaM2,r.FloorAreaM2,0,0);
+
+    internal static RoomLoss ScreeningLoss(FloorBuilding b,FloorRoom r,double baseM,
+        double roofM2,double groundM2,double exposedM2,double verticalW)
     {
-        double area = r.FloorAreaM2;
-        var (wall,openings,adj)=BuildingGeometry.Transmission(b,r);
-        double outdoor = r.SetpointC - b.OutsideC;
-        return new(wall, openings,
-            area * outdoor / b.Roof.Resistance, area * (r.SetpointC - b.GroundC) / b.Ground.Resistance,
-            adj, .34 * area * r.HeightM * r.AirChangesPerHour * outdoor);
+        var (wall,openings,adjacent,soil)=BuildingGeometry.Transmission(b,r,baseM);
+        double outdoor=r.SetpointC-b.OutsideC;
+        if(exposedM2>1e-8 && b.ExposedFloorU==null)
+            throw new InvalidDataException($"„{r.Name}“ hat {exposedM2:N2} m² Boden gegen Außenluft. Unter Eingaben den U-Wert für diesen Boden ergänzen.");
+        return new(wall,openings,
+            roofM2*outdoor/b.Roof.Resistance,groundM2*(r.SetpointC-b.GroundC)/b.Ground.Resistance,
+            adjacent+verticalW,.34*r.FloorAreaM2*r.HeightM*r.AirChangesPerHour*outdoor)
+        {
+            SoilWallW=soil, ExposedFloorW=exposedM2*(b.ExposedFloorU??0)*outdoor
+        };
     }
 
     static Point[] Lead(Point manifold, Point access, Point endpoint)
@@ -209,7 +230,13 @@ public static class BuildingFloor
                         { CorridorRouted=pair!=null },pair?.Reserve));
             }
         }
-        var best=options.OrderBy(c=>Math.Max(0,requiredW-c.Run.UsefulW)).ThenBy(c=>c.Run.LengthM).FirstOrDefault();
+        double Miss(FloorRun run)=>Math.Max(0,requiredW-run.UsefulW);
+        var best=(b.CircuitObjective switch
+        {
+            CircuitObjective.LowPressure=>options.OrderBy(c=>Miss(c.Run)).ThenBy(c=>c.Run.PipeDropPa).ThenBy(c=>c.Run.LengthM),
+            CircuitObjective.MaximumOutput=>options.OrderByDescending(c=>c.Run.UsefulW).ThenBy(c=>c.Run.LengthM),
+            _=>options.OrderBy(c=>Miss(c.Run)).ThenBy(c=>c.Run.LengthM)
+        }).FirstOrDefault();
         best.Reserve?.Invoke();
         return best.Run;
     }

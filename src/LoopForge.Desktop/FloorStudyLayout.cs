@@ -1,4 +1,6 @@
+using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Layout;
 using LoopForge.Core;
 
 namespace LoopForge.Desktop;
@@ -12,7 +14,7 @@ internal sealed partial class Workspace
 
         Control LevelSelector()
         {
-            var levels=Layout.Levels.OrderBy(level=>level.BaseM).ToArray();
+            var levels=Layout.Levels.OrderByDescending(level=>level.BaseM).ToArray();
             var select=new ComboBox { ItemsSource=levels.Select(l=>$"{l.Name} · {l.BaseM:+0.00;-0.00;0.00} m").ToArray(),
                 SelectedIndex=Array.FindIndex(levels,l=>l.Id==levelId),MinWidth=185,IsEnabled=levels.Length>1 };
             select.SelectionChanged+=(_,_)=>{
@@ -25,10 +27,38 @@ internal sealed partial class Workspace
         {
             var current=Layout;
             var rows=Stack(8);
-            var levels=new List<(BuildingStorey Level, Func<BuildingStorey> Read)>();
+            var levels=new List<(BuildingStorey Level, Func<BuildingStorey> Read, TextBox Height)>();
+            var elevation=Stack(4);
             var chained=new CheckBox { Content="Geschosshöhen automatisch verketten",IsChecked=current.ChainElevations };
             var fields=Stack(12,Note("Das Erdgeschoss bleibt auf ±0,00 m. Folgegeschosse beginnen am oberen Abschluss des vorherigen Geschosses."),
-                chained,rows);
+                chained,Box(Stack(5,T("Gebäudeschnitt · Geschosshöhen",14,Ink,true),elevation),pad:10),rows);
+            chained.IsCheckedChanged+=(_,_)=>RefreshElevation();
+
+            void RefreshElevation()
+            {
+                elevation.Children.Clear();
+                BuildingLayout layout;
+                try
+                {
+                    layout=(current with {Levels=levels.Select(entry=>entry.Read()).ToArray(),
+                        ChainElevations=chained.IsChecked==true}).WithChainedElevations();
+                }
+                catch(FormatException)
+                {
+                    elevation.Children.Add(Note("Höhen vervollständigen."));
+                    return;
+                }
+                foreach(var level in layout.Levels.OrderByDescending(l=>l.BaseM))
+                {
+                    var editor=levels.Single(entry=>entry.Level.Id==level.Id).Height;
+                    var bar=ButtonFor($"{level.Name}   ·   {level.BaseM:+0.00;-0.00;0.00} m   ·   {level.HeightM:N2} m",
+                        ()=>editor.Focus());
+                    bar.Height=Math.Clamp(level.HeightM*14,28,64);
+                    bar.HorizontalAlignment=HorizontalAlignment.Stretch;
+                    bar.Background=B(level.Kind==StoreyKind.Basement?"#DFE8ED":level.Kind==StoreyKind.Ground?"#D6EDF0":"#E8F2F5");
+                    elevation.Children.Add(bar);
+                }
+            }
             void Add(BuildingStorey existing)
             {
                 var panel=Stack(6,T(existing.Kind switch {
@@ -40,15 +70,17 @@ internal sealed partial class Workspace
                 manual.IsVisible=existing.Kind!=StoreyKind.Ground && chained.IsChecked!=true;
                 chained.IsCheckedChanged+=(_,_)=>manual.IsVisible=existing.Kind!=StoreyKind.Ground && chained.IsChecked!=true;
                 panel.Children.Add(manual);
-                var height=NumberEntry(panel,"Geschosshöhe · m",existing.HeightM);
+                var height=Entry(panel,"Geschosshöhe · m",existing.HeightM.ToString("G10"));
+                height.TextChanged+=(_,_)=>RefreshElevation();
                 var row=Box(panel,pad:10);
                 levels.Add((existing,()=>existing with {Name=name.Text?.Trim()??"",
-                    BaseM=existing.Kind==StoreyKind.Ground?0:chained.IsChecked==true?existing.BaseM:baseLevel(),HeightM=height()}));
-                rows.Children.Add(row);
+                    BaseM=existing.Kind==StoreyKind.Ground?0:chained.IsChecked==true?existing.BaseM:baseLevel(),HeightM=ParseNumber(height.Text,"Geschosshöhe")},height));
+                if(existing.BaseM>0)rows.Children.Insert(0,row);
+                else rows.Children.Add(row);
                 if(existing.Kind!=StoreyKind.Ground && existing.Draft is not {Rooms.Length:>0} &&
                     existing.Draft?.Underlay==null && existing.Draft?.Plan is not {Zones.Length:>0})
                     panel.Children.Add(ButtonFor("Leeres Geschoss entfernen",()=>{
-                        levels.RemoveAll(entry=>entry.Level.Id==existing.Id);rows.Children.Remove(row);
+                        levels.RemoveAll(entry=>entry.Level.Id==existing.Id);rows.Children.Remove(row);RefreshElevation();
                     }));
             }
             void Insert(StoreyKind kind,string name)
@@ -58,10 +90,13 @@ internal sealed partial class Workspace
                     var existing=levels.Select(entry=>entry.Read()).ToArray();
                     double elevation=kind==StoreyKind.Basement?existing.Min(l=>l.BaseM)-2.5:existing.Max(l=>l.BaseM+l.HeightM);
                     Add(new("L-"+Guid.NewGuid().ToString("N")[..10],name,kind,elevation,2.5));
+                    RefreshElevation();
                 }
                 catch(FormatException e) { SetNote(e.Message,true); }
             }
-            foreach(var level in current.Levels.OrderBy(l=>l.BaseM))Add(level);
+            foreach(var level in current.Levels.Where(l=>l.BaseM>0).OrderBy(l=>l.BaseM))Add(level);
+            foreach(var level in current.Levels.Where(l=>l.BaseM<=0).OrderByDescending(l=>l.BaseM))Add(level);
+            RefreshElevation();
             fields.Children.Add(WrapPanelFor(ButtonFor("Keller hinzufügen",()=>Insert(StoreyKind.Basement,"Keller")),
                 ButtonFor("Obergeschoss hinzufügen",()=>Insert(StoreyKind.Upper,"Obergeschoss")),
                 ButtonFor("Dachgeschoss hinzufügen",()=>Insert(StoreyKind.Attic,"Dachgeschoss"))));
@@ -74,7 +109,7 @@ internal sealed partial class Workspace
             pitched.IsVisible=roof.SelectedIndex!=0;
             roof.SelectionChanged+=(_,_)=>pitched.IsVisible=roof.SelectedIndex!=0;
             fields.Children.Add(pitched);
-            fields.Children.Add(Note("Für mehrgeschossige und geneigte Gebäude sind thermische Hüllflächen erforderlich. Der Aufbau dient hier der Planerfassung."));
+            fields.Children.Add(Note("Flachdach-Geschosse können für eine Heizlastabschätzung ausgewertet werden. Für Dachschrägen fehlen noch die thermischen Dachflächen."));
             await Form("Geschosse und Dach",fields,()=>{
                 var kind=(RoofKind)roof.SelectedIndex;
                 double count=kind==RoofKind.Flat?0:dormers();

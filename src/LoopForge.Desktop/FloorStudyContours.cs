@@ -11,6 +11,15 @@ internal sealed partial class Workspace
         bool snap=true;
         int geometryMode;
 
+        bool IsPolygonTool => draw is "room" or "reshape" or "panel" or "perimeter" or "corridor" or "exclusion";
+
+        async Task FinishSketch()
+        {
+            if(draw is "room" or "reshape"){CloseContour();return;}
+            if(draw is not ("panel" or "perimeter" or "corridor" or "exclusion"))return;
+            await CreateZone(draw,RoomContour.Create(contourPoints));
+        }
+
         void CancelDrawing()
         {
             first=null;draw=null;openingWall=null;contourPoints.Clear();

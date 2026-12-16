@@ -16,7 +16,15 @@ internal sealed class BuildingCamera
 internal sealed class BuildingView : Control
 {
     readonly record struct Vertex(double X,double Y,double Z);
-    sealed record Face(Vertex[] Vertices,string Level,string Color);
+    sealed record Face(Vertex[] Vertices,string Level,IBrush Color);
+    sealed record ProjectedFace(APoint[] Points,IBrush Fill,Pen Stroke,double Depth);
+    static readonly IBrush BackgroundFill=Brush.Parse("#F5F8FB"), MutedFill=Brush.Parse("#E4EAEE");
+    static readonly IBrush SlabFill=Brush.Parse("#D8E9EB"), ExteriorFill=Brush.Parse("#D9E3EA"), InteriorFill=Brush.Parse("#ECF4F7");
+    static readonly IBrush WallTop=Brush.Parse("#B7CED8"), WallEnd=Brush.Parse("#C5D6DE");
+    static readonly Pen SelectedStroke=new(Brush.Parse("#4E788B"),.9), MutedStroke=new(Brush.Parse("#8397A5"),.9);
+    ProjectedFace[] projected=[];
+    double cachedAngle=double.NaN;
+    Rect projectedBounds;
     readonly List<Face> faces=[];
     readonly BuildingCamera camera;
     readonly bool elevation;
@@ -35,7 +43,7 @@ internal sealed class BuildingView : Control
             {
                 var outline=room.Contour is {} loop?new[]{loop}:room.Outline.Select(RoomContour.Rectangle);
                 foreach(var polygon in outline)
-                    faces.Add(new(polygon.Select(p=>new Vertex(p.X,p.Y,level.BaseM)).ToArray(),level.Id,"#D8E9EB"));
+                    faces.Add(new(polygon.Select(p=>new Vertex(p.X,p.Y,level.BaseM)).ToArray(),level.Id,SlabFill));
             }
             var plan=BuildingGeometry.FromLegacy(floor);
             foreach(var wall in plan.Walls.Where(w=>w.Form!=WallForm.OpenBoundary))
@@ -51,12 +59,12 @@ internal sealed class BuildingView : Control
                     if(to-from<1e-8||top-baseHeight<1e-8)return;
                     PlanPoint a=BuildingGeometry.Along(wall,from),b=BuildingGeometry.Along(wall,to);
                     Vertex V(PlanPoint p,int side,double z)=>new(p.X+side*dx,p.Y+side*dy,level.BaseM+z);
-                    string finish=category==WallCategory.Exterior?"#D9E3EA":"#ECF4F7";
+                    var finish=category==WallCategory.Exterior?ExteriorFill:InteriorFill;
                     foreach(int side in new[]{-1,1})
                         faces.Add(new([V(a,side,baseHeight),V(b,side,baseHeight),V(b,side,top),V(a,side,top)],level.Id,finish));
-                    faces.Add(new([V(a,-1,top),V(b,-1,top),V(b,1,top),V(a,1,top)],level.Id,"#B7CED8"));
-                    faces.Add(new([V(a,-1,baseHeight),V(a,1,baseHeight),V(a,1,top),V(a,-1,top)],level.Id,"#C5D6DE"));
-                    faces.Add(new([V(b,-1,baseHeight),V(b,1,baseHeight),V(b,1,top),V(b,-1,top)],level.Id,"#C5D6DE"));
+                    faces.Add(new([V(a,-1,top),V(b,-1,top),V(b,1,top),V(a,1,top)],level.Id,WallTop));
+                    faces.Add(new([V(a,-1,baseHeight),V(a,1,baseHeight),V(a,1,top),V(a,-1,top)],level.Id,WallEnd));
+                    faces.Add(new([V(b,-1,baseHeight),V(b,1,baseHeight),V(b,1,top),V(b,-1,top)],level.Id,WallEnd));
                 }
                 double former=0;
                 foreach(var opening in plan.Openings.Where(o=>o.WallId==wall.Id).OrderBy(o=>o.OffsetM))
@@ -87,36 +95,56 @@ internal sealed class BuildingView : Control
         };
     }
 
+    void ProjectFaces(double angle)
+    {
+        if(cachedAngle==angle)return;
+        cachedAngle=angle;
+        double cosine=Math.Cos(angle),sine=Math.Sin(angle),slope=elevation?0:.53;
+        double x0=double.PositiveInfinity,y0=double.PositiveInfinity,x1=double.NegativeInfinity,y1=double.NegativeInfinity;
+        projected=new ProjectedFace[faces.Count];
+        for(int i=0;i<faces.Count;i++)
+        {
+            var face=faces[i];
+            var points=new APoint[face.Vertices.Length];
+            double depth=0;
+            for(int j=0;j<points.Length;j++)
+            {
+                var vertex=face.Vertices[j];
+                double side=vertex.X*sine+vertex.Y*cosine;
+                double x=vertex.X*cosine-vertex.Y*sine,y=slope*side-vertex.Z;
+                points[j]=new(x,y);
+                depth+=side+slope*vertex.Z;
+                x0=Math.Min(x0,x);y0=Math.Min(y0,y);x1=Math.Max(x1,x);y1=Math.Max(y1,y);
+            }
+            bool selected=face.Level==levelId;
+            projected[i]=new(points,selected?face.Color:MutedFill,selected?SelectedStroke:MutedStroke,depth/points.Length);
+        }
+        // Keep equal-depth ordering for coplanar faces. Their outlines should not flicker on zoom.
+        projected=projected.OrderBy(face=>face.Depth).ToArray();
+        projectedBounds=new(x0,y0,x1-x0,y1-y0);
+    }
+
     public override void Render(DrawingContext c)
     {
-        c.FillRectangle(Brush.Parse("#F5F8FB"),new Rect(Bounds.Size));
+        c.FillRectangle(BackgroundFill,new Rect(Bounds.Size));
         if(faces.Count==0)return;
         double angle=elevation?Math.Round(camera.Angle/(Math.PI/2))*(Math.PI/2):camera.Angle;
-        double cosine=Math.Cos(angle),sine=Math.Sin(angle);
-        double slope=elevation?0:.53;
-        double Side(Vertex p)=>p.X*sine+p.Y*cosine;
-        APoint Project(Vertex p)=>new(p.X*cosine-p.Y*sine,slope*Side(p)-p.Z);
-        var points=faces.SelectMany(f=>f.Vertices).Select(Project).ToArray();
-        double minX=points.Min(p=>p.X),maxX=points.Max(p=>p.X),minY=points.Min(p=>p.Y),maxY=points.Max(p=>p.Y);
-        double scale=camera.Zoom*Math.Max(.1,Math.Min((Bounds.Width-60)/Math.Max(.1,maxX-minX),
-            (Bounds.Height-60)/Math.Max(.1,maxY-minY)));
-        APoint At(Vertex v)
-        {
-            var p=Project(v);
-            return new(Bounds.Width/2+(p.X-(maxX+minX)/2)*scale,Bounds.Height/2+(p.Y-(maxY+minY)/2)*scale);
-        }
-        foreach(var face in faces.OrderBy(f=>f.Vertices.Average(p=>Side(p)+slope*p.Z)))
+        ProjectFaces(angle);
+        double scale=camera.Zoom*Math.Max(.1,Math.Min((Bounds.Width-60)/Math.Max(.1,projectedBounds.Width),
+            (Bounds.Height-60)/Math.Max(.1,projectedBounds.Height)));
+        var centre=projectedBounds.Center;
+        double left=Bounds.Width/2-centre.X*scale,top=Bounds.Height/2-centre.Y*scale;
+        APoint At(APoint p)=>new(left+p.X*scale,top+p.Y*scale);
+        foreach(var face in projected)
         {
             var path=new StreamGeometry();
             using(var g=path.Open())
             {
-                g.BeginFigure(At(face.Vertices[0]),true);
-                foreach(var p in face.Vertices.Skip(1))g.LineTo(At(p));
+                g.BeginFigure(At(face.Points[0]),true);
+                for(int j=1;j<face.Points.Length;j++)g.LineTo(At(face.Points[j]));
                 g.EndFigure(true);
             }
-            var stroke=Brush.Parse(face.Level==levelId?"#4E788B":"#8397A5");
-            var fill=Brush.Parse(face.Level==levelId?face.Color:"#E4EAEE");
-            c.DrawGeometry(fill,new Pen(stroke,.9),path);
+            c.DrawGeometry(face.Fill,face.Stroke,path);
         }
     }
 }

@@ -213,9 +213,9 @@ internal sealed partial class Workspace
             toolset.Children.Add(Box(Stack(6,T("Fußbodenheizung",14,Ink,true),
                 WrapPanelFor(Tool("Verlegefläche","panel"),Tool("Randzone","perimeter"),Tool("Zuleitungszone","corridor"),
                     Tool("Aussparung","exclusion"),Tool("Verteiler","manifold"))),pad:9));
-            if(draw is "room" or "reshape")
+            if(IsPolygonTool)
             {
-                var close=ButtonFor("Kontur schließen",async()=>await Try(()=>{CloseContour();return Task.CompletedTask;}),true);
+                var close=ButtonFor("Kontur schließen",async()=>await Try(FinishSketch),true);
                 close.IsEnabled=contourPoints.Count>=3;
                 toolset.Children.Add(WrapPanelFor(close,ButtonFor("Letzten Punkt entfernen",()=>{
                     if(contourPoints.Count>0)contourPoints.RemoveAt(contourPoints.Count-1);Rebuild();
@@ -233,10 +233,14 @@ internal sealed partial class Workspace
             {
                 var type=modelPlan.WallTypes.Single(t=>t.Id==selected.TypeId);
                 var room=model.Rooms.Single(r=>r.Id==selected.RoomId);
+                var dimensions=Stack(4);
+                foreach(var opening in modelPlan.Openings.Where(o=>o.WallId==selected.Id).OrderBy(o=>o.OffsetM))
+                    dimensions.Children.Add(ButtonFor($"{OpeningLabel(opening.Kind)} · {opening.WidthM:N2} × {opening.HeightM:N2} m\n" +
+                        $"UK {opening.SillM:N2} m · OK {opening.SillM+opening.HeightM:N2} m",async()=>await Try(()=>SaveOpening(opening))));
                 toolset.Children.Add(Box(Stack(6,T($"{type.Assembly.Name}   ·   {selected.Id}",14,Ink,true),
                     Note($"{BuildingGeometry.Distance(selected.Start,selected.End):N2} m · {modelPlan.WallDepth(selected)*100:N1} cm dick"),
                     Note(selected.AdjacentId is {} other?$"{room.Name} ↔ {model.Rooms.Single(r=>r.Id==other).Name}":room.Name),
-                    selected.Terrain==null?new Panel():Note(ExposureText(selected,room)),
+                    selected.Terrain==null?new Panel():Note(ExposureText(selected,room)),dimensions,
                     type.Category==WallCategory.Exterior?ButtonFor("Geländekontakt",async()=>await Try(()=>EditTerrain(selected))):new Panel(),
                     WrapPanelFor(ButtonFor("Wand bearbeiten",async()=>await Try(()=>EditWall(room,selected.Start,selected.End,selected))),
                         ButtonFor("Öffnungen",async()=>await Try(()=>ManageOpenings(selected))),
@@ -257,7 +261,9 @@ internal sealed partial class Workspace
             bool confirmed=await Form("Verlegeflächen ersetzen",Note($"Verlegeflächen in „{room.Name}“ zurücksetzen."),
                 ()=>Task.FromResult(true),"Zurücksetzen");
             if(!confirmed)return;
-            ReplaceRoom(room with {HeatingAreas=[]});
+            var plan=PlanData;
+            Change(model with {Rooms=model.Rooms.Select(r=>r.Id==room.Id?r with {HeatingAreas=[]}:r).ToArray(),
+                Plan=plan with {Zones=plan.Zones.Where(z=>z.Kind!=FloorZoneKind.Heating||z.RoomId!=room.Id).ToArray()}});
             StartDraw("panel");
         }
 
@@ -329,8 +335,21 @@ internal sealed partial class Workspace
             fields.Children.Add(kind);
             var position=NumberEntry(fields,"Abstand vom Wandanfang · m",input.OffsetM);
             var width=NumberEntry(fields,"Breite · m",input.WidthM);
-            var height=NumberEntry(fields,"Höhe · m",input.HeightM);
-            var sill=NumberEntry(fields,"Brüstungshöhe · m",input.SillM);
+            var height=Entry(fields,"Lichte Laibungshöhe · m",input.HeightM.ToString("G10"));
+            var sill=Entry(fields,"Unterkante der Laibung über Fertigfußboden · m",input.SillM.ToString("G10"));
+            var head=Note("");
+            fields.Children.Add(head);
+            double ReadHeight()=>ParseNumber(height.Text,"Laibungshöhe");
+            double ReadSill()=>kind.SelectedIndex==(int)OpeningKind.Window?ParseNumber(sill.Text,"Unterkante"):0;
+            void UpdateHead()
+            {
+                try { head.Text=$"Oberkante der Laibung · {ReadSill()+ReadHeight():N2} m über Fertigfußboden"; }
+                catch(FormatException) {head.Text="Unterkante und Laibungshöhe vervollständigen.";}
+            }
+            height.TextChanged+=(_,_)=>UpdateHead();
+            sill.TextChanged+=(_,_)=>UpdateHead();
+            kind.SelectionChanged+=(_,_)=>UpdateHead();
+            UpdateHead();
             var thermal=Stack(5);
             var u=NumberEntry(thermal,"U-Wert · W/(m²K)",input.U);
             thermal.IsVisible=input.Kind!=OpeningKind.Passage;
@@ -339,8 +358,8 @@ internal sealed partial class Workspace
             await Form("Öffnung auf der Wand",fields,()=>{
                 var choice=(OpeningKind)kind.SelectedIndex;
                 Change(model with {Plan=plan with {Openings=[..plan.Openings.Where(o=>o.Id!=input.Id),
-                    input with {Kind=choice,OffsetM=position(),WidthM=width(),HeightM=height(),
-                        SillM=choice==OpeningKind.Window?sill():0,U=thermal.IsVisible?u():input.U}]}});
+                    input with {Kind=choice,OffsetM=position(),WidthM=width(),HeightM=ReadHeight(),
+                        SillM=ReadSill(),U=thermal.IsVisible?u():input.U}]}});
                 activeWall=input.WallId;return Task.FromResult(true);
             });
         }
@@ -368,27 +387,37 @@ internal sealed partial class Workspace
         }
 
         static string ZoneName(FloorZoneKind kind)=>kind switch
-        { FloorZoneKind.Corridor=>"Zuleitungszone",FloorZoneKind.Perimeter=>"Randzone",_=>"Aussparung" };
+        { FloorZoneKind.Corridor=>"Zuleitungszone",FloorZoneKind.Perimeter=>"Randzone",FloorZoneKind.Heating=>"Verlegefläche",_=>"Aussparung" };
 
-        async Task CreateZone(string mode,PlanBox box)
+        async Task CreateZone(string mode,Point[] contour)
         {
-            var kind=mode=="corridor"?FloorZoneKind.Corridor:mode=="perimeter"?FloorZoneKind.Perimeter:FloorZoneKind.Exclusion;
+            if(RoomContour.Panels(contour).Length==0)
+                throw new InvalidDataException("Für die Kreisplanung eine rechtwinklige Zone zeichnen. L- und U-Formen sind möglich.");
+            var kind=mode switch
+            {
+                "panel"=>FloorZoneKind.Heating,"corridor"=>FloorZoneKind.Corridor,"perimeter"=>FloorZoneKind.Perimeter,_=>FloorZoneKind.Exclusion
+            };
             var plan=PlanData;
-            string id=NewId("Z",plan.Zones.Select(z=>z.Id));
-            var fields=Stack(8,Note($"{box.Width:N2} × {box.Height:N2} m · {box.Area:N2} m²"));
-            Func<double>? pitch=kind==FloorZoneKind.Perimeter?NumberEntry(fields,"Maximaler Rohrabstand · cm",12):null;
-            await Form(ZoneName(kind),fields,()=>{
-                Change(model with {Plan=plan with {Zones=[..plan.Zones,new(id,kind,box,kind==FloorZoneKind.Corridor?null:roomId,
-                    pitch==null?null:pitch()/100)]}});
-                return Task.FromResult(true);
-            });
+            var zone=new FloorZone(NewId("Z",plan.Zones.Select(z=>z.Id)),kind,RoomContour.Bounds(contour),
+                kind==FloorZoneKind.Corridor?null:roomId) {Contour=contour};
+            void Save(double? pitch)
+            {
+                var draft=model with {Plan=plan with {Zones=[..plan.Zones,zone with {PitchM=pitch}]}};
+                BuildingFloor.Preview(draft);
+                CancelDrawing();
+                Change(draft);
+            }
+            if(kind!=FloorZoneKind.Perimeter){Save(null);return;}
+            var fields=Stack(8,Note($"{zone.AreaM2:N2} m²"));
+            var pitchInput=NumberEntry(fields,"Maximaler Rohrabstand · cm",12);
+            await Form(ZoneName(kind),fields,()=>{Save(pitchInput()/100);return Task.FromResult(true);});
         }
 
         async Task EditZones()
         {
             var plan=PlanData;
             var zones=plan.Zones;
-            var pick=new ComboBox {ItemsSource=zones.Select(z=>$"{ZoneName(z.Kind)} · {z.Id} · {z.Area.Area:N2} m²").ToArray(),SelectedIndex=0};
+            var pick=new ComboBox {ItemsSource=zones.Select(z=>$"{ZoneName(z.Kind)} · {z.Id} · {z.AreaM2:N2} m²").ToArray(),SelectedIndex=0};
             await Form("Zone entfernen",Stack(10,pick),()=>{
                 Change(model with {Plan=plan with {Zones=zones.Where(z=>z.Id!=zones[pick.SelectedIndex].Id).ToArray()}});
                 return Task.FromResult(true);

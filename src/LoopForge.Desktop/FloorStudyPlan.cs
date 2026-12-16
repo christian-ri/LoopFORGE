@@ -135,7 +135,8 @@ internal sealed class FloorStudyPlan : Control
         var edges=study.Rooms.SelectMany(room=>room.Input.Contour is {} loop?RoomContour.Edges(loop):
             room.Input.Outline.SelectMany(b=>RoomContour.Edges(RoomContour.Rectangle(b))));
         if(study.Input.Plan is {} plan)
-            edges=edges.Concat(plan.Walls.Select(w=>(w.Start,w.End)));
+            edges=edges.Concat(plan.Walls.Select(w=>(w.Start,w.End)))
+                .Concat(plan.Zones.SelectMany(z=>RoomContour.Edges(z.Contour??RoomContour.Rectangle(z.Area))));
         if(backdrop?.Source is {Curves:{} curves} source)
         {
             PlanPoint Transform(PlanPoint v)=>new(source.Origin.X+v.X*source.Scale,source.Origin.Y+v.Y*source.Scale);
@@ -249,8 +250,10 @@ internal sealed class FloorStudyPlan : Control
         }
         foreach(var zone in study.Input.Plan?.Zones??[])
         {
-            string fill=zone.Kind switch { FloorZoneKind.Corridor=>"#6079BDD6", FloorZoneKind.Exclusion=>"#57808B99",_=>"#70FFBA64" };
-            c.DrawRectangle(BrushFor(fill),null,RectFor(zone.Area));
+            string fill=zone.Kind switch { FloorZoneKind.Corridor=>"#6079BDD6",FloorZoneKind.Exclusion=>"#57808B99",
+                FloorZoneKind.Heating=>"#465BA992",_=>"#70FFBA64" };
+            if(zone.Contour is {} loop)c.DrawGeometry(BrushFor(fill),null,Stroke(loop,true));
+            else c.DrawRectangle(BrushFor(fill),null,RectFor(zone.Area));
         }
         foreach(var room in study.Rooms)
         foreach(var box in room.UnroutedAreas)
