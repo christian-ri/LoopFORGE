@@ -15,9 +15,11 @@ namespace LoopForge.Desktop;
 
 internal sealed partial class Workspace
 {
-    internal sealed partial class FloorStudyWindow : Window
+    internal sealed partial class FloorStudyWindow : UserControl
     {
+        readonly Workspace owner;
         FloorBuilding model, project, savedModel;
+        readonly Dictionary<string,BuildingFloorResult> storeyDesigns=new(StringComparer.Ordinal);
         string levelId=BuildingLayout.GroundId;
         readonly EditHistory<FloorBuilding> history=new();
         BuildingFloorResult? result, geometry;
@@ -28,7 +30,7 @@ internal sealed partial class Workspace
         string? draw;
         bool busy, dirty, leads;
         int view;
-        const int InputView=0, PlanView=1, LoadsView=2, OverviewView=3, RoomView=4, GraphView=5;
+        const int InputView=0, PlanView=1, LoadsView=2, OverviewView=3, RoomView=4, GraphView=5, SurfacesView=6, OptimizeView=7, ReviewView=8;
         bool routed;
         readonly Dictionary<string,PlanViewport> viewports=new(StringComparer.Ordinal);
         PlanViewport viewport
@@ -42,34 +44,22 @@ internal sealed partial class Workspace
 
         string? location;
         string note="Standort und Aufbauten prüfen. Danach den Grundriss erfassen.";
-        TextBlock footer=T("",13,Muted);
+
         FloorRoom? Room=>model.Rooms.FirstOrDefault(r=>r.Id==roomId);
         BuildingFloorResult Plan=>result??(geometry??=BuildingFloor.Preview(model));
 
-        public FloorStudyWindow(FloorBuilding input,string? existingPath=null,string? existingHash=null,bool configureLayout=false)
+        public FloorStudyWindow(Workspace owner,FloorBuilding input,string? existingPath=null,string? existingHash=null)
         {
+            this.owner=owner;geometryMode=owner.studioGeometryMode;
             input.Layout?.Validate();
             model=project=savedModel=input;
             RefreshUnderlay(input.Underlay);roomId=model.Rooms.LastOrDefault()?.Id;
             location=existingPath!=null && ProjectFormat.IsCurrent(existingPath)?existingPath:null;
             savedHash=location==null?null:existingHash;
-            Title="LoopFORGE · Fußbodenplanung";
-            Width=1320;Height=844;MinWidth=1060;MinHeight=680;Background=B(Paper);
-            WindowStartupLocation=WindowStartupLocation.CenterOwner;
+            view=OverviewView;
+            HorizontalContentAlignment=HorizontalAlignment.Stretch;
+            VerticalContentAlignment=VerticalAlignment.Stretch;
             Rebuild();
-            if(configureLayout)Opened+=async (_,_)=>await Try(EditLayout);
-            Closing+=async (_,e)=>{
-                if(!dirty && !busy)return;
-                e.Cancel=true;
-                if(busy)return;
-                await Try(async()=>{
-                    if(await ConfirmClose())
-                    {
-                        dirty=false;
-                        Avalonia.Threading.Dispatcher.UIThread.Post(Close);
-                    }
-                });
-            };
             KeyDown+=(_,e)=>{
                 if(e.Key==Key.Escape && draw!=null){CancelDrawing();Rebuild();e.Handled=true;}
                 if(e.Key==Key.Enter && IsPolygonTool){_=Try(FinishSketch);e.Handled=true;}
@@ -78,7 +68,19 @@ internal sealed partial class Workspace
                 if(e.Key is Key.Z or Key.Y){Restore(e.Key==Key.Y || e.KeyModifiers.HasFlag(KeyModifiers.Shift));e.Handled=true;}
                 if(e.Key==Key.S){_=Try(SaveStudy);e.Handled=true;}
             };
-            Closed+=(_,_)=>reference?.Dispose();
+
+        }
+
+        public bool Busy=>busy;
+        public bool Dirty=>dirty;
+        public Task<bool> LeaveStudy()=>busy?Task.FromResult(false):dirty?ConfirmClose():Task.FromResult(true);
+        public void Release()=>reference?.Dispose();
+        public void SaveFromShell()=>_=Try(SaveStudy);
+        public void UndoFromShell(bool forward)=>Restore(forward);
+        public void BeginImport()
+        {
+            Navigate(PlanView);
+            _=Try(OpenUnderlay);
         }
 
         internal async Task Verify(string folder)
@@ -183,14 +185,19 @@ internal sealed partial class Workspace
             SwitchLevel(BuildingLayout.GroundId);
             if(result?.Rooms.Length!=7 || heatLoads.Storeys.Length!=2)
                 throw new InvalidDataException("Changing floor discarded the calculated heat load.");
+            SwitchLevel("UG");
+            await Calculate(true);
+            if(storeyDesigns["UG"].Rooms.Sum(room=>room.Runs.Length)==0)
+                throw new InvalidDataException("A routable basement did not receive heating circuits.");
+            view=SurfacesView;Rebuild();await Capture("building-surfaces");
+            SwitchLevel(BuildingLayout.GroundId);
             view=LoadsView;Rebuild();await Capture("building-storey-loads");
             dirty=false;
         }
 
         void SetNote(string s,bool error=false)
         {
-            note=s;footer.Text=s;footer.Foreground=B(error?"#9C3E21":Muted);
-            ToolTip.SetTip(footer,s);
+            note=s;owner.Tell(s,error);
         }
         async Task Try(Func<Task> action)
         {
@@ -207,6 +214,7 @@ internal sealed partial class Workspace
             var updated=next.Layout?.Merge(project,next,levelId)??next;
             RefreshUnderlay(next.Underlay);
             history.Record(project);
+            storeyDesigns.Clear();
             ApplyRevision(updated,next,validated);
             note="Eingaben geändert. Heizlast und Kreise neu berechnen.";
             Rebuild();
@@ -223,7 +231,8 @@ internal sealed partial class Workspace
             var cached=heatLoads;
             LoadProjection(project,id);
             heatLoads=cached;
-            result=cached?.Storeys.Single(l=>l.Id==levelId).Study;
+            routed=storeyDesigns.TryGetValue(id,out var design);
+            result=design??cached?.Storeys.Single(l=>l.Id==levelId).Study;
             Rebuild();
         }
 
@@ -251,6 +260,7 @@ internal sealed partial class Workspace
         {
             if(busy || history.Move(project,forward) is not {} snapshot)return;
             string? selected=roomId;
+            storeyDesigns.Clear();
             LoadProjection(snapshot,levelId);
             if(model.Rooms.Any(r=>r.Id==selected))roomId=selected;
             note=forward?"Änderung wiederhergestellt.":"Änderung rückgängig gemacht.";
@@ -262,82 +272,52 @@ internal sealed partial class Workspace
             roomId=id;CancelDrawing();Rebuild();
         }
 
+        void Navigate(int target)
+        {
+            if(busy)return;
+            view=target;CancelDrawing();Rebuild();
+        }
+
         void Rebuild()
         {
-            footer=T(note,13,Muted);
-            ToolTip.SetTip(footer,note);
-            var heading=Stack(4,T(model.Name+(dirty?"  •":""),22,Ink,true),T("Fußbodenplanung    ·    Vorplanung mit editierbaren Annahmen",12,Muted));
-            var undo=ButtonFor("Rückgängig",()=>Restore(false));
-            var redo=ButtonFor("Wiederholen",()=>Restore(true));
-            undo.IsEnabled=history.CanUndo;redo.IsEnabled=history.CanRedo;
-            var buttons=Row(undo,redo,
-                ButtonFor("Öffnen",async()=>await Try(Open)),
-                ButtonFor("Speichern",async()=>await Try(SaveStudy)),
-                ButtonFor("Exportieren",async()=>await Try(ExportStudy)));
-            ((Button)buttons.Children[^1]).IsEnabled=result!=null;
-            buttons.Spacing=6;
-            var header=GridOf("*,Auto",heading,buttons);
-            header.Margin=new(20,14);
-            var tabs=Row();
-            foreach(var (label,i) in new[]{"Eingaben","Grundriss","Heizlast","Übersicht","Raumdetails","Hydraulik"}.Select((x,i)=>(x,i)))
-            {
-                var tab=ButtonFor(label,()=>{view=i;CancelDrawing();Rebuild();});
-                if (i==view)tab.Background=B("#DFF1F3");
-                tabs.Children.Add(tab);
-            }
-            var level=model.Layout?.Levels.FirstOrDefault(l=>l.Id==levelId);
-            var sub=GridOf("*,Auto",tabs,T($"{(level==null?"":level.Name+"   ·   ")}{model.OutsideC:N0} °C außen   ·   {model.FlowC:N0}/{model.ReturnC:N0} °C Heizwasser",13,Muted));
-            sub.Margin=new(20,4,20,12);
-            var body=view switch
-            {
-                InputView=>Settings(),
-                PlanView=>DrawingWorkspace(),
-                LoadsView=>LoadWorkspace(),
-                OverviewView=>GridOf("*,350",GeometryPane(),new ScrollViewer { Content=RoomOverview() }),
-                RoomView=>Overview(),
-                _=>Graph()
-            };
-            body.Margin=new(20,0,20,12);
-            var surface=Vertical("Auto,Auto,*,Auto",header,sub,body,Box(footer,pad:10));
-            surface.Background=B(Paper);
-            Content=surface;
+            owner.Title=project.Name+" · LoopFORGE";
+            owner.Tell(note);
+            Content=BuildStudio();
         }
 
         async Task Calculate(bool circuits)
         {
-            if(model.Site==null){view=InputView;Rebuild();SetNote("Standort und Quelle der Auslegungstemperatur zuerst angeben.",true);return;}
+            if(project.Site==null)
+            {
+                view=InputView;Rebuild();SetNote("Auslegungs-Außentemperatur unter Standort und Klima erfassen.",true);return;
+            }
             if(model.Rooms.Length==0 && (project.Layout?.Levels.Length??1)==1)
-            {view=PlanView;Rebuild();SetNote("Zuerst mindestens einen Raum einzeichnen.",true);return;}
-            SetNote(circuits?"Heizlast, Verlegung und Hydraulik werden berechnet …":"Heizlast wird berechnet …");
-            var input=model;
+            {
+                view=PlanView;Rebuild();SetNote("Zuerst mindestens einen Raum einzeichnen.",true);return;
+            }
+            string level=levelId;
             var snapshot=project;
+            SetNote(circuits?"Heizkreise für "+ActiveLevel.Name+" werden ausgelegt …":"Gebäudeheizlast wird berechnet …");
+            var loads=heatLoads??await Task.Run(()=>BuildingHeatLoad.Calculate(snapshot));
+            if(!ReferenceEquals(snapshot,project))return;
+            heatLoads=loads;
             if(circuits)
             {
-                if(BuildingFloor.NeedsEnvelope(snapshot))
-                {
-                    SetNote("Heizlast ist für unterstützte Gebäude verfügbar. Kreisauslegung mit getrennten Geschossverteilern und komplexen Grenzen folgt separat.",true);
-                    return;
-                }
-                var calculated=await Task.Run(()=>BuildingFloor.Calculate(input,true));
-                if(!ReferenceEquals(input,model))return;
-                result=calculated;
+                var design=await Task.Run(()=>BuildingFloor.DesignStorey(loads,level));
+                if(!ReferenceEquals(snapshot,project)||level!=levelId)return;
+                storeyDesigns[level]=design;
+                result=design;routed=true;
+                int count=design.Rooms.Sum(r=>r.Runs.Length);
+                note=count==0?"Für dieses Geschoss wurde kein zulässiger Kreis gefunden. Verlegefläche, Temperaturen und Anbindungen prüfen.":
+                    design.Hydraulics==null?"Kreise gezeichnet. Der hydraulische Nachweis dieses Geschosses steht aus.":
+                    $"{count} Kreise für {ActiveLevel.Name} berechnet. Anbindungen und Deckung im Plan prüfen.";
             }
             else
             {
-                var calculated=await Task.Run(()=>BuildingHeatLoad.Calculate(snapshot));
-                if(!ReferenceEquals(snapshot,project))return;
-                heatLoads=calculated;
-                result=calculated.Storeys.Single(l=>l.Id==levelId).Study;
+                routed=storeyDesigns.TryGetValue(level,out var preserved);
+                result=preserved??loads.Storeys.Single(l=>l.Id==level).Study;
+                note="Heizlastabschätzung aktuell. Unter Heizflächen folgt die Auslegung für das gewählte Geschoss.";
             }
-            routed=circuits;
-            if(circuits && result.Network==null && result.Rooms.Any(r=>r.Runs.Length>0))
-                note="Die Anzahl der Kreise liegt über der Grenze für den Hydraulikgraphen.";
-            else note=circuits?model.Plan?.Zones.Any(z=>z.Kind==FloorZoneKind.Corridor)==true
-                ?"Kreise mit Trassenprüfung berechnet. Nicht anschließbare Flächen sind in den Raumdetails markiert."
-                :"Flächenkreise mit schematischen Anbindungen berechnet. Zuleitungszonen ergänzen."
-                :BuildingFloor.NeedsEnvelope(project)
-                    ?"Heizlast berechnet. Geschoss im Grundriss auswählen oder Heizlastbericht exportieren."
-                    :"Raumheizlast berechnet. „Kreise auslegen“ ergänzt Verlegung, Deckung und Druckverluste.";
             Rebuild();
         }
 
@@ -346,7 +326,7 @@ internal sealed partial class Workspace
             var plan=new FloorStudyPlan(Plan,roomId,reference,leads,viewport)
             {
                 Marker=first,ContourDraft=[..contourPoints],SnapEnabled=snap,
-                Tool=draw,OpeningHost=openingWall,SelectedWall=activeWall
+                Tool=draw,OpeningHost=openingWall,SelectedWall=activeWall,ShowHeatingLoad=view==LoadsView && heatLoads!=null && loadOverlay
             };
             plan.SelectRoom=id=>{activeWall=null;Select(id);};
             plan.SelectWall=id=>{
@@ -356,16 +336,17 @@ internal sealed partial class Workspace
             return plan;
         }
 
-        Control Overview() =>
-            GridOf("*,365",GeometryPane(),Box(new ScrollViewer{Content=Details()},pad:0));
+        Control Overview() => WithInspector(GeometryPane(),Details());
 
         async Task CompareCircuits()
         {
-            var input=model;
-            if(input.Site==null)return;
+            var input=project;
+            string level=levelId;
+            if(input.Site==null){SetNote("Standort und Klima zuerst eingeben.",true);return;}
             SetNote("Verlegevarianten werden berechnet …");
-            var variants=await Task.Run(()=>BuildingCircuitVariants.Compare(input));
-            if(!ReferenceEquals(input,model))return;
+            var loads=heatLoads??await Task.Run(()=>BuildingHeatLoad.Calculate(input));
+            var variants=await Task.Run(()=>BuildingCircuitVariants.Compare(loads,level));
+            if(!ReferenceEquals(input,project)||level!=levelId)return;
             string Label(CircuitObjective objective)=>objective switch
             {
                 CircuitObjective.LowPressure=>"Geringer Rohrdruckverlust",
@@ -378,7 +359,9 @@ internal sealed partial class Workspace
             await Form("Verlegevarianten",Stack(9,Note("Die Varianten verwenden dieselben Verlege-, Rand-, Zuleitungs- und Aussparungszonen. Die Werte stammen aus dem gleichen Rechenmodell."),
                 choice,Stack(5,labels.Select(label=>Note(label)).ToArray())),()=>{
                 var picked=variants[choice.SelectedIndex];
-                Change(input with {CircuitObjective=picked.Objective});
+                Change(model with {CircuitObjective=picked.Objective});
+                heatLoads=loads with {Input=project};
+                storeyDesigns[level]=picked.Study;
                 result=picked.Study;routed=true;
                 note=Label(picked.Objective)+" · Variante übernommen";
                 Rebuild();
@@ -386,24 +369,24 @@ internal sealed partial class Workspace
             });
         }
 
+        bool loadOverlay=true, sortRoomsByName;
         Control LoadWorkspace()
         {
-            var calculate=ButtonFor("Heizlast berechnen",async()=>await Try(()=>Calculate(false)),true);
-            var circuits=ButtonFor("Kreise auslegen",async()=>await Try(()=>Calculate(true)),result!=null);
-            circuits.IsEnabled=result!=null && !BuildingFloor.NeedsEnvelope(project);
-            var variants=ButtonFor("Varianten vergleichen",async()=>await Try(CompareCircuits));
-            variants.IsEnabled=circuits.IsEnabled;
-            var top=Box(Stack(8,T("Raumheizlast · Abschätzung",18,Ink,true),
-                Note(model.Site is {} site?$"{site.Municipality} · {model.OutsideC:N1} °C · {site.Reference}":
-                    "Auslegungs-Außentemperatur zuerst unter Eingaben erfassen."),
-                WrapPanelFor(calculate,circuits,variants),
-                BuildingFloor.NeedsEnvelope(project)?Note("Die Heizlast prüft die Geschoss- und Hüllflächen. Der Kreisentwurf unterstützt die einfache Gebäudegeometrie."):new Panel()));
-            return GridOf("*,370",GeometryPane(),Vertical("Auto,*",top,new ScrollViewer { Content=RoomOverview() }));
+            var top=Stack(9,T("Heizlastabschätzung",17,Ink,true),
+                Note(model.Site is {} site?$"{site.Municipality} · {model.OutsideC:N1} °C\n{ClimateSource(site)}":
+                    "Auslegungs-Außentemperatur unter Standort und Klima erfassen."));
+            var overlay=new CheckBox{Content="Heizlast je Fläche im Plan",IsChecked=loadOverlay};
+            overlay.IsCheckedChanged+=(_,_)=>{loadOverlay=overlay.IsChecked==true;Rebuild();};
+            var sort=StudioAction(sortRoomsByName?"Nach Heizlast sortieren":"Nach Raumname sortieren",()=>{
+                sortRoomsByName=!sortRoomsByName;Rebuild();
+            });
+            var legend=loadOverlay && heatLoads!=null?Note("Planfarben · <25, 25–45, 45–65 und ab 65 W/m²"):new TextBlock();
+            return WithInspector(GeometryPane(),Stack(12,top,overlay,legend,sort,RoomOverview(true),Details()));
         }
 
         static StackPanel Pad(StackPanel c){c.Margin=new(15);return c;}
 
-        Control RoomOverview()
+        Control RoomOverview(bool loadOrder=false)
         {
             var body=Pad(Stack(11,T("Gebäude",17,Ink,true)));
             var computed=result;
@@ -413,10 +396,10 @@ internal sealed partial class Workspace
                 if(heatLoads is {Storeys.Length:>1} all)
                     body.Children.Add(Note($"Gebäude {all.RoomTargetsW/1000:N2} kW · Summe der Raumziele · {all.Storeys.Length} Geschosse"));
                 int count=computed.Rooms.Sum(r=>r.Runs.Length);
-                bool circuitScope=BuildingFloor.NeedsEnvelope(project);
+                bool circuitScope=!routed;
                 var stats=GridOf("*,*",Stack(3,T($"{load/1000:N2} kW",24,Ink,true),T("Heizlast des Geschosses",12,Muted)),
                     Stack(3,T(count==0?"–":$"{count} Kreise",22,Blue,true),
-                        T(count==0?(circuitScope?"Kreisplanung separat":"Kreise auslegen"):$"{computed.Rooms.Sum(r=>r.Runs.Sum(c=>c.LengthM)):N0} m Rohr",12,Muted)));
+                        T(count==0?(circuitScope?"Heizflächen öffnen":"Keine verlegten Kreise"):$"{computed.Rooms.Sum(r=>r.Runs.Sum(c=>c.LengthM)):N0} m Rohr",12,Muted)));
                 body.Children.Add(Box(stats,"#EEF6F8",12,false));
                 if(routed)
                 {
@@ -430,10 +413,10 @@ internal sealed partial class Workspace
                 }
             }
             body.Children.Add(T($"{model.Rooms.Length} Räume    ·    {Plan.Rooms.Sum(r=>r.AreaM2):N1} m²",13,Muted));
-            foreach(var item in Plan.Rooms)
+            foreach(var item in loadOrder?(sortRoomsByName?Plan.Rooms.OrderBy(r=>r.Input.Name):Plan.Rooms.OrderByDescending(r=>r.DesignLoadW)):Plan.Rooms.AsEnumerable())
             {
                 var r=item.Input;
-                var entry=ButtonFor("",()=>{if(view is LoadsView or OverviewView)view=RoomView;Select(r.Id);});
+                var entry=ButtonFor("",()=>{if(view==OverviewView)view=RoomView;Select(r.Id);});
                 entry.Content=GridOf("*,100",Stack(4,T(r.Name,13,Ink,true),T($"{item.AreaM2:N1} m²   ·   {r.SetpointC:N0} °C",12,Muted)),
                     Stack(4,T(computed==null?"–":$"{item.DesignLoadW:N0} W",13,Ink,true),
                         T(!routed?"":$"{item.CombinedReserveW:+0;-0;0} W Reserve",11,item.CombinedReserveW<-.5?"#A53E20":Blue,true)));

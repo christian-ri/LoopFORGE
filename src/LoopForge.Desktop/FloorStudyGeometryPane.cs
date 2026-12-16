@@ -15,7 +15,7 @@ internal sealed partial class Workspace
             var modes=WrapPanelFor(ViewButton("Grundriss",0),ViewButton("3D",1),ViewButton("Außenansicht",2));
             Button ViewButton(string label,int mode)=>ButtonFor(label,()=>{
                 if(mode!=geometryMode)CancelDrawing();
-                geometryMode=mode;Rebuild();
+                geometryMode=mode;owner.studioGeometryMode=mode;owner.SaveStudioPreferences();Rebuild();
             },geometryMode==mode);
             var options=Row();
             Control canvas;

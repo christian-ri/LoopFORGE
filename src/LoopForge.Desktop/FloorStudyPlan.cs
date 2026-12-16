@@ -46,6 +46,7 @@ internal sealed class FloorStudyPlan : Control
     public PlanPoint? Marker { get; init; }
     public PlanPoint[] ContourDraft { get; init; }=[];
     public bool SnapEnabled { get; init; }
+    public bool ShowHeatingLoad { get; init; }
     public string? Tool { get; init; }
     public string? OpeningHost { get; init; }
     public string? SelectedWall { get; init; }
@@ -244,6 +245,10 @@ internal sealed class FloorStudyPlan : Control
         {
             bool active=selected==room.Input.Id;
             var fill=active ? backdrop!=null?"#A6BCE7E8":"#CDE9E9" : backdrop!=null?"#59D3EBEE":"#E3EDF4";
+            if(ShowHeatingLoad)fill=(room.DesignLoadW/Math.Max(.01,room.AreaM2)) switch
+            {
+                >=65=>"#EBC0A3",>=45=>"#EFDAA7",>=25=>"#C6E3BD",_=>"#B4DEDB"
+            };
             var pen=new Pen(BrushFor(active?"#136E79":"#688397"),active?2:1.2);
             if(room.Input.Contour is {} loop)c.DrawGeometry(BrushFor(fill),pen,Stroke(loop,true));
             else foreach(var r in room.Input.Outline)c.DrawRectangle(BrushFor(fill),pen,RectFor(r));
@@ -314,6 +319,8 @@ internal sealed class FloorStudyPlan : Control
             var p=room.Input.Outline.OrderByDescending(r=>r.Area).FirstOrDefault()?.Center??room.Input.Contour![0];
             string label=room.AreaM2*scale*scale > 6000 ? room.Input.Name : room.Input.Id;
             Label(c,At(p.X,p.Y),label,"#163549");
+            if(ShowHeatingLoad)Label(c,At(p.X,p.Y)+new Vector(0,20),
+                $"{room.DesignLoadW:N0} W · {room.DesignLoadW/Math.Max(.01,room.AreaM2):N0} W/m²","#163549",10);
         }
         if(study.Rooms.Length>0 && (study.Input.Manifold!=new PlanPoint(0,0)||study.Rooms.Any(r=>r.Runs.Length>0)))
         {

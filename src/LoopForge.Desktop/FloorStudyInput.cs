@@ -16,33 +16,17 @@ internal sealed partial class Workspace
 {
     internal sealed partial class FloorStudyWindow
     {
-        static readonly FilePickerFileType ProjectType=new("LoopFORGE Gebäude"){Patterns=[ProjectFormat.Pattern,"*.json"]};
         static readonly FilePickerFileType SaveType=new("LoopFORGE Projekt"){Patterns=[ProjectFormat.Pattern]};
 
-        async Task Open()
-        {
-            if(dirty && !await ConfirmClose())return;
-            var files=await StorageProvider.OpenFilePickerAsync(new(){Title="Gebäudestudie öffnen",FileTypeFilter=[ProjectType]});
-            if(files.FirstOrDefault()?.TryGetLocalPath() is not string path)return;
-            var bytes=Engine.Read(path);
-            var opened=Engine.Parse<FloorBuilding>(bytes);
-            opened.Layout?.Validate();
-            LoadProjection(opened,BuildingLayout.GroundId);
-            viewports.Clear();
-            history.Clear();savedModel=opened;dirty=false;
-            location=ProjectFormat.IsCurrent(path)?path:null;
-            savedHash=location!=null?ProjectFiles.Fingerprint(bytes):null;view=InputView;
-            note="Gebäudestudie geöffnet. Standort und Aufbauten prüfen.";
-            Rebuild();
-        }
         async Task SaveStudy()
         {
             string? path=location;
             string? expected=savedHash;
             if(path==null)
             {
-                var file=await StorageProvider.SaveFilePickerAsync(new(){Title="Gebäudestudie speichern",
-                    SuggestedFileName="Gebäude."+ProjectFormat.Extension,DefaultExtension=ProjectFormat.Extension,
+                var name=string.Concat(project.Name.Select(c=>Path.GetInvalidFileNameChars().Contains(c)?'_':c));
+                var file=await owner.StorageProvider.SaveFilePickerAsync(new(){Title="Gebäudestudie speichern",
+                    SuggestedFileName=name+"."+ProjectFormat.Extension,DefaultExtension=ProjectFormat.Extension,
                     ShowOverwritePrompt=true,FileTypeChoices=[SaveType]});
                 path=file?.TryGetLocalPath();
                 if(path==null)return;
@@ -51,6 +35,7 @@ internal sealed partial class Workspace
             string target=Path.GetFullPath(path);
             savedHash=await Task.Run(()=>ProjectFiles.Save(target,project,expected));
             location=target;
+            owner.RememberBuilding(target,project);
             savedModel=project;dirty=false;note="Gespeichert · "+target;Rebuild();
         }
         string? savedHash;
@@ -58,12 +43,12 @@ internal sealed partial class Workspace
         {
             var computed=result;
             if(computed==null)return;
-            var picked=await StorageProvider.OpenFolderPickerAsync(new(){Title="Ziel für den Ausgabeordner wählen"});
+            var picked=await owner.StorageProvider.OpenFolderPickerAsync(new(){Title="Ziel für den Ausgabeordner wählen"});
             if(picked.FirstOrDefault()?.TryGetLocalPath() is not string folder)return;
             string path=Path.Combine(folder,"LoopFORGE-Fußboden-"+DateTime.Now.ToString("yyyyMMdd-HHmmssfff"));
             var loads=heatLoads;
             if(!routed && loads!=null)await Task.Run(()=>BuildingExport.WriteHeatLoad(loads,path));
-            else await Task.Run(()=>BuildingExport.Write(computed,path));
+            else await Task.Run(()=>BuildingExport.Write(computed,path,project));
             SetNote("Export abgeschlossen · "+path);
         }
         async Task<bool> ConfirmClose()
@@ -92,7 +77,7 @@ internal sealed partial class Workspace
             var panel=Vertical("Auto,*,Auto,Auto",T(name,19,Ink,true),new ScrollViewer{Content=form},alert,toolbar);
             panel.Margin=new(18);
             w.Content=panel;
-            return await w.ShowDialog<bool>(this);
+            return await w.ShowDialog<bool>(owner);
         }
 
         static TextBox Entry(StackPanel panel,string title,string? text)
@@ -116,7 +101,7 @@ internal sealed partial class Workspace
                     "Ort, PLZ und Norm-Außentemperatur aus einer dokumentierten Quelle erfassen."),
                 Row(ButtonFor("Standort bearbeiten",async()=>await Try(EditSite),true),
                     ButtonFor("BWP-Klimakarte",()=>_=Try(async()=>
-                        await Launcher.LaunchUriAsync(new Uri("https://www.waermepumpe.de/werkzeuge/klimakarte/"))))))));
+                        await owner.Launcher.LaunchUriAsync(new Uri("https://www.waermepumpe.de/werkzeuge/klimakarte/"))))))));
             var layout=model.Layout??BuildingLayout.Default();
             b.Children.Add(Box(Stack(10,T("Geschosse und Dach",17,Ink,true),
                 Note(string.Join(" · ",layout.Levels.OrderBy(l=>l.BaseM).Select(l=>$"{l.Name} {l.BaseM:+0.00;-0.00;0.00} m / {l.HeightM:N2} m"))),
@@ -278,7 +263,7 @@ internal sealed partial class Workspace
 
         async Task OpenUnderlay()
         {
-            var list=await StorageProvider.OpenFilePickerAsync(new(){Title="Grundrissunterlage wählen",
+            var list=await owner.StorageProvider.OpenFilePickerAsync(new(){Title="Grundrissunterlage wählen",
                 FileTypeFilter=[new FilePickerFileType("Grundrissunterlage"){Patterns=["*.pdf","*.dxf","*.dwg","*.jpg","*.jpeg","*.png"]}]});
             if(list.FirstOrDefault()?.TryGetLocalPath() is not string path)return;
             if(new FileInfo(path).Length>25_000_000)throw new IOException("Unterlage auf höchstens 25 MB verkleinern.");
@@ -366,7 +351,9 @@ internal sealed partial class Workspace
             {SetNote("Bitte zuerst den Maßstab der Unterlage setzen.",true);return;}
             if((action is "panel" or "wall" or "reshape" or "partition" or "perimeter" or "exclusion") && Room==null)
             {SetNote("Zuerst einen Raum im Grundriss auswählen.",true);return;}
-            CancelDrawing();draw=action;view=PlanView;geometryMode=0;
+            CancelDrawing();draw=action;
+            if(view!=SurfacesView)view=PlanView;
+            geometryMode=0;
             note=action switch {
                 "scale"=>"Ersten Punkt einer horizontalen oder vertikalen Maßlinie wählen.",
                 "manifold"=>"Verteilerposition im Grundriss anklicken.",

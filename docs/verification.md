@@ -72,3 +72,9 @@ The native desktop smoke workflow sketches two joined rooms on the basement leve
 The Release build completed with zero warnings and errors and 64 portable checks passed. LOAD-04 checks a staggered pair of rooms with a shared vertical transfer of 8 W and an exposed underside of 102.4 W. LOAD-05 checks a sloped wall, independent soil and air temperature terms and a buried opening rejection. UFH-06 checks disjoint polygon area, perimeter pitch and independent variant runs against pipe length and pressure constraints. The hydraulic Python reference still reproduces 108.000179 and 72.000508 L/h. The legacy Bungalow retains seven rooms and twelve circuits.
 
 The desktop smoke runner draws a polygon heating zone in the basement, calculates the supported two-storey study and checks that the result remains available after changing storey. Native host and standards validation remain independent release gates.
+
+## Preview 0.11 evidence
+
+The Release build completed with zero warnings and errors and 65 portable checks passed. UFH-08 checks independent storey sizing, an explicit upper-floor downward boundary, water flow and preservation of the complete building project in a scoped export. The hydraulic Python reference still reproduces 108.000179 and 72.000508 L/h. The legacy Bungalow retains seven rooms and twelve circuits.
+
+The native desktop smoke opens a building in the existing application host, draws a basement floor zone, calculates its heat load, designs its circuits and renders the associated plan. The screenshot paths cover the project hub, building workspace, heating-load overlay and heating surfaces. Native Revit host validation and installation-grade routing remain separate gates.

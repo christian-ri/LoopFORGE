@@ -1,5 +1,11 @@
 # Change log
 
+## 0.11.0-preview.1 · Project studio and floor-by-floor circuit design
+
+- Added a light project hub with empty building templates, recent buildings and a single building workspace with persistent navigation and inspector preferences.
+- Added room heat overlays, synchronized selection and focused plan and hydraulic views.
+- Enabled per-storey circuit design from checked heating loads and sourced downward boundary inputs. Reviewed reports identify their storey scope.
+
 ## 0.10.0-preview.1 · Storey heat loads and polygon heating zones
 
 - Restored heating-load screening for supported multi-storey flat-roof buildings, including signed shared floor and ceiling transfer and slope-aware exterior wall terms.

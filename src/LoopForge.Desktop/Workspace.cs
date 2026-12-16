@@ -17,7 +17,7 @@ namespace LoopForge.Desktop;
 
 internal sealed partial class Workspace : Window
 {
-    const string Ink = "#14293C", Muted = "#52677D", Accent = "#FF903F", Blue = "#086E82", Line = "#DAE3EC";
+    const string Ink = "#14293C", Muted = "#52677D", Accent = "#00786E", Blue = "#086E82", Line = "#DAE3EC";
     static readonly string PreviewVersion=typeof(Workspace).Assembly.GetName().Version!.ToString(2);
     static readonly string[] Titles = ["Rohrnetz","Varianten","Heizfläche","IFC & DXF","Nachweise"];
     static readonly string[] Icons = [
@@ -59,11 +59,11 @@ internal sealed partial class Workspace : Window
     };
     static Button ButtonFor(string label,Action? action=null,bool primary=false)
     {
-        var button=new Button { Content=label,Foreground=B(Ink),Background=B(primary ? Accent : "#FFFFFF"),
+        var button=new Button { Content=label,Foreground=primary?Brushes.White:B(Ink),Background=B(primary ? Accent : "#FFFFFF"),
             BorderBrush=B(primary ? Accent : Line),FontSize=13,FontWeight=FontWeight.SemiBold,CornerRadius=new(6),
             Padding=new(14,9),VerticalContentAlignment=VerticalAlignment.Center };
-        button.Resources["ButtonBackgroundPointerOver"]=B(primary?"#FFAA66":"#E8F3F6");
-        button.Resources["ButtonBackgroundPressed"]=B(primary?"#ED7C34":"#DAE9EF");
+        button.Resources["ButtonBackgroundPointerOver"]=B(primary?"#00675D":"#E8F3F6");
+        button.Resources["ButtonBackgroundPressed"]=B(primary?"#005B53":"#DAE9EF");
         if(action!=null)button.Click+=(_,_)=>action();
         return button;
     }
@@ -82,6 +82,7 @@ internal sealed partial class Workspace : Window
 
     sealed record Revision(Project Project,Run? Result,string? Selection,string? Error=null);
     Revision? current;
+    FloorStudyWindow? buildingWorkspace;
     Project? saved;
     string? filePath,originalHash;
     Run run=>current?.Result ?? throw new InvalidOperationException("Bitte zuerst das Netz berechnen.");
@@ -107,7 +108,7 @@ internal sealed partial class Workspace : Window
     PartKind? tool;
     NetworkCanvas? canvas;
     Func<Task>? commitInputs;
-    const string Navy="#10283C",Paper="#F2F6F9";
+    const string Paper="#F2F6F9";
     const string HomeIcon="M2 11L12 2L22 11M5 9V21H10V14H14V21H19V9";
     const string FolderIcon="M2 6Q2 4 4 4H10L12 7H20Q22 7 22 9V19Q22 21 20 21H4Q2 21 2 19ZM2 10H22";
     const string PlusIcon="M12 3V21M3 12H21";
@@ -117,8 +118,8 @@ internal sealed partial class Workspace : Window
     static Button IconButton(string path,string tip,Action action,string text="",bool primary=false)
     {
         var b=ButtonFor("",action,primary);
-        var icon=IconFor(path,Ink,16);
-        b.Content=text.Length==0?icon:Row(icon,T(text,13,Ink,true));
+        var icon=IconFor(path,primary?"White":Ink,16);
+        b.Content=text.Length==0?icon:Row(icon,T(text,13,primary?"White":Ink,true));
         b.Padding=new(10,8);
         ToolTip.SetTip(b,tip);
         Avalonia.Automation.AutomationProperties.SetName(b,tip);
@@ -139,14 +140,17 @@ internal sealed partial class Workspace : Window
     public Workspace(string? settingsDirectory=null)
     {
         files=new(settingsDirectory??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"LoopFORGE"));
+        var preferences=files.ReadStudio();
+        studioCollapsed=preferences.SidebarCollapsed;inspectorHidden=preferences.InspectorHidden;inspectorWidth=preferences.InspectorWidth;
+        studioGeometryMode=Math.Clamp(preferences.GeometryMode,0,2);
         Width=1320;Height=844;MinWidth=1060;MinHeight=680;Background=B(Paper);
         WindowStartupLocation=WindowStartupLocation.CenterScreen;
         using var ico=Resource("App.ico"); Icon=new WindowIcon(ico);
         var side=new DockPanel {Margin=new(8,15)};
-        var info=T(PreviewVersion,12,"#AAC2D4");info.HorizontalAlignment=HorizontalAlignment.Center;
+        var info=T(PreviewVersion,12,Muted);info.HorizontalAlignment=HorizontalAlignment.Center;
         DockPanel.SetDock(info,Dock.Bottom);side.Children.Add(info);
         var home=Nav("Projekte",HomeIcon,async()=>await Guard(async()=>{if(await Leave())Home();}),false);
-        var rule=new Border{Background=B("#2C465B"),Height=1,Margin=new(6,5)};
+        var rule=new Border{Background=B(Line),Height=1,Margin=new(6,5)};
         side.Children.Add(Stack(10,Logo(43),home,rule,menu));
         undo=IconButton("M9 4L2 11L9 18M2 11H15Q22 11 22 19","Rückgängig",()=>Undo(false));
         redo=IconButton("M15 4L22 11L15 18M22 11H9Q2 11 2 19","Wiederholen",()=>Undo(true));
@@ -155,35 +159,36 @@ internal sealed partial class Workspace : Window
             ButtonFor("Speichern",async()=>await Guard(async()=>await SaveProject())),
             ButtonFor("Speichern als …",async()=>await Guard(async()=>await SaveProject(true))),export);
         tools.Spacing=7;
-        var top=GridOf("*,Auto",Stack(3,projectTitle,status),tools);
+        var top=GridOf("*,Auto",Row(StudioBrand(),Stack(3,projectTitle,status)),tools);
         var header=new Border {Child=top,Padding=new(20,12),Background=Brushes.White,BorderBrush=B(Line),BorderThickness=new(0,0,0,1)};
-        shell=GridOf("100,*",new Border {Child=side,Background=B(Navy)},Vertical("Auto,*",header,frame));
+        shell=GridOf("100,*",new Border {Child=side,Background=B("#F2F6F7"),BorderBrush=B(Line),BorderThickness=new(0,0,1,0)},Vertical("Auto,*",header,frame));
         AddHandler(KeyDownEvent,Shortcuts,RoutingStrategies.Tunnel);
         Closing+=async (_,e)=>
         {
             if(closing)return;
-            if(working || dialog){e.Cancel=true;return;}
-            if(!Dirty)return;
+            if(working || dialog || buildingWorkspace?.Busy==true){e.Cancel=true;return;}
+            if(!Dirty && buildingWorkspace?.Dirty!=true)return;
             e.Cancel=true;
             await Guard(async()=>{
                 if(!await Leave())return;
                 closing=true;Dispatcher.UIThread.Post(Close);
             });
         };
+        Closed+=(_,_)=>ReleaseBuilding();
         Home();
     }
 
     static Button Nav(string text,string path,Action go,bool active)
     {
-        var icon=IconFor(path,active?Accent:"#B9CDDC",19);
-        var label=T(text,12,active?"White":"#CDDBE6",active);
+        var icon=IconFor(path,active?Accent:Muted,19);
+        var label=T(text,12,active?Accent:Ink,active);
         label.HorizontalAlignment=HorizontalAlignment.Center;
         var b=ButtonFor("",go);
         b.Content=Stack(6,icon,label);
         b.HorizontalAlignment=HorizontalAlignment.Stretch;b.HorizontalContentAlignment=HorizontalAlignment.Center;
-        b.Resources["ButtonBackgroundPointerOver"]=B("#304C69");
-        b.Resources["ButtonBackgroundPressed"]=B("#263F58");
-        b.Height=63;b.Padding=new(1);b.Background=B(active?"#244861":Navy);b.BorderThickness=new(0);
+        b.Resources["ButtonBackgroundPointerOver"]=B(StudioTint);
+        b.Resources["ButtonBackgroundPressed"]=B("#D1E9E5");
+        b.Height=63;b.Padding=new(1);b.Background=active?B(StudioTint):Brushes.Transparent;b.BorderThickness=new(0);
         return b;
     }
 
@@ -257,6 +262,12 @@ internal sealed partial class Workspace : Window
         bool typing=FocusManager?.GetFocusedElement() is TextBox;
         if(cmd && e.Key==Key.O) _=Guard(Open);
         else if(cmd && e.Key==Key.N) _=Guard(async()=>{if(await Leave())CreatePage();});
+        else if(buildingWorkspace is {} study)
+        {
+            if(cmd && e.Key==Key.S){study.SaveFromShell();e.Handled=true;}
+            else if(cmd && !typing && e.Key is Key.Z or Key.Y){study.UndoFromShell(shift || e.Key==Key.Y);e.Handled=true;}
+            return;
+        }
         else if(current==null)return;
         else if(cmd && e.Key==Key.S) _=Guard(async()=>await SaveProject(shift));
         else if(cmd && !typing && e.Key is Key.Z or Key.Y)Undo(shift || e.Key==Key.Y);
@@ -268,7 +279,7 @@ internal sealed partial class Workspace : Window
 
     async Task Guard(Func<Task> work)
     {
-        if(working||dialog)return;
+        if(working||dialog||buildingWorkspace?.Busy==true)return;
         working=true;
         var root=Content as Control;
         if(root!=null)root.IsHitTestVisible=false;
@@ -374,6 +385,7 @@ internal sealed partial class Workspace : Window
 
     async Task<bool> Leave()
     {
+        if(buildingWorkspace is {} study)return await study.LeaveStudy();
         if(!Dirty)return true;
         var choice=await Ask("Änderungen speichern?",Model.Network.Name+" enthält ungespeicherte Änderungen.","Speichern","Verwerfen");
         return choice==2 || choice==1 && await SaveProject();
@@ -427,6 +439,7 @@ internal sealed partial class Workspace : Window
             Tell("Die Datei wurde zwischenzeitlich geändert. Bitte nochmals öffnen.",true);
             return;
         }
+        ReleaseBuilding();
         current=revision;drawing=null;
         saved=path!=null || example?p:null;
         filePath=path!=null && ProjectFormat.IsCurrent(path)?path:null;
@@ -451,6 +464,7 @@ internal sealed partial class Workspace : Window
             if(pending){Tell("Bitte Änderungen an den Eigenschaften übernehmen oder verwerfen.",true);return;}
             var input=await Task.Run(()=>Drawing.Open(path,scale));
             if(current==null)await ReplaceProject(Drafts.Empty(Path.GetFileNameWithoutExtension(path)));
+            if(current==null)return;
             drawing=input;Section(3);return;
         }
         var bytes=await Task.Run(()=>Engine.Read(path));
@@ -458,11 +472,34 @@ internal sealed partial class Workspace : Window
         if(ProjectFormat.ContainsBuilding(doc.RootElement))
         {
             var building=Engine.Parse<FloorBuilding>(bytes);
-            await new FloorStudyWindow(building,path,ProjectFiles.Fingerprint(bytes)).ShowDialog(this);
+            if(await Leave())ShowBuilding(building,path,ProjectFiles.Fingerprint(bytes));
         }
         else if(doc.RootElement.TryGetProperty("network",out _))await ReplaceProject(Engine.Parse<Project>(bytes),path,bytes);
         else if(doc.RootElement.TryGetProperty("ports",out _))await Compile(Engine.Parse<Snapshot>(bytes));
         else await ReplaceProject(new Project(Engine.Parse<Network>(bytes),false),path,bytes);
+    }
+
+    void ShowBuilding(FloorBuilding building,string? path=null,string? hash=null)
+    {
+        var next=new FloorStudyWindow(this,building,path,hash);
+        ReleaseBuilding();
+        current=null;saved=null;pending=false;commitInputs=null;canvas=null;drawing=null;
+        buildingWorkspace=next;
+        Mount(next);
+        if(path!=null)RememberBuilding(path,building);
+    }
+
+    void ReleaseBuilding()
+    {
+        buildingWorkspace?.Release();
+        buildingWorkspace=null;
+    }
+
+    void RememberBuilding(string path,FloorBuilding building)
+    {
+        try{files.RememberBuilding(path,building);}
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException)
+        {Tell("Liste der letzten Projekte konnte nicht aktualisiert werden.",true);}
     }
 
     async Task Compile(Snapshot snapshot)

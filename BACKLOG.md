@@ -23,6 +23,13 @@ The numbered order controls the next actionable increment. The detailed items be
 | 17 · P3 | Verification | VAL-02, HYD-05 and BIM-02 require independent references, scale evidence and native host runs. |
 | 18 · P3 | Consolidation | Profile common projects, remove proven obsolete paths and add guided reference examples. |
 
+## Desktop redesign sequence
+
+- [x] **UX-03 · Establish the desktop shell and project hub.** Apply light layout tokens. Keep building and network documents in the application window. Offer real open, import and empty template workflows. Keep synthetic examples in help. Verify recent building projects and saved panel preferences.
+- [x] **UX-04 · Introduce building, heating-load and emitter workspaces.** Show actual geometry and calculated progress, shared plan selection, room result overlays and editable contextual room values. Allow flexible inspector width and focused plan or hydraulic views.
+- [ ] **UX-05 · Consolidate detailed authoring and reporting.** Add geometry handles, dimensions, multi-select, accessible keyboard navigation and inline assembly and opening editors. Add actual model thumbnails, product libraries and linked issue navigation as the underlying features become available.
+- [ ] **UX-02 · Project integrity checkpoint.** Complete recoverable drafts and external revision tests before broadening the UI migration. The existing atomic project save remains active.
+
 ## P0
 
 - [x] **LOAD-04 · Recover flat multi-storey heating-load screening.** Account for floor and ceiling overlap, paired transfers and exposed underside. Report a missing U-value at the affected room and preserve per-level results. Analytical check for an 8 m² overlap and 102.4 W exposed-floor loss.
@@ -47,6 +54,8 @@ The numbered order controls the next actionable increment. The detailed items be
 - [ ] **IP-02 · Resolve licensing and disclosure.** Owner and qualified reviewers decide the source licence, logo, fixture, documentation, contribution and dataset terms. Record actual disclosure dates, prior-art review and any escalation separately. Reconcile the [licence proposal](LICENSE), [register](docs/ip-register.md) and notices before a licensed release. Public repository visibility does not resolve these decisions.
 
 ## P1
+
+- [x] **UFH-08 · Design and report circuits per storey.** Consume the calculated room targets, require a sourced downward boundary off the lowest soil-supported floor, and preserve the complete project with a scoped circuit export.
 
 - [x] **UFH-06 · Draw disjoint orthogonal polygon zones and compare circuit candidates.** Share room drawing controls, allow touching boundaries, reject positive overlaps, retain the perimeter cap and compare three objectives with the same constraints.
 - [ ] **UFH-07 · Derive physically feasible zones and circuits for whole buildings.** Automatically propose perimeter and transit zones from verified boundaries and manifold access. Support arbitrary polygons, obstacle sweeps, real bends, different storeys and joint EN 1264 validation.

@@ -197,9 +197,8 @@ internal sealed partial class Workspace
         await Shot("floor");
         Section(4);
         await Shot("work");
-        var studyWindow = new FloorStudyWindow(Example<FloorBuilding>("bungalow.floor"));
-        studyWindow.Show(this);
-        try { await studyWindow.Verify(folder); }
-        finally { studyWindow.Close(); }
+        ShowBuilding(Example<FloorBuilding>("bungalow.floor"));
+        if(!ReferenceEquals(host.Content,buildingWorkspace))throw new InvalidDataException("Building project left the main shell.");
+        await buildingWorkspace!.Verify(folder);
     }
 }

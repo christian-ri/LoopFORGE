@@ -5,7 +5,15 @@ using LoopForge.Core;
 
 namespace LoopForge.Desktop;
 
-internal record Recent(string Path,string Name,DateTimeOffset Opened,int Parts);
+internal record Recent(string Path,string Name,DateTimeOffset Opened,int Parts)
+{
+    public string? Kind { get; init; }
+}
+
+internal record StudioPreferences(bool SidebarCollapsed,bool InspectorHidden,double InspectorWidth)
+{
+    public int GeometryMode { get; init; }
+}
 
 internal sealed class ProjectFiles(string directory)
 {
@@ -23,12 +31,38 @@ internal sealed class ProjectFiles(string directory)
         { return []; }
     }
 
-    public void Remember(string path,Project? model)
+    public void Remember(string path,Project? model) =>
+        RememberEntry(path,model==null?null:new(path,model.Network.Name,DateTimeOffset.Now,model.Network.Links.Length){Kind="Rohrnetz"});
+
+    public void RememberBuilding(string path,FloorBuilding building)
+    {
+        int count=building.Rooms.Length+(building.Layout?.Levels.Sum(l=>l.Draft?.Rooms.Length??0)??0);
+        RememberEntry(path,new(path,building.Name,DateTimeOffset.Now,count){Kind="Gebäude"});
+    }
+
+    void RememberEntry(string path,Recent? item)
     {
         var list=Read().Where(r=>!Paths.Equals(path,r.Path)).ToList();
-        if(model!=null)list.Insert(0,new(path,model.Network.Name,DateTimeOffset.Now,model.Network.Links.Length));
+        if(item!=null)list.Insert(0,item);
         Directory.CreateDirectory(directory);
         AtomicWrite(index,JsonSerializer.SerializeToUtf8Bytes(list.Take(12),Engine.Json),true);
+    }
+
+    public StudioPreferences ReadStudio()
+    {
+        try
+        {
+            var value=Engine.Parse<StudioPreferences>(Engine.Read(Path.Combine(directory,"studio.json")));
+            return value.InspectorWidth is >=260 and <=470 ? value : value with {InspectorWidth=340};
+        }
+        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException or JsonException or ArgumentException)
+        {return new(false,false,340);}
+    }
+
+    public void StoreStudio(StudioPreferences value)
+    {
+        Directory.CreateDirectory(directory);
+        AtomicWrite(Path.Combine(directory,"studio.json"),JsonSerializer.SerializeToUtf8Bytes(value,Engine.Json),true);
     }
 
     public static string Fingerprint(byte[] bytes)=>Convert.ToHexString(SHA256.HashData(bytes));

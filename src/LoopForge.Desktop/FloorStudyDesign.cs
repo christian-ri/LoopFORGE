@@ -48,7 +48,7 @@ internal sealed partial class Workspace
             fields.Children.Add(manual);
             fields.Children.Add(ButtonFor("BWP-Klimakarte öffnen",async()=>
             {
-                if(!await Launcher.LaunchUriAsync(new Uri("https://www.waermepumpe.de/werkzeuge/klimakarte/")))
+                if(!await owner.Launcher.LaunchUriAsync(new Uri("https://www.waermepumpe.de/werkzeuge/klimakarte/")))
                     status.Text="Die Klimakarte konnte nicht geöffnet werden.";
             }));
 
@@ -201,34 +201,67 @@ internal sealed partial class Workspace
 
         Control DrawingWorkspace()
         {
+            bool surfaces=view==SurfacesView;
             var map=GeometryPane();
-            var toolset=Pad(Stack(10,T("Zeichnen",18,Ink,true)));
-            Button Tool(string name,string action)=>ButtonFor(name,()=>StartDraw(action),draw==action);
-            toolset.Children.Add(Box(Stack(6,T("Unterlage",14,Ink,true),
-                WrapPanelFor(ButtonFor("PDF / DXF / DWG / Bild laden",async()=>await Try(OpenUnderlay)),Tool("Maßstab","scale"),
-                    ButtonFor("Entfernen",()=>{if(model.Underlay!=null)Change(model with {Underlay=null});}))),pad:9));
-            toolset.Children.Add(Box(Stack(6,T("Gebäude",14,Ink,true),
-                WrapPanelFor(Tool("Raumkontur","room"),Room?.Contour==null?Tool("Wand ergänzen","wall"):new Panel(),Tool("Teilwand","partition"),
-                    Tool("Fenster","window"),Tool("Tür","door"),Tool("Durchgang","passage"))),pad:9));
-            toolset.Children.Add(Box(Stack(6,T("Fußbodenheizung",14,Ink,true),
+            var toolset=Stack(11,T(surfaces?"Auslegung":"Auswahl",16,Ink,true));
+            Button Tool(string name,string action)=>StudioAction(name,()=>StartDraw(action),draw==action);
+            var toolbar=surfaces?
                 WrapPanelFor(Tool("Verlegefläche","panel"),Tool("Randzone","perimeter"),Tool("Zuleitungszone","corridor"),
-                    Tool("Aussparung","exclusion"),Tool("Verteiler","manifold"))),pad:9));
+                    Tool("Aussparung","exclusion"),Tool("Verteiler","manifold")):
+                WrapPanelFor(StudioAction("Auswahl",()=>{CancelDrawing();Rebuild();}),Tool("Raumkontur","room"),
+                    Room?.Contour==null?Tool("Wand","wall"):new Panel(),Tool("Teilwand","partition"),
+                    Tool("Fenster","window"),Tool("Tür","door"),Tool("Durchgang","passage"),
+                    StudioAction("Unterlage",()=>_=Try(OpenUnderlay)),Tool("Maßstab","scale"));
+            if(!surfaces && model.Underlay!=null)
+                toolbar.Children.Add(StudioAction("Unterlage entfernen",()=>Change(model with {Underlay=null})));
+            if(surfaces)
+            {
+                toolset.Children.Add(Note($"{ActiveLevel.Name} · eigener Geschossverteiler"));
+                toolset.Children.Add(StudioAction("Einbaubedingungen",()=>_=Try(EditCircuitBoundary)));
+                if(ActiveLevel.CircuitBoundary is {} boundary)
+                    toolset.Children.Add(Note($"Unter der Heizfläche {boundary.TemperatureC:N1} °C · R {boundary.ResistanceM2KW:N3} m²K/W"));
+                else if(ActiveLevel.BaseM>0 || Layout.Levels.Any(l=>l.BaseM<ActiveLevel.BaseM))
+                    toolset.Children.Add(Note("Temperatur und Wärmewiderstand unter der Heizfläche sind für dieses Geschoss noch offen.","#945017"));
+                if(routed && result?.Rooms.SelectMany(r=>r.Runs).Any(run=>!run.CorridorRouted)==true)
+                    toolset.Children.Add(Note("Anbindungen schematisch · Zuleitungszonen für eine Trassenprüfung erfassen.","#945017"));
+                toolset.Children.Add(Note(result?.Network==null?"Zonen geben die Verlegebereiche und Anbindetrassen vor.":
+                    $"{result.Rooms.Sum(r=>r.Runs.Length)} Kreise · {result.Rooms.SelectMany(r=>r.Runs).Sum(r=>r.LengthM):N0} m Rohr"));
+            }
             if(IsPolygonTool)
             {
-                var close=ButtonFor("Kontur schließen",async()=>await Try(FinishSketch),true);
+                var close=StudioAction("Kontur schließen",()=>_=Try(FinishSketch),true);
                 close.IsEnabled=contourPoints.Count>=3;
-                toolset.Children.Add(WrapPanelFor(close,ButtonFor("Letzten Punkt entfernen",()=>{
+                toolbar.Children.Add(close);
+                toolbar.Children.Add(StudioAction("Letzten Punkt entfernen",()=>{
                     if(contourPoints.Count>0)contourPoints.RemoveAt(contourPoints.Count-1);Rebuild();
-                }),ButtonFor("Abbrechen",()=>{CancelDrawing();Rebuild();})));
+                }));
+                toolbar.Children.Add(StudioAction("Abbrechen",()=>{CancelDrawing();Rebuild();}));
             }
             var modelPlan=PlanData;
             var rooms=new ComboBox { ItemsSource=model.Rooms.Select(r=>r.Name).ToArray(),
                 SelectedIndex=Array.FindIndex(model.Rooms,r=>r.Id==roomId),HorizontalAlignment=HorizontalAlignment.Stretch };
             rooms.SelectionChanged+=(_,_)=>{if(rooms.SelectedIndex>=0)Select(model.Rooms[rooms.SelectedIndex].Id);};
             toolset.Children.Add(rooms);
-            if(Room!=null)toolset.Children.Add(WrapPanelFor(ButtonFor("Raumwerte",async()=>await Try(EditRoom)),Tool("Kontur ändern","reshape"),
-                ButtonFor("Verlegeflächen ersetzen",async()=>await Try(ClearHeatingAreas)),
-                ButtonFor("Raum entfernen",async()=>await Try(RemoveRoom))));
+            if(Room is {} roomSelection)
+            {
+                if(surfaces)toolset.Children.Add(Details());
+                else
+                {
+                    var fields=Stack(7,T(roomSelection.Name,17,Ink,true),Note($"{roomSelection.FloorAreaM2:N1} m² · Höhe {roomSelection.HeightM:N2} m"));
+                    var name=Entry(fields,"Raumname",roomSelection.Name);
+                    var temperature=NumberEntry(fields,"Solltemperatur · °C",roomSelection.SetpointC);
+                    var air=NumberEntry(fields,"Luftwechsel · 1/h",roomSelection.AirChangesPerHour);
+                    fields.Children.Add(StudioAction("Raumwerte übernehmen",()=>_=Try(()=>{
+                        ReplaceRoom(roomSelection with {Name=name.Text?.Trim()??"",SetpointC=temperature(),AirChangesPerHour=air()});
+                        return Task.CompletedTask;
+                    })));
+                    toolset.Children.Add(fields);
+                }
+                toolset.Children.Add(WrapPanelFor(StudioAction("Weitere Raumwerte",()=>_=Try(EditRoom)),
+                    Tool("Kontur ändern","reshape"),
+                    StudioAction("Raum entfernen",()=>_=Try(RemoveRoom))));
+                if(surfaces)toolset.Children.Add(StudioAction("Verlegeflächen ersetzen",()=>_=Try(ClearHeatingAreas)));
+            }
             if(modelPlan.Walls.FirstOrDefault(w=>w.Id==activeWall) is {} selected)
             {
                 var type=modelPlan.WallTypes.Single(t=>t.Id==selected.TypeId);
@@ -252,7 +285,7 @@ internal sealed partial class Workspace
             if(modelPlan.Zones.Length>0)toolset.Children.Add(ButtonFor("Zonen verwalten",async()=>await Try(EditZones)));
             if(modelPlan.Zones.Any(z=>z.Kind==FloorZoneKind.Corridor))
                 toolset.Children.Add(Note("Zuleitungszone in Blau. Der Verteiler wird vom gesetzten Ursprung aus nach rechts belegt."));
-            return GridOf("*,310",map,Box(new ScrollViewer{Content=toolset},pad:0));
+            return WithInspector(Vertical("Auto,*",toolbar,map),toolset);
         }
 
         async Task ClearHeatingAreas()
