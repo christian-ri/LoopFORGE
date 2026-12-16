@@ -10,7 +10,7 @@ See the [prioritized backlog](BACKLOG.md) for the comparison with the original p
 
 ## Desktop preview
 
-Version **0.4.0-preview.1** includes a dimensioned bungalow example with room heat load, radiant floor circuits, coverage and loss diagrams, a hydraulic graph, and DXF and IFC4 reference exports. Start with **Bungalow planen** or build an editable study by tracing a JPG/PNG plan. [Building study workflow and assumptions](docs/bungalow.md).
+Version **0.5.0-preview.1** starts the building study with site and assembly input, then provides a drawing surface for walls, windows, doors and floor zones. Use the bungalow example to inspect room loads, bounded circuits, lead reservations, remaining gaps and DXF/IFC4 reference exports. Start with **Bungalow planen** or trace a JPG/PNG plan. [Building study workflow and assumptions](docs/bungalow.md).
 
 Version **0.3.0-preview.1** opens **Meine Projekte**. Start an empty network, use the one-loop template, reopen a recent project or explicitly launch **Atelier 01**. Place components by clicking their two endpoints. Switch between the diagram, schedule and split view. Drafts with open connections can be saved and reopened. [Using the network editor and outstanding work](docs/editor.md).
 

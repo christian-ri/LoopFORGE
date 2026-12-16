@@ -32,8 +32,8 @@ internal sealed partial class Workspace
             viewport.Fit();
             model=opened;location=ProjectFormat.IsCurrent(path)?path:null;
             savedHash=location!=null?ProjectFiles.Fingerprint(bytes):null;geometry=checkedPlan;result=null;dirty=false;
-            roomId=model.Rooms.FirstOrDefault()?.Id;draw=null;first=null;view=0;
-            note="Gebäudestudie geöffnet. Heizlast oder Kreise berechnen.";
+            roomId=model.Rooms.FirstOrDefault()?.Id;draw=null;first=null;view=InputView;routed=false;activeWall=null;
+            note="Gebäudestudie geöffnet. Standort und Aufbauten prüfen.";
             Rebuild();
         }
         async Task SaveStudy()
@@ -110,33 +110,21 @@ internal sealed partial class Workspace
         Control Settings()
         {
             var b=Stack(14);
-            var drawingOptions=WrapPanelFor(
-                ButtonFor("JPG / PNG laden",async()=>await Try(OpenImage)),
-                ButtonFor("Maßstab setzen",()=>StartDraw("scale")),
-                ButtonFor("Raum zeichnen",()=>StartDraw("room"),true),
-                ButtonFor("Verlegefläche zeichnen",()=>StartDraw("panel")),
-                ButtonFor("Außenwand einzeichnen",()=>StartDraw("wall")),
-                ButtonFor("Fenster / Tür eingeben",async()=>await Try(EditOpening)),
-                ButtonFor("Verteiler setzen",()=>StartDraw("manifold")));
-            b.Children.Add(Box(Stack(12,T("Grundriss erfassen",17,Ink,true),
-                Note("JPG oder PNG als Unterlage laden. Eine bekannte Maßlinie anklicken und ihre Länge eingeben. " +
-                "Räume über zwei Ecken zeichnen. Verlegefläche und außenliegende Wandsegmente am gewählten Raum ergänzen."),
-                drawingOptions,
-                T(reference==null?"Unterlage optional. Freihandzeichnung im Meterraster.":
-                    calibrated?"Unterlage kalibriert":"Bild geladen · Maßstab setzen",13,Blue,true))));
-            b.Children.Add(Box(Stack(10,T("Klima und Heizsystem",17,Ink,true),Note(model.Origin),
-                ButtonFor("Gebäude- und Grenzwerte",async()=>await Try(EditBuilding)),
+            b.Children.Add(Box(Stack(10,T("Standort und Auslegungsklima",17,Ink,true),
+                Note(model.Site is {} site?$"{site.Municipality} {site.PostalCode} · {site.Country} · {model.OutsideC:N1} °C\n{site.Reference}":
+                    "Ort, PLZ und Norm-Außentemperatur aus einer dokumentierten Quelle erfassen."),
+                Row(ButtonFor("Standort bearbeiten",async()=>await Try(EditSite),true),
+                    ButtonFor("BWP-Klimakarte",()=>_=Try(async()=>
+                        await Launcher.LaunchUriAsync(new Uri("https://www.waermepumpe.de/werkzeuge/klimakarte/"))))))));
+            b.Children.Add(Box(Stack(10,T("Heizsystem und Grenzen",17,Ink,true),Note(model.Origin),
+                ButtonFor("Heizsystem bearbeiten",async()=>await Try(EditBuilding)),
                 Note($"Außen {model.OutsideC:N1} °C · Erdreich {model.GroundC:N1} °C · Vorlauf / Rücklauf {model.FlowC:N1}/{model.ReturnC:N1} °C\n"+
                 $"Rohr 16 × 2 mm · Längengrenze {model.MaxLengthM:N0} m · Rohrdruckverlust bis {model.MaxDropKPa:N0} kPa"))));
             b.Children.Add(Box(Stack(10,T("Materialien und Widerstände",17,Ink,true),
-                AssemblyRow("Außenwand",model.Wall,x=>model with {Wall=x}),
                 AssemblyRow("Dachdecke",model.Roof,x=>model with {Roof=x}),
                 AssemblyRow("Bodenplatte",model.Ground,x=>model with {Ground=x}),
-                Note($"Öffnungen U {model.OpeningUw:N2} W/(m²K) · Trennwand U {model.PartitionU:N2} W/(m²K)"))));
-            if(Room!=null)b.Children.Add(Box(Stack(10,T(Room.Name,17,Ink,true),
-                WrapPanelFor(ButtonFor("Raum bearbeiten",async()=>await Try(EditRoom)),
-                    ButtonFor("Verlegeflächen leeren",()=>{try{Change(model with {Rooms=model.Rooms.Select(r=>r.Id==roomId?r with{HeatingAreas=[]}:r).ToArray()});}catch(Exception e){SetNote(Describe(e),true);}}),
-                    ButtonFor("Raum entfernen",async()=>await Try(RemoveRoom))))));
+                WallTypeSettings())));
+            b.Children.Add(ButtonFor("Weiter zum Grundriss",()=>{view=PlanView;Rebuild();},true));
             b.Children.Add(ButtonFor("Speichern als …",async()=>await Try(async()=>{string? previous=location;string? hash=savedHash;
                 location=null;savedHash=null;
                 try {await SaveStudy();}
@@ -181,7 +169,6 @@ internal sealed partial class Workspace
         {
             var fields=Stack(10);
             var name=Entry(fields,"Projektname",model.Name);
-            var outside=NumberEntry(fields,"Auslegungs-Außentemperatur · °C",model.OutsideC);
             var earth=NumberEntry(fields,"Angenommene Erdreichstemperatur · °C",model.GroundC);
             var supply=NumberEntry(fields,"Vorlauf · °C",model.FlowC);
             var ret=NumberEntry(fields,"Rücklauf · °C",model.ReturnC);
@@ -190,8 +177,8 @@ internal sealed partial class Workspace
             var limit=NumberEntry(fields,"Maximale Kreislänge · m",model.MaxLengthM);
             var pressure=NumberEntry(fields,"Maximaler Rohrdruckverlust je Kreis · kPa",model.MaxDropKPa);
             var lead=NumberEntry(fields,"Angenommene Anbindetiefe · cm",model.LeadDepthM*100);
-            await Form("Gebäude- und Grenzwerte",fields,()=>{
-                Change(model with {Name=name.Text??"",OutsideC=outside(),GroundC=earth(),FlowC=supply(),ReturnC=ret(),
+            await Form("Heizsystem und Grenzen",fields,()=>{
+                Change(model with {Name=name.Text??"",GroundC=earth(),FlowC=supply(),ReturnC=ret(),
                     OpeningUw=uw(),PartitionU=up(),MaxLengthM=limit(),MaxDropKPa=pressure(),LeadDepthM=lead()/100});
                 return Task.FromResult(true);
             });
@@ -208,10 +195,15 @@ internal sealed partial class Workspace
             var mat=Entry(fields,"Bodenbelag",r.Finish);
             var resist=NumberEntry(fields,"Widerstand Belag · m²K/W",r.FinishM2KW);
             var limit=NumberEntry(fields,"Grenze mittlere Bodenoberfläche · °C",r.SurfaceLimitC);
-            fields.Children.Add(Note($"{r.Exterior.Length} Außenwandsegmente · {r.Exterior.Sum(f=>f.OpeningAreaM2):N2} m² Öffnungen"));
+            var imported=Entry(fields,"Extern ermittelte Auslegungsheizlast · W (optional)",r.ExternalLoad?.Watts.ToString("G10"));
+            var source=Entry(fields,"Quelle der externen Heizlast",r.ExternalLoad?.Reference);
+            int wallCount=PlanData.Walls.Count(w=>w.RoomId==r.Id||w.AdjacentId==r.Id);
+            fields.Children.Add(Note($"{wallCount} Wandsegmente · Öffnungen im Grundriss bearbeiten"));
             await Form("Raumwerte",fields,()=>{
                 ReplaceRoom(r with{Name=name.Text??"",SetpointC=temp(),HeightM=height(),AirChangesPerHour=ach(),
-                    Finish=mat.Text??"",FinishM2KW=resist(),SurfaceLimitC=limit()});
+                    Finish=mat.Text??"",FinishM2KW=resist(),SurfaceLimitC=limit(),
+                    ExternalLoad=string.IsNullOrWhiteSpace(imported.Text)?null:
+                        new(ParseNumber(imported.Text,"Externe Heizlast"),source.Text?.Trim()??"")});
                 return Task.FromResult(true);
             });
         }
@@ -221,25 +213,14 @@ internal sealed partial class Workspace
         {
             if(Room is not {} r)return;
             await Form("Raum entfernen",Note($"{r.Name} aus dieser Studie entfernen. Die Kreise werden bei der nächsten Berechnung neu erzeugt."),
-                ()=>{Change(model with {Rooms=model.Rooms.Where(x=>x.Id!=r.Id).ToArray(),
-                    Partitions=model.Partitions.Where(p=>p.A!=r.Id&&p.B!=r.Id).ToArray()});return Task.FromResult(true);},"Entfernen");
-        }
-
-        async Task EditOpening()
-        {
-            if(Room is not {} r || r.Exterior.Length==0){SetNote("Zuerst einen Raum auswählen und dessen Außenwand einzeichnen.",true);return;}
-            var fields=Stack(10);
-            var values=r.Exterior.Select((face,i)=>
-            {
-                double length=Math.Sqrt(Math.Pow(face.End.X-face.Start.X,2)+Math.Pow(face.End.Y-face.Start.Y,2));
-                fields.Children.Add(T($"Außenwand {i+1}   ·   {length:N2} m",14,Ink,true));
-                var kind=Entry(fields,"Öffnung / Typ",face.Opening);
-                var area=NumberEntry(fields,"Fenster- und Türfläche · m²",face.OpeningAreaM2);
-                return (Func<PlanFace>)(()=>face with {Opening=kind.Text??"",OpeningAreaM2=area()});
-            }).ToArray();
-            await Form("Fenster und Türen",fields,()=>{
-                ReplaceRoom(r with {Exterior=values.Select(read=>read()).ToArray()});return Task.FromResult(true);
-            });
+                ()=>{
+                    var plan=PlanData;
+                    var walls=plan.Walls.Where(w=>w.RoomId!=r.Id&&w.AdjacentId!=r.Id).ToArray();
+                    Change(model with {Rooms=model.Rooms.Where(x=>x.Id!=r.Id).ToArray(),
+                        Partitions=model.Partitions.Where(p=>p.A!=r.Id&&p.B!=r.Id).ToArray(),
+                        Plan=plan with {Walls=walls,Openings=plan.Openings.Where(o=>walls.Any(w=>w.Id==o.WallId)).ToArray(),
+                            Zones=plan.Zones.Where(z=>z.RoomId!=r.Id).ToArray()}});
+                    return Task.FromResult(true);},"Entfernen");
         }
 
         async Task OpenImage()
@@ -259,15 +240,20 @@ internal sealed partial class Workspace
         void StartDraw(string action)
         {
             if(action=="scale" && reference==null){SetNote("Zuerst ein Bild laden.",true);return;}
-            if((action is "room" or "panel" or "wall") && reference!=null && !calibrated)
+            if(action!="scale" && reference!=null && !calibrated)
             {SetNote("Bitte zuerst den Bildmaßstab setzen.",true);return;}
-            if((action is "panel" or "wall") && Room==null){SetNote("Zuerst einen Raum im Grundriss auswählen.",true);return;}
-            first=null;draw=action;view=0;
+            if((action is "panel" or "wall" or "part" or "perimeter" or "exclusion") && Room==null)
+            {SetNote("Zuerst einen Raum im Grundriss auswählen.",true);return;}
+            first=null;draw=action;view=PlanView;
             note=action switch {
                 "scale"=>"Ersten Punkt einer horizontalen oder vertikalen Maßlinie wählen.",
                 "manifold"=>"Verteilerposition im Grundriss anklicken.",
-                "wall"=>"Anfang und Ende eines Außenwandsegments wählen.",
+                "wall"=>"Anfang und Ende der Wand wählen. Danach Aufbau und Räume zuordnen.",
+                "window" or "door"=>"Beide Kanten der Öffnung entlang einer Wand anklicken.",
                 "panel"=>"Gegenüberliegende Ecken der freien Verlegefläche wählen.",
+                "perimeter"=>"Zwei Ecken der Randzone wählen.",
+                "corridor"=>"Zwei Ecken der Zuleitungszone wählen. Die Breite muss Vor- und Rückläufe aufnehmen.",
+                "exclusion"=>"Zwei Ecken der Aussparung wählen.",
                 _=>"Gegenüberliegende Raumecken wählen."};
             Rebuild();
         }
@@ -296,15 +282,22 @@ internal sealed partial class Workspace
             }
             if(mode=="wall" && Room is {} wall)
             {
-                if(a==p)throw new InvalidDataException("Zwei unterschiedliche Punkte wählen.");
-                ReplaceRoom(wall with { Exterior=[..wall.Exterior,new(a,p,0,"")] });return;
+                await EditWall(wall,a,p);Rebuild();return;
             }
+            if(mode is "window" or "door")
+            {await CreateOpening(a,p,mode=="door"?OpeningKind.Door:OpeningKind.Window);Rebuild();return;}
             var rect=new PlanBox(Math.Min(a.X,p.X),Math.Min(a.Y,p.Y),Math.Abs(a.X-p.X),Math.Abs(a.Y-p.Y));
             if(rect.Width<.1 || rect.Height<.1){Rebuild();SetNote("Zwei Ecken mit mindestens 10 cm Abstand in beiden Achsen wählen.",true);return;}
             if(mode=="panel" && Room is {} room)
             {
                 ReplaceRoom(room with {HeatingAreas=[..room.HeatingAreas,rect]});return;
             }
+            if(mode=="part" && Room is {} part)
+            {
+                ReplaceRoom(part with {Outline=[..part.Outline,rect],HeatingAreas=[..part.HeatingAreas,rect]});return;
+            }
+            if(mode is "corridor" or "perimeter" or "exclusion")
+            {await CreateZone(mode,rect);Rebuild();return;}
             if(mode=="room")
             {
                 int i=1;

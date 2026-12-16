@@ -52,7 +52,9 @@ internal static class Program
             var study = BuildingFloor.Calculate(input);
             Check(loadOnly.Hydraulics==null && loadOnly.Rooms.All(r=>r.Runs.Length==0));
             Check(study.Rooms.Single(r=>r.Input.Id=="BAD").Input.Name=="Bad");
-            Check(study.Rooms.All(r=>r.UnroutedM2==0 && r.Runs.Length>0));
+            Check(study.Rooms.Sum(r=>r.Runs.Length)>0);
+            Check(study.Rooms.SelectMany(r=>r.Runs).All(r=>r.CorridorRouted));
+            Check(study.Rooms.All(r=>r.UnroutedM2==0 || r.RoutingIssue!=null));
             Check(study.Rooms.Select(r=>r.Loss).SequenceEqual(loadOnly.Rooms.Select(r=>r.Loss)));
             Near(study.Rooms.Sum(r=>r.Loss.AdjacentW),0,1e-8);
             var flows = study.Hydraulics!.Links.ToDictionary(f=>f.Id);
@@ -100,6 +102,46 @@ internal static class Program
             Near(loss.GroundW,48,1e-9);
             Near(loss.AirW,153,1e-9);
             Near(loss.LoadW,501,1e-9);
+        });
+        Test("LOAD-03 Typed walls deduct opening area and conserve interior transfer", () =>
+        {
+            var input=BuildingFloor.Empty("Reference");
+            var a=new PlanBox(0,0,4,3);
+            var b=new PlanBox(4.2,0,4,3);
+            FloorRoom Room(string id,PlanBox box,double c)=>new(id,id,[box],[box],[],c,2.5,0,"Tile",.01,29,box.Center);
+            var model=input with {Rooms=[Room("A",a,20),Room("B",b,15)],Partitions=[new("A","B",3)],Plan=new(
+                [new("AW",WallCategory.Exterior,new("Exterior",0,[new("Layer",.2,.1)])),
+                 new("IW",WallCategory.Interior,new("Interior",0,[new("Layer",.2,.2)]))],
+                [new("Wall1","AW","A",null,new(0,0),new(4,0)),new("Wall2","IW","A","B",new(4.1,0),new(4.1,3))],
+                [new("Window1","Wall1",OpeningKind.Window,1,2,1,1.5),
+                 new("Door1","Wall2",OpeningKind.Door,0,1,2,2)],[])};
+            var loss=BuildingFloor.Calculate(model,false).Rooms;
+            Near(loss[0].Loss.WallW,120,1e-8);
+            Near(loss[0].Loss.OpeningsW,90,1e-8);
+            Near(loss[0].Loss.AdjacentW,47.5,1e-8);
+            Near(loss[1].Loss.AdjacentW,-47.5,1e-8);
+            var external=BuildingFloor.Calculate(model with {Rooms=[model.Rooms[0] with {ExternalLoad=new(800,"Reference file")},model.Rooms[1]]},false);
+            Near(external.Rooms[0].DesignLoadW,800,1e-8);
+            Near(external.Rooms[0].Loss.LoadW,loss[0].Loss.LoadW,1e-8);
+        });
+
+        Test("UFH-05 Reserve lead area, handle pressure limits and report an unconnected corridor", () =>
+        {
+            var empty=BuildingFloor.Empty("Corridor reference");
+            var panel=new PlanBox(2,0,4,3);
+            var room=new FloorRoom("R","Room",[panel],[panel],[],20,2.5,.5,"Tile",.01,29,new(2,1));
+            var plan=new BuildingPlan([],[],[],[new("Z1",FloorZoneKind.Corridor,new(0,.1,2.55,.9)),
+                new("Z2",FloorZoneKind.Perimeter,new(5,0,1,3),"R",.12)]);
+            var model=empty with {Rooms=[room],Plan=plan,Manifold=new(.24,.48),MaxLengthM=40,MaxDropKPa=5};
+            var pieces=BuildingGeometry.HeatingPieces(model,room);
+            Near(pieces.Sum(p=>p.Area.Area),12-.55*.9,1e-8);
+            Near(pieces.Where(p=>p.MaxPitchM!=null).Sum(p=>p.Area.Area),3,1e-8);
+            var routed=BuildingFloor.Calculate(model).Rooms.Single();
+            Check(routed.Runs.Length>1);
+            Check(routed.Runs.All(r=>r.CorridorRouted && r.LengthM<=40 && r.PipeDropPa<=5000));
+            Check(routed.Runs.SelectMany(r=>new[]{r.Supply[0],r.Return[0]}).Distinct().Count()==2*routed.Runs.Length);
+            var isolated=BuildingFloor.Calculate(model with {Plan=plan with {Zones=[plan.Zones[0] with {Area=new(0,0,1,1)}]}});
+            Check(isolated.Rooms.Single().Runs.Length==0 && isolated.Rooms.Single().RoutingIssue!=null);
         });
         Test("BIM-06 Orthogonal boundary decomposition preserves an interior exclusion", () =>
         {

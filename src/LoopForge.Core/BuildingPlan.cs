@@ -1,0 +1,176 @@
+using System.Text.Json.Serialization;
+
+namespace LoopForge.Core;
+
+public record ClimateLocation(string Municipality, string PostalCode, string Country, string Reference, bool Assumed);
+public enum WallCategory { Exterior, Interior }
+public enum OpeningKind { Window, Door }
+public enum FloorZoneKind { Perimeter, Corridor, Exclusion }
+public record WallType(string Id, WallCategory Category, AssemblyInput Assembly);
+public record PlanWall(string Id,string TypeId,string RoomId,string? AdjacentId,Point Start,Point End);
+public record WallOpening(string Id,string WallId,OpeningKind Kind,double OffsetM,double WidthM,double HeightM,double U);
+public record FloorZone(string Id,FloorZoneKind Kind,PlanBox Area,string? RoomId=null,double? PitchM=null);
+public record BuildingPlan(WallType[] WallTypes,PlanWall[] Walls,WallOpening[] Openings,FloorZone[] Zones)
+{
+    public double WallDepth(PlanWall wall) => WallTypes.Single(t=>t.Id==wall.TypeId).Assembly.Layers.Sum(l=>l.ThicknessM);
+}
+public record PlanPiece(PlanBox Area, double? MaxPitchM);
+
+public static class BuildingGeometry
+{
+    const double Tolerance=1e-8;
+
+    public static double Distance(Point a,Point b)=>Math.Sqrt(Math.Pow(b.X-a.X,2)+Math.Pow(b.Y-a.Y,2));
+    public static Point Along(PlanWall w,double metres)
+    {
+        double f=metres/Distance(w.Start,w.End);
+        return new(w.Start.X+(w.End.X-w.Start.X)*f,w.Start.Y+(w.End.Y-w.Start.Y)*f);
+    }
+
+    public static BuildingPlan FromLegacy(FloorBuilding b)
+    {
+        if(b.Plan is {} current)return current;
+        var inside=new AssemblyInput("Innenwand 1",.26,[new("Trennwand · Ersatzwert",.115,.115/Math.Max(.02,1/Math.Max(.001,b.PartitionU)-.26))]);
+        WallType[] types=[new("AW-1",WallCategory.Exterior,b.Wall with {Name="Außenwand 1"}),new("IW-1",WallCategory.Interior,inside)];
+        var walls=new List<PlanWall>();
+        var openings=new List<WallOpening>();
+        foreach(var room in b.Rooms)
+        foreach(var face in room.Exterior)
+        {
+            double length=Distance(face.Start,face.End);
+            if(length<.01)continue;
+            string id=$"W-{walls.Count+1:D3}";
+            walls.Add(new(id,"AW-1",room.Id,null,face.Start,face.End));
+            if(face.OpeningAreaM2>0)
+                openings.Add(new($"O-{openings.Count+1:D3}",id,
+                    face.Opening.Contains("tür",StringComparison.OrdinalIgnoreCase)?OpeningKind.Door:OpeningKind.Window,
+                    0,length,face.OpeningAreaM2/length,b.OpeningUw));
+        }
+        return new(types,[..walls],[..openings],[]);
+    }
+
+    internal static void Validate(FloorBuilding b)
+    {
+        if(b.Site is {} site && (string.IsNullOrWhiteSpace(site.Municipality) ||
+            string.IsNullOrWhiteSpace(site.Country) || string.IsNullOrWhiteSpace(site.Reference) ||
+            !site.Assumed && string.IsNullOrWhiteSpace(site.PostalCode)))
+            throw new InvalidDataException("Ort, Postleitzahl und Quelle der Auslegungstemperatur prüfen.");
+        if(b.Plan is not {} p)return;
+        var rooms=b.Rooms.ToDictionary(r=>r.Id);
+        static bool point(Point p)=>p.X is >= -10000 and <= 10000 && p.Y is >= -10000 and <= 10000;
+        static bool ids(IEnumerable<string> names)
+        {
+            var set=new HashSet<string>();
+            return names.All(id=>Validation.Key(id)&&set.Add(id));
+        }
+        if(p.WallTypes.Length>64 || p.Walls.Length>300 || p.Openings.Length>300 || p.Zones.Length>150 ||
+            !ids(p.WallTypes.Select(t=>t.Id)) || !ids(p.Walls.Select(w=>w.Id)) ||
+            !ids(p.Openings.Select(o=>o.Id)) || !ids(p.Zones.Select(z=>z.Id)))
+            throw new InvalidDataException("IDs und Anzahl der Bauteile prüfen.");
+        var types=p.WallTypes.ToDictionary(t=>t.Id);
+        var walls=p.Walls.ToDictionary(w=>w.Id);
+        foreach(var t in p.WallTypes)
+        {
+            if(string.IsNullOrWhiteSpace(t.Assembly.Name) || t.Assembly.Layers.Length is <1 or >20 ||
+                t.Assembly.Layers.Any(l=>!Validation.Positive(l.ThicknessM)||!Validation.Positive(l.ConductivityWMK)) ||
+                !(t.Assembly.BoundaryM2KW is >=0 and <=2) || !(t.Assembly.Resistance is >=.01 and <=100) ||
+                t.Assembly.Layers.Sum(l=>l.ThicknessM)>2)
+                throw new InvalidDataException("Wandaufbau prüfen · "+t.Id);
+        }
+        foreach(var w in p.Walls)
+        {
+            if(!types.TryGetValue(w.TypeId,out var type) || !rooms.ContainsKey(w.RoomId) || !point(w.Start) || !point(w.End) ||
+                Distance(w.Start,w.End)<.01 || w.AdjacentId==w.RoomId ||
+                (type.Category==WallCategory.Interior ? w.AdjacentId==null || !rooms.ContainsKey(w.AdjacentId) : w.AdjacentId!=null))
+                throw new InvalidDataException("Wandtyp, Länge und zugeordnete Räume prüfen · "+w.Id);
+        }
+        foreach(var group in p.Openings.GroupBy(o=>o.WallId))
+        {
+            if(!walls.TryGetValue(group.Key,out var wall))throw new InvalidDataException("Öffnung ohne Wand.");
+            double end=0;
+            double height=wall.AdjacentId!=null?Math.Min(rooms[wall.RoomId].HeightM,rooms[wall.AdjacentId].HeightM):rooms[wall.RoomId].HeightM;
+            foreach(var o in group.OrderBy(o=>o.OffsetM))
+            {
+                if(!double.IsFinite(o.OffsetM) || o.OffsetM<0 || o.OffsetM<end-Tolerance || !Validation.Positive(o.WidthM) ||
+                    o.OffsetM+o.WidthM>Distance(wall.Start,wall.End)+Tolerance ||
+                    !(o.HeightM>0 && o.HeightM<=height+Tolerance) || o.U is not (>=.1 and <=10))
+                    throw new InvalidDataException("Breite, Höhe, Lage und Überlappungen der Öffnung prüfen · "+o.Id);
+                end=o.OffsetM+o.WidthM;
+            }
+        }
+        foreach(var z in p.Zones)
+        {
+            if(!point(new(z.Area.X,z.Area.Y)) || z.Area.Width is not (>=.1 and <=100) || z.Area.Height is not (>=.1 and <=100) ||
+                z.RoomId!=null && !rooms.ContainsKey(z.RoomId) ||
+                z.Kind==FloorZoneKind.Perimeter && (z.PitchM is not (>=.12 and <=.35) || z.RoomId==null))
+                throw new InvalidDataException("Lage, Raum und Verlegeabstand der Zone prüfen · "+z.Id);
+        }
+    }
+
+    public static PlanPiece[] HeatingPieces(FloorBuilding building,FloorRoom room)
+    {
+        var pieces=room.HeatingAreas.Select(a=>new PlanPiece(a,null)).ToList();
+        if(building.Plan==null)return [..pieces];
+        foreach(var zone in building.Plan.Zones.Where(z=>z.RoomId==null||z.RoomId==room.Id)
+            .OrderBy(z=>z.Kind==FloorZoneKind.Perimeter?1:0))
+        {
+            var next=new List<PlanPiece>();
+            foreach(var piece in pieces)
+            {
+                var a=piece.Area;
+                var b=zone.Area;
+                if(a.Overlap(b)<Tolerance){next.Add(piece);continue;}
+                double x=Math.Max(a.X,b.X),y=Math.Max(a.Y,b.Y);
+                double right=Math.Min(a.X+a.Width,b.X+b.Width),bottom=Math.Min(a.Y+a.Height,b.Y+b.Height);
+                void Add(double px,double py,double w,double h,double? maxPitch)
+                {
+                    if(w>Tolerance && h>Tolerance)next.Add(new(new(px,py,w,h),maxPitch));
+                }
+                Add(a.X,a.Y,a.Width,y-a.Y,piece.MaxPitchM);
+                Add(a.X,bottom,a.Width,a.Y+a.Height-bottom,piece.MaxPitchM);
+                Add(a.X,y,x-a.X,bottom-y,piece.MaxPitchM);
+                Add(right,y,a.X+a.Width-right,bottom-y,piece.MaxPitchM);
+                if(zone.Kind==FloorZoneKind.Perimeter)
+                    Add(x,y,right-x,bottom-y,Math.Min(piece.MaxPitchM??.35,zone.PitchM!.Value));
+            }
+            if(next.Count>200)throw new InvalidDataException("Zu viele Teilflächen durch überlagerte Zonen · "+room.Name);
+            pieces=next;
+        }
+        return [..pieces];
+    }
+
+    internal static (double Wall,double Openings,double Adjacent) Transmission(FloorBuilding b,FloorRoom r)
+    {
+        double d=b.OutsideC;
+        var plan=b.Plan;
+        // A typed envelope replaces the legacy exterior list. Legacy partitions remain until their room pair is explicitly modelled.
+        double openingW=plan==null?r.Exterior.Sum(f=>f.OpeningAreaM2)*b.OpeningUw*(r.SetpointC-d):0;
+        double wallW=plan==null?r.Exterior.Sum(f=>(Distance(f.Start,f.End)*r.HeightM-f.OpeningAreaM2)*(r.SetpointC-d)/b.Wall.Resistance):0;
+        double adjacent=0;
+        double Interior(string other,double length)
+        {
+            var neighbour=b.Rooms.Single(x=>x.Id==other);
+            return length*Math.Min(r.HeightM,neighbour.HeightM)*(r.SetpointC-neighbour.SetpointC)*b.PartitionU;
+        }
+        foreach(var partition in b.Partitions.Where(p=>p.A==r.Id||p.B==r.Id))
+        {
+            bool typed=plan?.Walls.Any(w=>w.RoomId==partition.A&&w.AdjacentId==partition.B ||
+                w.RoomId==partition.B&&w.AdjacentId==partition.A)==true;
+            if(!typed)adjacent+=Interior(partition.A==r.Id?partition.B:partition.A,partition.LengthM);
+        }
+        if(plan==null)return (wallW,openingW,adjacent);
+        foreach(var wall in plan.Walls.Where(w=>w.RoomId==r.Id||w.AdjacentId==r.Id))
+        {
+            var openings=plan.Openings.Where(o=>o.WallId==wall.Id).ToArray();
+            double heatTransfer=openings.Sum(o=>o.U*o.WidthM*o.HeightM);
+            var neighbourId=wall.RoomId==r.Id?wall.AdjacentId:wall.RoomId;
+            var neighbour=b.Rooms.FirstOrDefault(x=>x.Id==neighbourId);
+            double height=Math.Min(r.HeightM,neighbour?.HeightM??r.HeightM);
+            double wallArea=Distance(wall.Start,wall.End)*height-openings.Sum(o=>o.WidthM*o.HeightM);
+            double opaque=wallArea/plan.WallTypes.Single(t=>t.Id==wall.TypeId).Assembly.Resistance;
+            if(neighbour!=null)adjacent+=(opaque+heatTransfer)*(r.SetpointC-neighbour.SetpointC);
+            else {wallW+=opaque*(r.SetpointC-d);openingW+=heatTransfer*(r.SetpointC-d);}
+        }
+        return (wallW,openingW,adjacent);
+    }
+}

@@ -1,12 +1,20 @@
 # Bungalow heating study
 
-Open **Bungalow planen** on the LoopFORGE home screen. Select **Heizlast** to review the room calculations, then **Kreise erzeugen** to add geometry and solve the manifold network. Select rooms from the plan or the overview. **Raumdetails** shows wall, opening, roof, ground, adjacent room and ventilation losses. **Hydraulik** shows the branch sequence from supply to return. **Exportieren** writes the plan as DXF, IFC4 reference curves and SVG, a printable HTML report, the hydraulic graph, and input and result JSON.
+Open **Bungalow planen** on the LoopFORGE home screen. Enter a site and review the assemblies on **Eingaben**. Draw or review rooms, walls, openings and heating zones in **Grundriss**. Open **Heizlast**, calculate the loads and use **Kreise auslegen** to add geometry and solve the manifold network. **Übersicht** lists room demand and coverage, **Raumdetails** breaks down losses and loops, and **Hydraulik** shows the branch sequence. **Exportieren** writes DXF, IFC4 reference curves, SVG, a printable HTML report, the hydraulic graph and project data.
 
 ## Geometry and assumptions
 
 The example reconstructs the dimensioned drawing against 13.662 m and 10.026 m outer measures, using separate axis scales. Numerical coordinates refer to the reconstructed vectors. The seven conditioned rooms use interior plan boundaries. The terrace is excluded. The right-hand lower room is a 24 °C bathroom. The northern secondary room, storage recess, utility room, opening heights and several interior boundaries are interpretations. The bathroom's shower and fixture strip, kitchen cabinets and other restricted areas reduce the active floor area. The source raster is kept separate from the public example.
 
-All wall, glazing, ventilation and floor properties are assumptions. Review actual assembly layers, design outdoor and ground temperatures, infiltration, adjacent room boundaries and usable areas before applying the study to a building. The annotation about draft status travels with export results. The assumed lead routing connects each coil to the manifold at a different depth from the heating plane. Crossings, risers, installation space, joint positions and lead isolation remain project checks. The workflow renders one storey at a time.
+All wall, glazing, ventilation and floor properties are assumptions. The bungalow site is unknown, and the example retains its assumed −10 °C outdoor design value. Record town, postal code, country, temperature and source for each real site. The BWP map publishes postal-code design temperatures. The documented API requires authentication. The app links to the map for manual entry. A room may instead use a documented external design load as the sizing target. The screening breakdown remains visible and the source travels with the project.
+
+The drawing has reusable exterior and interior wall types with stable IDs, names, resistance and material layers. Each segment references its type and room or room pair. Openings reference a wall, offset, width, height, kind and U-value. The app subtracts the opening area from the wall and computes the opening contribution independently. Legacy outlines and room data remain readable. The workflow renders one storey at a time.
+
+Supply and return leads use a 40 mm orthogonal grid with separate centreline reservations and a continuous spacing check on simplified traces. The distributor allocates paired slots along +X from the placement point. Paths use the designated corridors, the destination room and any eligible door apertures. Wall thickness and exclusions constrain routing. Reserved areas are removed from heating panels. The search is bounded and commits each pair atomically. Panels may split when full circuit length and pressure would exceed the limits. Perimeter zones set a maximum spacing for each affected panel. Unconnected areas are listed and excluded from capacity, graphs and pipe exports. Studies without corridor input retain clearly labelled schematic leads.
+
+The lead grid tests spatial reservation at a conceptual routing plane. Pipe bends, insulation, floor depths, relative heights, fire separations, and product-specific clearance still require design and independent checking. A failed search is a reported gap rather than a proof that every routing alternative fails.
+
+The sample uses a candidate distributor location in the central hall. Several positions were evaluated with the same room and zone data. The central placement connected more usable area than the sampled alternatives. Verify a real cabinet location and routing access on site. Open areas are outlined in the plan and use the `LF_UNROUTED` CAD layer.
 
 ## Calculations
 
@@ -29,7 +37,7 @@ The CAD exports are metre-based reference geometry with separate supply, coil an
 
 | Priority | Work | Acceptance check |
 |---|---|---|
-| P1 | Route buildable leads and verify crossings | Doorways, manifold ports and routing corridors connect to both ends of each coil. Verify bend radii, joint crossings, pipe separation and insulation. |
+| P1 | Complete corridor routing and validate buildability | Resolve the bungalow's reported unconnected areas. Add alternative order and distributor selection, lead bend arcs, insulation, floor depth and actual joint crossings. |
 | P1 | Validate heat output and hydraulic sizing | Load product curves and documented valve and pump data. Compare floor output, surface temperatures, pressure losses and room heat demand with independently calculated cases. |
 | P1 | Verify Revit and transfer envelope data | Test on licensed Revit 2027. Transfer confirmed walls, openings, adjacent spaces and accessible thermal parameters with units and provenance. Retain explicit corrections in the study. |
 | P2 | Broaden plan authoring | Add PDF pages as calibration backgrounds, editable polygons and exclusions, rotated and curved edges, and IFC space geometry. |

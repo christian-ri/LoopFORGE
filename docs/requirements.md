@@ -21,6 +21,8 @@ Each implemented ID below also appears in the console test output. Paths without
 | OPT-01 | P1 | Compare candidate diameters, hydraulic power and scoped cost. Explain rejections. | Design · bounded enumeration |
 | UFH-01 | P1 | Reject illegal spacing, bend radius or panel loss. Emit tangent arcs with continuous endpoints. | Floor · rectangular fixture |
 | LOAD-02, UFH-04 | P1 | Reproduce an independent heat-loss sum. Compare building room loads, bounded coil paths, nominal branch flows and IFC/DXF round trips. | BuildingFloor, BuildingExport · synthetic reference and bungalow fixtures |
+| LOAD-03 | P1 | Preserve wall and opening IDs. Use typed wall assemblies and deduct glazed and door areas. Paired rooms have equal and opposite heat transfer. Documented external loads drive selection without modifying the screening estimate. | BuildingGeometry · analytical fixture |
+| UFH-05 | P1 | Exclude reserved routing areas from heated panels, apply perimeter spacing and divide panels under length and pressure constraints. Require distinct, reserved supply and return lanes for routed circuits. Report disconnected areas. | BuildingFloor and LeadRouting · connected and isolated route fixtures |
 | BIM-06 | P1 | Preserve orthogonal room boundaries including holes for a one-level building study. | RoomGeometry and Revit adapter · portable geometry check, host gate open |
 | VIS-01, REP-01 | P1 | Preserve every connection in SVG. Reproduce numerical results across report languages. | Cli/Graphics, Report · CLI integration |
 | EDIT-01, EDIT-02 | P0 | Open a blank draft, preserve open paths and IDs across saves, create, split, reconnect, remove and undo edits. | Application/Drafts, Desktop/Program · portable tests and packaged smoke path |

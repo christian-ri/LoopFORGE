@@ -549,10 +549,10 @@
       ],
       "heatingAreas": [
         {
-          "x": 11.28869,
-          "y": 4.85634,
-          "width": 2.00184,
-          "height": 2.89814
+          "x": 11.16487,
+          "y": 4.09264,
+          "width": 2.29076,
+          "height": 4.75844
         }
       ],
       "exterior": [
@@ -736,8 +736,8 @@
   "flowC": 35,
   "returnC": 30,
   "manifold": {
-    "x": 8.21371,
-    "y": 6.36416
+    "x": 6.9,
+    "y": 5.08
   },
   "leadDepthM": 0.12,
   "maxLengthM": 100,
@@ -751,5 +751,831 @@
     "densityKgM3": 997,
     "viscosityPaS": 0.00075,
     "heatCapacityJKgK": 4180
+  },
+  "site": {
+    "municipality": "Bungalow · Standort offen",
+    "postalCode": "",
+    "country": "Deutschland",
+    "reference": "Beispielannahme. Reale PLZ und Norm-Außentemperatur ergänzen.",
+    "assumed": true
+  },
+  "plan": {
+    "wallTypes": [
+      {
+        "id": "AW-1",
+        "category": "Exterior",
+        "assembly": {
+          "name": "Mauerwerk mit Außendämmung",
+          "boundaryM2KW": 0.17,
+          "layers": [
+            {
+              "name": "Mauerwerk",
+              "thicknessM": 0.2,
+              "conductivityWMK": 0.6
+            },
+            {
+              "name": "Mineralwolle",
+              "thicknessM": 0.1,
+              "conductivityWMK": 0.038
+            }
+          ]
+        }
+      },
+      {
+        "id": "AW-2",
+        "category": "Exterior",
+        "assembly": {
+          "name": "Massivwand West · Übungsaufbau",
+          "boundaryM2KW": 0.17,
+          "layers": [
+            {
+              "name": "Mauerwerk",
+              "thicknessM": 0.24,
+              "conductivityWMK": 0.65
+            },
+            {
+              "name": "Mineralwolle",
+              "thicknessM": 0.08,
+              "conductivityWMK": 0.04
+            }
+          ]
+        }
+      },
+      {
+        "id": "IW-1",
+        "category": "Interior",
+        "assembly": {
+          "name": "Trennwand massiv",
+          "boundaryM2KW": 0.26,
+          "layers": [
+            {
+              "name": "Stein",
+              "thicknessM": 0.115,
+              "conductivityWMK": 0.4
+            }
+          ]
+        }
+      },
+      {
+        "id": "IW-2",
+        "category": "Interior",
+        "assembly": {
+          "name": "Leichtbauwand Bad",
+          "boundaryM2KW": 0.26,
+          "layers": [
+            {
+              "name": "Gipskarton",
+              "thicknessM": 0.025,
+              "conductivityWMK": 0.25
+            },
+            {
+              "name": "Mineralwolle",
+              "thicknessM": 0.08,
+              "conductivityWMK": 0.04
+            }
+          ]
+        }
+      }
+    ],
+    "walls": [
+      {
+        "id": "W-001",
+        "typeId": "AW-1",
+        "roomId": "W",
+        "adjacentId": null,
+        "start": {
+          "x": 2.29076,
+          "y": 0.2154
+        },
+        "end": {
+          "x": 5.59275,
+          "y": 0.2154
+        }
+      },
+      {
+        "id": "W-002",
+        "typeId": "AW-1",
+        "roomId": "W",
+        "adjacentId": null,
+        "start": {
+          "x": 5.59275,
+          "y": 0.2154
+        },
+        "end": {
+          "x": 7.05801,
+          "y": 0.2154
+        }
+      },
+      {
+        "id": "W-003",
+        "typeId": "AW-1",
+        "roomId": "W",
+        "adjacentId": null,
+        "start": {
+          "x": 7.05801,
+          "y": 0.2154
+        },
+        "end": {
+          "x": 7.42949,
+          "y": 0.2154
+        }
+      },
+      {
+        "id": "W-004",
+        "typeId": "AW-1",
+        "roomId": "W",
+        "adjacentId": null,
+        "start": {
+          "x": 2.29076,
+          "y": 0.2154
+        },
+        "end": {
+          "x": 2.29076,
+          "y": 0.68537
+        }
+      },
+      {
+        "id": "W-005",
+        "typeId": "AW-1",
+        "roomId": "W",
+        "adjacentId": null,
+        "start": {
+          "x": 2.29076,
+          "y": 0.68537
+        },
+        "end": {
+          "x": 2.29076,
+          "y": 4.42554
+        }
+      },
+      {
+        "id": "W-006",
+        "typeId": "AW-1",
+        "roomId": "W",
+        "adjacentId": null,
+        "start": {
+          "x": 2.29076,
+          "y": 4.42554
+        },
+        "end": {
+          "x": 2.29076,
+          "y": 4.60178
+        }
+      },
+      {
+        "id": "W-007",
+        "typeId": "AW-1",
+        "roomId": "W",
+        "adjacentId": null,
+        "start": {
+          "x": 0.20637,
+          "y": 4.60178
+        },
+        "end": {
+          "x": 1.46526,
+          "y": 4.60178
+        }
+      },
+      {
+        "id": "W-008",
+        "typeId": "AW-1",
+        "roomId": "W",
+        "adjacentId": null,
+        "start": {
+          "x": 1.46526,
+          "y": 4.60178
+        },
+        "end": {
+          "x": 2.29076,
+          "y": 4.60178
+        }
+      },
+      {
+        "id": "W-009",
+        "typeId": "AW-2",
+        "roomId": "W",
+        "adjacentId": null,
+        "start": {
+          "x": 0.20637,
+          "y": 4.60178
+        },
+        "end": {
+          "x": 0.20637,
+          "y": 4.75843
+        }
+      },
+      {
+        "id": "W-010",
+        "typeId": "AW-2",
+        "roomId": "W",
+        "adjacentId": null,
+        "start": {
+          "x": 0.20637,
+          "y": 4.75843
+        },
+        "end": {
+          "x": 0.20637,
+          "y": 5.62004
+        }
+      },
+      {
+        "id": "W-011",
+        "typeId": "AW-2",
+        "roomId": "W",
+        "adjacentId": null,
+        "start": {
+          "x": 0.20637,
+          "y": 5.62004
+        },
+        "end": {
+          "x": 0.20637,
+          "y": 6.2075
+        }
+      },
+      {
+        "id": "W-012",
+        "typeId": "AW-2",
+        "roomId": "W",
+        "adjacentId": null,
+        "start": {
+          "x": 0.20637,
+          "y": 6.2075
+        },
+        "end": {
+          "x": 0.20637,
+          "y": 7.10828
+        }
+      },
+      {
+        "id": "W-013",
+        "typeId": "AW-2",
+        "roomId": "W",
+        "adjacentId": null,
+        "start": {
+          "x": 0.20637,
+          "y": 7.10828
+        },
+        "end": {
+          "x": 0.20637,
+          "y": 9.83018
+        }
+      },
+      {
+        "id": "W-014",
+        "typeId": "AW-1",
+        "roomId": "W",
+        "adjacentId": null,
+        "start": {
+          "x": 0.20637,
+          "y": 9.83018
+        },
+        "end": {
+          "x": 5.98486,
+          "y": 9.83018
+        }
+      },
+      {
+        "id": "W-015",
+        "typeId": "AW-1",
+        "roomId": "W",
+        "adjacentId": null,
+        "start": {
+          "x": 5.98486,
+          "y": 9.83018
+        },
+        "end": {
+          "x": 5.98486,
+          "y": 8.34195
+        }
+      },
+      {
+        "id": "W-016",
+        "typeId": "AW-1",
+        "roomId": "SZ",
+        "adjacentId": null,
+        "start": {
+          "x": 9.84407,
+          "y": 0.2154
+        },
+        "end": {
+          "x": 13.45563,
+          "y": 0.2154
+        }
+      },
+      {
+        "id": "W-017",
+        "typeId": "AW-1",
+        "roomId": "SZ",
+        "adjacentId": null,
+        "start": {
+          "x": 13.45563,
+          "y": 0.2154
+        },
+        "end": {
+          "x": 13.45563,
+          "y": 1.46865
+        }
+      },
+      {
+        "id": "W-018",
+        "typeId": "AW-1",
+        "roomId": "SZ",
+        "adjacentId": null,
+        "start": {
+          "x": 13.45563,
+          "y": 1.46865
+        },
+        "end": {
+          "x": 13.45563,
+          "y": 3.25062
+        }
+      },
+      {
+        "id": "W-019",
+        "typeId": "AW-1",
+        "roomId": "SZ",
+        "adjacentId": null,
+        "start": {
+          "x": 13.45563,
+          "y": 3.25062
+        },
+        "end": {
+          "x": 13.45563,
+          "y": 3.93599
+        }
+      },
+      {
+        "id": "W-020",
+        "typeId": "AW-1",
+        "roomId": "N",
+        "adjacentId": null,
+        "start": {
+          "x": 7.55331,
+          "y": 0.2154
+        },
+        "end": {
+          "x": 9.55515,
+          "y": 0.2154
+        }
+      },
+      {
+        "id": "W-021",
+        "typeId": "AW-1",
+        "roomId": "F",
+        "adjacentId": null,
+        "start": {
+          "x": 7.09929,
+          "y": 8.42027
+        },
+        "end": {
+          "x": 8.46136,
+          "y": 8.42027
+        }
+      },
+      {
+        "id": "W-022",
+        "typeId": "AW-1",
+        "roomId": "F",
+        "adjacentId": null,
+        "start": {
+          "x": 6.23251,
+          "y": 8.0678
+        },
+        "end": {
+          "x": 7.09929,
+          "y": 8.0678
+        }
+      },
+      {
+        "id": "W-023",
+        "typeId": "AW-1",
+        "roomId": "H",
+        "adjacentId": null,
+        "start": {
+          "x": 8.9773,
+          "y": 7.26493
+        },
+        "end": {
+          "x": 10.95849,
+          "y": 7.26493
+        }
+      },
+      {
+        "id": "W-024",
+        "typeId": "AW-1",
+        "roomId": "BAD",
+        "adjacentId": null,
+        "start": {
+          "x": 13.45563,
+          "y": 4.09264
+        },
+        "end": {
+          "x": 13.45563,
+          "y": 5.18924
+        }
+      },
+      {
+        "id": "W-025",
+        "typeId": "AW-1",
+        "roomId": "BAD",
+        "adjacentId": null,
+        "start": {
+          "x": 13.45563,
+          "y": 5.18924
+        },
+        "end": {
+          "x": 13.45563,
+          "y": 6.9712
+        }
+      },
+      {
+        "id": "W-026",
+        "typeId": "AW-1",
+        "roomId": "BAD",
+        "adjacentId": null,
+        "start": {
+          "x": 13.45563,
+          "y": 6.9712
+        },
+        "end": {
+          "x": 13.45563,
+          "y": 8.85108
+        }
+      },
+      {
+        "id": "W-027",
+        "typeId": "AW-1",
+        "roomId": "BAD",
+        "adjacentId": null,
+        "start": {
+          "x": 11.16487,
+          "y": 8.85108
+        },
+        "end": {
+          "x": 13.45563,
+          "y": 8.85108
+        }
+      },
+      {
+        "id": "W-028",
+        "typeId": "AW-1",
+        "roomId": "BAD",
+        "adjacentId": null,
+        "start": {
+          "x": 11.16487,
+          "y": 8.85108
+        },
+        "end": {
+          "x": 11.16487,
+          "y": 7.44117
+        }
+      },
+      {
+        "id": "W-029",
+        "typeId": "IW-1",
+        "roomId": "F",
+        "adjacentId": "W",
+        "start": {
+          "x": 4.04,
+          "y": 4.68
+        },
+        "end": {
+          "x": 7.4,
+          "y": 4.68
+        }
+      },
+      {
+        "id": "W-030",
+        "typeId": "IW-1",
+        "roomId": "F",
+        "adjacentId": "AR",
+        "start": {
+          "x": 7.56,
+          "y": 4.67
+        },
+        "end": {
+          "x": 8.52,
+          "y": 4.67
+        }
+      },
+      {
+        "id": "W-031",
+        "typeId": "IW-1",
+        "roomId": "F",
+        "adjacentId": "N",
+        "start": {
+          "x": 8.69,
+          "y": 4.67
+        },
+        "end": {
+          "x": 9.55,
+          "y": 4.67
+        }
+      },
+      {
+        "id": "W-032",
+        "typeId": "IW-1",
+        "roomId": "F",
+        "adjacentId": "SZ",
+        "start": {
+          "x": 9.87,
+          "y": 4.02
+        },
+        "end": {
+          "x": 13.43,
+          "y": 4.02
+        }
+      },
+      {
+        "id": "W-033",
+        "typeId": "IW-2",
+        "roomId": "F",
+        "adjacentId": "BAD",
+        "start": {
+          "x": 11.07,
+          "y": 4.11
+        },
+        "end": {
+          "x": 11.07,
+          "y": 5.75
+        }
+      },
+      {
+        "id": "W-034",
+        "typeId": "IW-1",
+        "roomId": "F",
+        "adjacentId": "H",
+        "start": {
+          "x": 9.0,
+          "y": 5.6
+        },
+        "end": {
+          "x": 10.96,
+          "y": 5.6
+        }
+      }
+    ],
+    "openings": [
+      {
+        "id": "O-001",
+        "wallId": "W-002",
+        "kind": "Window",
+        "offsetM": 0,
+        "widthM": 1.4652600000000007,
+        "heightM": 1.1806778319206142,
+        "u": 1.35
+      },
+      {
+        "id": "O-002",
+        "wallId": "W-005",
+        "kind": "Window",
+        "offsetM": 0,
+        "widthM": 3.74017,
+        "heightM": 1.9250461877401295,
+        "u": 1.35
+      },
+      {
+        "id": "O-003",
+        "wallId": "W-007",
+        "kind": "Window",
+        "offsetM": 0,
+        "widthM": 1.25889,
+        "heightM": 1.1915258680265948,
+        "u": 1.35
+      },
+      {
+        "id": "O-004",
+        "wallId": "W-010",
+        "kind": "Window",
+        "offsetM": 0,
+        "widthM": 0.8616100000000007,
+        "heightM": 1.1606179129768681,
+        "u": 1.35
+      },
+      {
+        "id": "O-005",
+        "wallId": "W-012",
+        "kind": "Window",
+        "offsetM": 0,
+        "widthM": 0.9007800000000001,
+        "heightM": 1.1101489819933834,
+        "u": 1.35
+      },
+      {
+        "id": "O-006",
+        "wallId": "W-018",
+        "kind": "Window",
+        "offsetM": 0,
+        "widthM": 1.78197,
+        "heightM": 1.20652985179324,
+        "u": 1.35
+      },
+      {
+        "id": "O-007",
+        "wallId": "W-021",
+        "kind": "Door",
+        "offsetM": 0,
+        "widthM": 1.362070000000001,
+        "heightM": 2.0924034741239423,
+        "u": 1.35
+      },
+      {
+        "id": "O-008",
+        "wallId": "W-025",
+        "kind": "Window",
+        "offsetM": 0,
+        "widthM": 1.7819599999999998,
+        "heightM": 1.0101236840333119,
+        "u": 1.35
+      },
+      {
+        "id": "O-009",
+        "wallId": "W-029",
+        "kind": "Door",
+        "offsetM": 2.24,
+        "widthM": 1.05,
+        "heightM": 2.05,
+        "u": 1.6
+      },
+      {
+        "id": "O-010",
+        "wallId": "W-030",
+        "kind": "Door",
+        "offsetM": 0.04,
+        "widthM": 0.88,
+        "heightM": 2.05,
+        "u": 1.6
+      },
+      {
+        "id": "O-011",
+        "wallId": "W-031",
+        "kind": "Door",
+        "offsetM": 0.03,
+        "widthM": 0.79,
+        "heightM": 2.05,
+        "u": 1.6
+      },
+      {
+        "id": "O-012",
+        "wallId": "W-032",
+        "kind": "Door",
+        "offsetM": 0.04,
+        "widthM": 0.98,
+        "heightM": 2.05,
+        "u": 1.6
+      },
+      {
+        "id": "O-013",
+        "wallId": "W-033",
+        "kind": "Door",
+        "offsetM": 0.22,
+        "widthM": 1.14,
+        "heightM": 2.05,
+        "u": 1.6
+      },
+      {
+        "id": "O-014",
+        "wallId": "W-034",
+        "kind": "Door",
+        "offsetM": 1.02,
+        "widthM": 0.87,
+        "heightM": 2.05,
+        "u": 1.6
+      }
+    ],
+    "zones": [
+      {
+        "id": "BAD-DUSCHE",
+        "kind": "Exclusion",
+        "area": {
+          "x": 11.16487,
+          "y": 7.64,
+          "width": 1.06,
+          "height": 1.2105
+        },
+        "roomId": "BAD",
+        "pitchM": null
+      },
+      {
+        "id": "BAD-EINBAU",
+        "kind": "Exclusion",
+        "area": {
+          "x": 12.88,
+          "y": 4.09264,
+          "width": 0.57563,
+          "height": 1.38
+        },
+        "roomId": "BAD",
+        "pitchM": null
+      },
+      {
+        "id": "BAD-RAND",
+        "kind": "Perimeter",
+        "area": {
+          "x": 12.64,
+          "y": 5.48,
+          "width": 0.81563,
+          "height": 3.37099
+        },
+        "roomId": "BAD",
+        "pitchM": 0.12
+      },
+      {
+        "id": "W-RAND",
+        "kind": "Perimeter",
+        "area": {
+          "x": 0.20637,
+          "y": 6.1,
+          "width": 0.84,
+          "height": 3.46
+        },
+        "roomId": "W",
+        "pitchM": 0.12
+      },
+      {
+        "id": "ZUL-VERTEILER",
+        "kind": "Corridor",
+        "area": {
+          "x": 7.46,
+          "y": 5.15,
+          "width": 1.48,
+          "height": 1.35
+        },
+        "roomId": null,
+        "pitchM": null
+      },
+      {
+        "id": "ZUL-FLUR",
+        "kind": "Corridor",
+        "area": {
+          "x": 4.1,
+          "y": 4.79,
+          "width": 7.25,
+          "height": 0.68
+        },
+        "roomId": null,
+        "pitchM": null
+      },
+      {
+        "id": "ZUL-WOHNEN",
+        "kind": "Corridor",
+        "area": {
+          "x": 6.18,
+          "y": 4.12,
+          "width": 1.34,
+          "height": 0.82
+        },
+        "roomId": null,
+        "pitchM": null
+      },
+      {
+        "id": "ZUL-NORD",
+        "kind": "Corridor",
+        "area": {
+          "x": 7.56,
+          "y": 3.99,
+          "width": 2.13,
+          "height": 0.91
+        },
+        "roomId": null,
+        "pitchM": null
+      },
+      {
+        "id": "ZUL-SCHLAFEN",
+        "kind": "Corridor",
+        "area": {
+          "x": 9.86,
+          "y": 3.66,
+          "width": 1.14,
+          "height": 1.8
+        },
+        "roomId": null,
+        "pitchM": null
+      },
+      {
+        "id": "ZUL-BAD",
+        "kind": "Corridor",
+        "area": {
+          "x": 10.49,
+          "y": 4.44,
+          "width": 1.48,
+          "height": 0.95
+        },
+        "roomId": null,
+        "pitchM": null
+      },
+      {
+        "id": "ZUL-HWR",
+        "kind": "Corridor",
+        "area": {
+          "x": 9.93,
+          "y": 5.15,
+          "width": 0.88,
+          "height": 1.01
+        },
+        "roomId": null,
+        "pitchM": null
+      }
+    ]
   }
 }

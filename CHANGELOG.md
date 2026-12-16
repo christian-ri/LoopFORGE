@@ -1,5 +1,12 @@
 # Change log
 
+## 0.5.0-preview.1 · Staged building design
+
+- Start with site and assembly input, then open a dedicated drawing surface, check loads and design floor circuits.
+- Create identified interior and exterior wall types with compound layers, and place typed room walls, windows and doors in the plan.
+- Record documented external room design loads alongside the calculated screening loads.
+- Draw perimeter, exclusion and lead zones. Reserve individual supply and return lanes, split panels under length and pressure constraints, and report unconnected areas.
+
 ## 0.4.0-preview.1 · Building heat and floor circuits
 
 - Added the dimensioned bungalow, editable thermal assumptions and room calculations.

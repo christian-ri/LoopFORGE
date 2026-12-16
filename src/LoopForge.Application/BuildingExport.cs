@@ -38,16 +38,37 @@ public static class BuildingExport
     public static Drawing Geometry(BuildingFloorResult result)
     {
         var traces = new List<Trace>();
+        static Vertex[] BoxLine(PlanBox b)=>[new(b.X,-b.Y),new(b.X+b.Width,-b.Y),new(b.X+b.Width,-b.Y-b.Height),
+            new(b.X,-b.Y-b.Height),new(b.X,-b.Y)];
+        if(result.Input.Plan is {} plan)
+        {
+            foreach(var wall in plan.Walls)
+            {
+                var category=plan.WallTypes.Single(t=>t.Id==wall.TypeId).Category.ToString().ToUpperInvariant();
+                traces.Add(new(wall.Id,$"LF_WALL_{category}_{wall.TypeId}",[At(wall.Start),At(wall.End)]));
+            }
+            foreach(var opening in plan.Openings)
+            {
+                var wall=plan.Walls.Single(w=>w.Id==opening.WallId);
+                traces.Add(new(opening.Id,$"LF_OPENINGS_{opening.Kind.ToString().ToUpperInvariant()}",
+                    [At(BuildingGeometry.Along(wall,opening.OffsetM)),At(BuildingGeometry.Along(wall,opening.OffsetM+opening.WidthM))]));
+            }
+            foreach(var zone in plan.Zones)
+                traces.Add(new(zone.Id,$"LF_ZONE_{zone.Kind.ToString().ToUpperInvariant()}",BoxLine(zone.Area)));
+        }
         foreach (var r in result.Rooms)
         {
+            foreach(var (area,index) in r.UnroutedAreas.Select((area,index)=>(area,index)))
+                traces.Add(new($"{r.Input.Id}-open-{index+1}","LF_UNROUTED",BoxLine(area)));
             foreach (var part in r.Input.Outline.Select((box,i)=>(box,i)))
             {
                 var (b,i) = part;
                 traces.Add(new($"{r.Input.Id}-room-{i+1}","LF_ROOMS",
                     [new(b.X,-b.Y),new(b.X+b.Width,-b.Y),new(b.X+b.Width,-b.Y-b.Height),new(b.X,-b.Y-b.Height),new(b.X,-b.Y)]));
             }
-            foreach (var face in r.Input.Exterior.Where(f=>f.OpeningAreaM2>0).Select((face,i)=>(face,i)))
-                traces.Add(new($"{r.Input.Id}-opening-{face.i+1}","LF_OPENINGS",[At(face.face.Start),At(face.face.End)]));
+            if(result.Input.Plan==null)
+                foreach (var face in r.Input.Exterior.Where(f=>f.OpeningAreaM2>0).Select((face,i)=>(face,i)))
+                    traces.Add(new($"{r.Input.Id}-opening-{face.i+1}","LF_OPENINGS",[At(face.face.Start),At(face.face.End)]));
             foreach (var loop in r.Runs)
             {
                 double supplyZ = -result.Input.LeadDepthM;
@@ -58,7 +79,10 @@ public static class BuildingExport
                 traces.Add(new(loop.Id+"-out","LF_RETURN_"+loop.Id,[coil[^1],.. loop.Return.Reverse().Select(p=>At(p,returnZ))]));
             }
         }
-        return new(result.Input.Name,[..traces],[],["Study geometry in metres, not checked for installation. Leads are conceptual."]);
+        bool routed=result.Rooms.SelectMany(r=>r.Runs).Any(r=>r.CorridorRouted);
+        return new(result.Input.Name,[..traces],[],[routed
+            ?"Planar lane reservation. Review lead bend radii, vertical coordination and installation clearances."
+            :"Study geometry in metres. Lead traces are conceptual."]);
     }
 
     public static void Write(BuildingFloorResult study, string destination)
@@ -106,11 +130,15 @@ public static class BuildingExport
         foreach (var t in drawing.Lines)
         {
             var color = t.Layer switch {
-                "LF_ROOMS"=>"#526477","LF_OPENINGS"=>"#007e87",
+                "LF_ROOMS"=>"#526477",
+                "LF_UNROUTED"=>"#BD4A31",
+                _ when t.Layer.StartsWith("LF_WALL",StringComparison.Ordinal)=>"#344B61",
+                _ when t.Layer.StartsWith("LF_OPENINGS",StringComparison.Ordinal)=>"#007e87",
+                _ when t.Layer.StartsWith("LF_ZONE",StringComparison.Ordinal)=>"#9AB7C4",
                 _ when t.Layer.StartsWith("LF_RETURN",StringComparison.Ordinal)=>"#27759b",
                 _ when t.Layer.StartsWith("LF_SUPPLY",StringComparison.Ordinal)=>"#ae562b",
                 _=>"#bd5021"};
-            string fill=t.Layer=="LF_ROOMS"?"#f1f5f8":"none";
+            string fill=t.Layer switch { "LF_ROOMS"=>"#f1f5f8","LF_UNROUTED"=>"#FBE0DB",_=>"none" };
             svg.Append($"<polyline fill='{fill}' stroke='{color}' stroke-width='.025' points='{string.Join(' ',t.Points.Select(p=>$"{N(p.X)},{N(-p.Y)}"))}'><title>{Escape(t.Id)}</title></polyline>");
         }
         foreach(var room in result.Rooms)
@@ -136,20 +164,23 @@ public static class BuildingExport
             </style>
             """);
         html.Append($"<h1>{Escape(s.Input.Name)}</h1><p>{Escape(s.Input.Origin)}</p><p><strong>Vorplanung mit Annahmen.</strong> " +
-            "Heizlast als stationäre Abschätzung. Leitungsanbindungen als Trassenvorschlag bei angenommener Tiefe. Ausführung und Herstellerkennlinien fachlich prüfen.</p>");
-        html.Append($"<h2>Schnellübersicht</h2><p>{s.Rooms.Sum(r=>r.AreaM2):N1} m² · {s.Rooms.Sum(r=>r.Loss.LoadW):N0} W Heizlast · " +
+            "Heizlast als stationäre Abschätzung, sofern keine externe Auslegungsheizlast vorliegt. " +
+            (s.Input.Plan?.Zones.Any(z=>z.Kind==FloorZoneKind.Corridor)==true
+                ?"Zuleitungszonen reservieren freie Leitungsachsen. Offene Flächen gehen nicht in die Leistung ein."
+                :"Die Anbindungen sind schematisch und nutzen eine angenommene Tiefe.")+"</p>");
+        html.Append($"<h2>Schnellübersicht</h2><p>{s.Rooms.Sum(r=>r.AreaM2):N1} m² · {s.Rooms.Sum(r=>r.DesignLoadW):N0} W Heizlast · " +
             $"{s.Rooms.Sum(r=>r.Runs.Length)} Kreise · {s.Rooms.Sum(r=>r.Runs.Sum(c=>c.LengthM)):N1} m Rohr · " +
             $"{s.Rooms.Count(r=>r.ReserveW<-.5)} Räume mit Unterdeckung</p>");
         html.Append("<div class='frame'><table><thead><tr><th>Raum</th><th>Soll °C</th><th>Heizlast W</th><th>Leistung W</th><th>Reserve W</th><th>Deckung</th><th>Kreise</th></tr></thead><tbody>");
         foreach (var r in s.Rooms)
         {
-            double coverage=r.Loss.LoadW>0?r.AvailableW/r.Loss.LoadW:0;
-            string bar=r.Loss.LoadW<=0?"–":$"<meter min='0' max='1' value='{N(Math.Min(1,coverage))}' aria-label='Deckung'></meter> {coverage:P0}";
-            html.Append($"<tr><th><a href='#{Escape(r.Input.Id)}'>{Escape(r.Input.Name)}</a></th><td>{r.Input.SetpointC:N1}</td><td>{r.Loss.LoadW:N0}</td><td>{r.AvailableW:N0}</td>" +
+            double coverage=r.DesignLoadW>0?r.AvailableW/r.DesignLoadW:0;
+            string bar=r.DesignLoadW<=0?"–":$"<meter min='0' max='1' value='{N(Math.Min(1,coverage))}' aria-label='Deckung'></meter> {coverage:P0}";
+            html.Append($"<tr><th><a href='#{Escape(r.Input.Id)}'>{Escape(r.Input.Name)}</a></th><td>{r.Input.SetpointC:N1}</td><td>{r.DesignLoadW:N0}</td><td>{r.AvailableW:N0}</td>" +
                 $"<td class='{(r.ReserveW<-.5?"bad":"")}'>{r.ReserveW:+0;-0;0}</td><td>{bar}</td><td>{r.Runs.Length}</td></tr>");
         }
         html.Append("</tbody></table></div><h2>Grundriss</h2>").Append(PlanSvg(s,drawing));
-        html.Append("<p><small>Rot und Orange markieren Heizleitungen und Zuleitungen. Blaue Linien sind Rückleitungen. Lagekreuzungen und Verteileranschlüsse sind zu prüfen.</small></p>");
+        html.Append("<p><small>Rot und Orange markieren Heizleitungen und Zuleitungen. Blaue Linien sind Rückleitungen. Biegeradien der Anbindungen, vertikale Lage und Verteileranschlüsse prüfen.</small></p>");
         if(s.Hydraulics is {} solved)
         {
             html.Append($"<h2>Hydraulischer Graph</h2><p>Idealer Verteiler · {(-solved.Links.Single(l=>l.Id=="pump").DropPa/1000):N2} kPa Differenzdruck. " +
@@ -164,6 +195,10 @@ public static class BuildingExport
                 $"<p>Wand {l.WallW:N0} W · Fenster / Türen {l.OpeningsW:N0} W · Dach {l.RoofW:N0} W · " +
                 $"Boden {l.GroundW:N0} W · Nachbarräume {l.AdjacentW:N0} W · Luftwechsel {l.AirW:N0} W</p>" +
                 $"<p>{Escape(r.Input.Finish)} · Widerstand {r.Input.FinishM2KW:N3} m²K/W · {r.UnroutedM2:N1} m² vorgesehene Fläche ohne verlegbaren Kreis</p>");
+            if(r.Input.ExternalLoad is {} load)
+                html.Append($"<p>Abschätzung {l.LoadW:N0} W · Externe Auslegungsheizlast {load.Watts:N0} W · {Escape(load.Reference)}</p>");
+            if(r.RoutingIssue!=null)
+                html.Append("<p class='bad'>Für Teile der vorgesehenen Fläche fehlt ein Kreispaar innerhalb der Trassen-, Längen- oder Druckgrenzen.</p>");
             html.Append("<div class='frame'><table><tr><th>Kreis</th><th>Abstand mm</th><th>Länge m</th><th>l/h</th><th>Rohrverlust kPa</th><th>Abgabe W</th><th>Nach unten W</th><th>Boden °C</th></tr>");
             foreach(var c in r.Runs)
                 html.Append($"<tr><th>{c.Id}</th><td>{c.Coil.SpacingM*1000:N0}</td><td>{c.LengthM:N1}</td><td>{c.DesignFlowM3S*3600000:N1}</td><td>{c.PipeDropPa/1000:N2}</td>" +
@@ -171,6 +206,7 @@ public static class BuildingExport
             html.Append("</table></div></section>");
         }
         var b=s.Input;
+        if(b.Site is {} site)html.Append($"<p>{Escape(site.Municipality)} {Escape(site.PostalCode)} · {Escape(site.Country)} · {Escape(site.Reference)}.</p>");
         html.Append($"<h2>Ansätze</h2><p>Außen {b.OutsideC:N0} °C · Erdreich {b.GroundC:N0} °C · Wasser {b.FlowC:N0}/{b.ReturnC:N0} °C · Fenster / Türen U {b.OpeningUw:N2} W/(m²K)</p>");
         foreach(var a in new[]{b.Wall,b.Roof,b.Ground})
             html.Append($"<p>{Escape(a.Name)} · R {a.Resistance:N3} m²K/W · U {1/a.Resistance:N3} W/(m²K) · {Escape(string.Join(", ",a.Layers.Select(l=>$"{l.Name} {l.ThicknessM*100:N1} cm")))}.</p>");

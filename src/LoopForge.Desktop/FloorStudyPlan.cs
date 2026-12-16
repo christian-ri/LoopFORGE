@@ -37,6 +37,7 @@ internal sealed class FloorStudyPlan : Control
     bool moved;
     public Action<PlanPoint>? DrawPoint { get; set; }
     public Action<string>? SelectRoom { get; set; }
+    public Action<string>? SelectWall { get; set; }
     public PlanPoint? Marker { get; set; }
 
     public FloorStudyPlan(BuildingFloorResult study,string? selected,PlanBackdrop? backdrop,bool leads,PlanViewport viewport)
@@ -72,7 +73,11 @@ internal sealed class FloorStudyPlan : Control
                 var world=new PlanPoint((p.X-origin.X)/scale,(p.Y-origin.Y)/scale);
                 var room=study.Rooms.FirstOrDefault(r=>r.Input.Outline.Any(b=>world.X>=b.X && world.X<=b.X+b.Width &&
                     world.Y>=b.Y && world.Y<=b.Y+b.Height));
+                var wall=study.Input.Plan?.Walls.Select(w=>(w,dist:ToWall(w,world)))
+                    .OrderBy(x=>x.dist).FirstOrDefault();
                 if(DrawPoint!=null)DrawPoint(world);
+                else if(wall is {} picked && picked.w!=null && picked.dist<=Math.Max(.04,8/scale))
+                    SelectWall?.Invoke(picked.w.Id);
                 else if(room!=null)SelectRoom?.Invoke(room.Input.Id);
             }
             press=null;ev.Pointer.Capture(null);
@@ -81,6 +86,12 @@ internal sealed class FloorStudyPlan : Control
     }
 
     public void Fit(){viewport.Fit();InvalidateVisual();}
+    static double ToWall(PlanWall w,PlanPoint p)
+    {
+        double length=BuildingGeometry.Distance(w.Start,w.End);
+        double distance=((p.X-w.Start.X)*(w.End.X-w.Start.X)+(p.Y-w.Start.Y)*(w.End.Y-w.Start.Y))/length;
+        return BuildingGeometry.Distance(p,BuildingGeometry.Along(w,Math.Clamp(distance,0,length)));
+    }
     static IBrush BrushFor(string color)=>Brush.Parse(color);
     static void Label(DrawingContext c,APoint p,string text,string color,double size=12)
     {
@@ -95,6 +106,7 @@ internal sealed class FloorStudyPlan : Control
     {
         c.FillRectangle(BrushFor("#F5F8FB"),new Rect(Bounds.Size));
         var rectangles=study.Rooms.SelectMany(r=>r.Input.Outline).ToList();
+        if(study.Input.Plan is {} buildingPlan)rectangles.AddRange(buildingPlan.Zones.Select(z=>z.Area));
         if(backdrop!=null)rectangles.Add(backdrop.Bounds);
         if(backdrop==null)rectangles.Add(new(0,0,14,10));
         double left=rectangles.Min(b=>b.X),top=rectangles.Min(b=>b.Y);
@@ -118,15 +130,26 @@ internal sealed class FloorStudyPlan : Control
             foreach(var r in room.Input.Outline)
                 c.DrawRectangle(BrushFor(fill),new Pen(BrushFor(active?"#136E79":"#688397"),active?2:1.2),RectFor(r));
         }
+        foreach(var zone in study.Input.Plan?.Zones??[])
+        {
+            string fill=zone.Kind switch { FloorZoneKind.Corridor=>"#6079BDD6", FloorZoneKind.Exclusion=>"#57808B99",_=>"#70FFBA64" };
+            c.DrawRectangle(BrushFor(fill),null,RectFor(zone.Area));
+        }
+        foreach(var room in study.Rooms)
+        foreach(var box in room.UnroutedAreas)
+            c.DrawRectangle(BrushFor("#30DC5B39"),new Pen(BrushFor("#B74E32"),1,DashStyle.Dash),RectFor(box));
         foreach(var trace in drawing.Lines.Where(t=>t.Layer!="LF_ROOMS"))
         {
-            bool opening=trace.Layer=="LF_OPENINGS";
+            bool opening=trace.Layer.StartsWith("LF_OPENINGS",StringComparison.Ordinal);
+            bool wall=trace.Layer.StartsWith("LF_WALL_",StringComparison.Ordinal);
+            if(trace.Layer.StartsWith("LF_ZONE_",StringComparison.Ordinal) || trace.Layer=="LF_UNROUTED")continue;
             bool coil=trace.Layer.StartsWith("LF_COIL_",StringComparison.Ordinal);
-            if(!opening && !coil && !leads)continue;
+            if(!opening && !coil && !wall && !leads)continue;
             bool emphasized=selected!=null && trace.Id.StartsWith(selected+"-",StringComparison.Ordinal);
-            string color=opening?"#00869B":coil?emphasized?"#C14617":"#C77949":
+            string color=opening?trace.Layer.EndsWith("DOOR",StringComparison.Ordinal)?"#786448":"#00869B":
+                wall?trace.Layer.Contains("EXTERIOR",StringComparison.Ordinal)?"#263D52":"#708798":coil?emphasized?"#C14617":"#C77949":
                 trace.Layer.StartsWith("LF_SUPPLY",StringComparison.Ordinal)?"#BD5F30":"#276CAA";
-            var pen=new Pen(BrushFor(color),opening?3:emphasized?1.8:1.05,opening || coil?null:DashStyle.Dash);
+            var pen=new Pen(BrushFor(color),wall?3:opening?4:emphasized?1.8:1.05,opening||coil||wall?null:DashStyle.Dash);
             var path=new StreamGeometry();
             using(var g=path.Open())
             {
@@ -142,7 +165,7 @@ internal sealed class FloorStudyPlan : Control
             string label=room.AreaM2*scale*scale > 6000 ? room.Input.Name : room.Input.Id;
             Label(c,At(p.X,p.Y),label,"#163549");
         }
-        if(study.Rooms.Any(r=>r.Runs.Length>0))
+        if(study.Rooms.Length>0 && (study.Input.Manifold!=new PlanPoint(0,0)||study.Rooms.Any(r=>r.Runs.Length>0)))
         {
             var p=study.Input.Manifold;
             c.DrawRectangle(BrushFor("#16364D"),new Pen(Brushes.White,1),new Rect(At(p.X,p.Y)-new Vector(5,5),new Size(10,10)),2,2);

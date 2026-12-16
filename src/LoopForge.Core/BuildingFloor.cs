@@ -12,6 +12,7 @@ public record PlanBox(double X, double Y, double Width, double Height)
 }
 public record PlanFace(Point Start, Point End, double OpeningAreaM2, string Opening);
 public record RoomPartition(string A, string B, double LengthM);
+public record ReferencedRoomLoad(double Watts,string Reference);
 public record FloorRoom(string Id, string Name, PlanBox[] Outline, PlanBox[] HeatingAreas, PlanFace[] Exterior,
     double SetpointC, double HeightM, double AirChangesPerHour, string Finish, double FinishM2KW,
     double SurfaceLimitC, Point Access)
@@ -20,6 +21,8 @@ public record FloorRoom(string Id, string Name, PlanBox[] Outline, PlanBox[] Hea
     public string? ModelElement { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ModelRevision { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ReferencedRoomLoad? ExternalLoad { get; init; }
 }
 public record Layer(string Name, double ThicknessM, double ConductivityWMK);
 public record AssemblyInput(string Name, double BoundaryM2KW, Layer[] Layers)
@@ -29,18 +32,30 @@ public record AssemblyInput(string Name, double BoundaryM2KW, Layer[] Layers)
 public record FloorBuilding(int SchemaVersion, string Name, string Origin, FloorRoom[] Rooms, RoomPartition[] Partitions,
     AssemblyInput Wall, AssemblyInput Roof, AssemblyInput Ground, double OpeningUw, double PartitionU,
     double OutsideC, double GroundC, double FlowC, double ReturnC, Point Manifold, double LeadDepthM,
-    double MaxLengthM, double MaxDropKPa, double[] PitchM, Fluid Fluid);
+    double MaxLengthM, double MaxDropKPa, double[] PitchM, Fluid Fluid)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public ClimateLocation? Site { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public BuildingPlan? Plan { get; init; }
+}
 public record RoomLoss(double WallW, double OpeningsW, double RoofW, double GroundW, double AdjacentW, double AirW)
 {
     public double LoadW => Math.Max(0, WallW + OpeningsW + RoofW + GroundW + AdjacentW + AirW);
 }
 public record FloorRun(string Id, string Room, PlanBox Panel, Circuit Coil, Point[] Supply, Point[] Return,
-    double LengthM, double DesignFlowM3S, double PipeDropPa, double UsefulW, double DownW, double SurfaceC);
+    double LengthM, double DesignFlowM3S, double PipeDropPa, double UsefulW, double DownW, double SurfaceC)
+{
+    public bool CorridorRouted { get; init; }
+}
 public record RoomFloor(FloorRoom Input, RoomLoss Loss, FloorRun[] Runs, double UnroutedM2)
 {
     public double AreaM2 => Input.Outline.Sum(b => b.Area);
     public double AvailableW => Runs.Sum(c => c.UsefulW);
-    public double ReserveW => AvailableW - Loss.LoadW;
+    public double DesignLoadW => Input.ExternalLoad?.Watts??Loss.LoadW;
+    public double ReserveW => AvailableW - DesignLoadW;
+    public string? RoutingIssue { get; init; }
+    public PlanBox[] UnroutedAreas { get; init; }=[];
 }
 public record BuildingFloorResult(FloorBuilding Input, RoomFloor[] Rooms, Network? Network, Solution? Hydraulics);
 
@@ -87,6 +102,7 @@ public static class BuildingFloor
                 room.SetpointC is < 5 or > 35 || !Finite(room.SetpointC) ||
                 room.AirChangesPerHour is < 0 or > 5 || !Finite(room.AirChangesPerHour) ||
                 room.FinishM2KW is < 0 or > .4 || !Finite(room.FinishM2KW) ||
+                room.ExternalLoad is {} external && (!(external.Watts is >=0 and <=100000) || string.IsNullOrWhiteSpace(external.Reference)) ||
                 room.SurfaceLimitC < room.SetpointC || room.SurfaceLimitC > 40 || !Finite(room.SurfaceLimitC) ||
                 room.Outline.Concat(room.HeatingAreas).Any(b => !box(b)) ||
                 !disjoint(room.Outline) || !disjoint(room.HeatingAreas) ||
@@ -99,18 +115,15 @@ public static class BuildingFloor
             input.Partitions.Any(p => p.A == p.B || !Validation.Positive(p.LengthM) ||
                 !input.Rooms.Any(r => r.Id == p.A) || !input.Rooms.Any(r => r.Id == p.B)))
             throw new InvalidDataException("Überlappende Räume oder ungültige Trennwände prüfen.");
+        BuildingGeometry.Validate(input);
     }
 
     static RoomLoss Loss(FloorBuilding b, FloorRoom r)
     {
-        double gross = r.Exterior.Sum(f => Distance(f.Start, f.End)) * r.HeightM;
-        double openings = r.Exterior.Sum(f => f.OpeningAreaM2);
         double area = r.Outline.Sum(o => o.Area);
-        double adj = b.Partitions.Where(p => p.A == r.Id || p.B == r.Id).Sum(p =>
-            p.LengthM * Math.Min(r.HeightM, b.Rooms.Single(other => other.Id == (p.A == r.Id ? p.B : p.A)).HeightM) * b.PartitionU *
-            (r.SetpointC - b.Rooms.Single(other => other.Id == (p.A == r.Id ? p.B : p.A)).SetpointC));
+        var (wall,openings,adj)=BuildingGeometry.Transmission(b,r);
         double outdoor = r.SetpointC - b.OutsideC;
-        return new((gross - openings) * outdoor / b.Wall.Resistance, openings * b.OpeningUw * outdoor,
+        return new(wall, openings,
             area * outdoor / b.Roof.Resistance, area * (r.SetpointC - b.GroundC) / b.Ground.Resistance,
             adj, .34 * area * r.HeightM * r.AirChangesPerHour * outdoor);
     }
@@ -123,10 +136,12 @@ public static class BuildingFloor
     public static double LeadLength(Point[] line, double depth) =>
         depth + line.Zip(line.Skip(1), Distance).Sum();
 
-    static FloorRun? Pick(FloorBuilding b, FloorRoom r, PlanBox box, double requiredW)
+    static FloorRun? Pick(FloorBuilding b,FloorRoom r,PlanPiece piece,double requiredW,LeadRouting? routing)
     {
-        var options = new List<FloorRun>();
-        foreach (double pitch in b.PitchM.Distinct().OrderDescending())
+        var box=piece.Area;
+        var options = new List<(FloorRun Run,Action? Reserve)>();
+        var pitches=piece.MaxPitchM is double cap?b.PitchM.Append(cap).Where(p=>p<=cap):b.PitchM;
+        foreach (double pitch in pitches.Distinct().OrderDescending())
         {
             var panel = new FloorInput(1,r.Id,b.Origin,box.Width,box.Height,Clearance,BendRadius,pitch,pitch,[pitch],
                 PipeBore,PipeOutside,Roughness,BendLoss,1,b.FlowC-b.ReturnC,1e9,b.Fluid);
@@ -135,11 +150,19 @@ public static class BuildingFloor
             {
                 var layout = Floor.Route(panel, rotate ? "vertical" : "horizontal").Preview;
                 if (layout == null) continue;
-                Point Map(Point p) => new(box.X + p.X, box.Y + p.Y);
-                var coil = layout with { Segments = layout.Segments.Select(s => s with { Start=Map(s.Start), End=Map(s.End) }).ToArray() };
-                var supply = Lead(b.Manifold,r.Access,coil.Segments[0].Start);
-                var ret = Lead(new(b.Manifold.X + .12,b.Manifold.Y),new(r.Access.X+.09,r.Access.Y+.09),coil.Segments[^1].End);
-                double length = coil.LengthM + LeadLength(supply,b.LeadDepthM) + LeadLength(ret,b.LeadDepthM);
+                Circuit PlaceCoil(bool flipX,bool flipY)
+                {
+                    Point Map(Point p)=>new(box.X+(flipX?box.Width-p.X:p.X),box.Y+(flipY?box.Height-p.Y:p.Y));
+                    return layout with { Segments=layout.Segments.Select(s=>s with {
+                        Start=Map(s.Start),End=Map(s.End),Clockwise=s.Clockwise^flipX^flipY }).ToArray() };
+                }
+                var coil = PlaceCoil(false,false);
+                if(routing!=null)
+                {
+                    // Offset the near end toward the access point before scarce corridor lanes are reserved.
+                    coil=new[]{coil,PlaceCoil(true,false),PlaceCoil(false,true),PlaceCoil(true,true)}
+                        .MinBy(c=>Distance(r.Access,c.Segments[0].Start)+Distance(r.Access,c.Segments[^1].End))!;
+                }
                 // Area-average screening resistance, synthetic spacing factor plus editable finish.
                 double mean = (b.FlowC + b.ReturnC) / 2;
                 double resistance = Film + r.FinishM2KW + .065 + .35 * pitch;
@@ -148,45 +171,71 @@ public static class BuildingFloor
                 double down = Math.Max(0, mean-b.GroundC) * box.Area / b.Ground.Resistance;
                 double flow = Hydraulics.DesignFlow(b.Fluid,new(watts+down,b.FlowC-b.ReturnC));
                 if (flow <= 0 || watts <= 0) continue;
-                double k = LeadK + coil.Segments.Count(s => s.RadiusM > 0) * BendLoss;
-                double drop = Hydraulics.PipeLoss(b.Fluid,new Pipe("trial","a","b",length,PipeBore,Roughness,k),flow).DropPa;
-                if (length <= b.MaxLengthM && drop <= b.MaxDropKPa * 1000 && surface <= r.SurfaceLimitC && flow > 0)
-                    options.Add(new("",r.Id,box,coil,supply,ret,length,flow,drop,watts,down,surface));
+                if(surface>r.SurfaceLimitC || coil.LengthM>b.MaxLengthM)continue;
+                var start=coil.Segments[0].Start;
+                var end=coil.Segments[^1].End;
+                var pair=routing?.TryPair(r,start,end);
+                if(routing!=null && pair==null)continue;
+                var supply=pair?.Supply??Lead(b.Manifold,r.Access,start);
+                var ret=pair?.Return??Lead(new(b.Manifold.X+.12,b.Manifold.Y),new(r.Access.X+.09,r.Access.Y+.09),end);
+                double length=coil.LengthM+LeadLength(supply,b.LeadDepthM)+LeadLength(ret,b.LeadDepthM);
+                double k = LeadMinor(supply,pair!=null)+LeadMinor(ret,pair!=null)+coil.Segments.Count(s=>s.RadiusM>0)*BendLoss;
+                double drop=Hydraulics.PipeLoss(b.Fluid,new Pipe("trial","a","b",length,PipeBore,Roughness,k),flow).DropPa;
+                if(length<=b.MaxLengthM && drop<=b.MaxDropKPa*1000)
+                    options.Add((new("",r.Id,box,coil,supply,ret,length,flow,drop,watts,down,surface)
+                        { CorridorRouted=pair!=null },pair?.Reserve));
             }
         }
-        return options.OrderBy(c => Math.Max(0,requiredW-c.UsefulW)).ThenBy(c => c.LengthM).FirstOrDefault();
+        var best=options.OrderBy(c=>Math.Max(0,requiredW-c.Run.UsefulW)).ThenBy(c=>c.Run.LengthM).FirstOrDefault();
+        best.Reserve?.Invoke();
+        return best.Run;
     }
+
+    static double LeadMinor(Point[] points,bool allocated) =>
+        allocated?LeadK/2+Math.Max(0,points.Length-2)*BendLoss:LeadK/2;
 
     public static BuildingFloorResult Calculate(FloorBuilding building,bool route = true)
     {
         Check(building);
         var rooms = new List<RoomFloor>();
-        foreach (var room in building.Rooms)
+        var routing=route&&building.Plan?.Zones.Any(z=>z.Kind==FloorZoneKind.Corridor)==true?new LeadRouting(building):null;
+        // Keep the placement order deterministic and give rooms with the longest access route the first lanes.
+        var placement=routing==null?building.Rooms:
+            building.Rooms.OrderByDescending(r=>Distance(building.Manifold,r.Access)).ToArray();
+        foreach (var room in placement)
         {
             var loss = Loss(building,room);
+            double designLoad=room.ExternalLoad?.Watts??loss.LoadW;
             var circuits = new List<FloorRun>();
-            double unrouted = 0;
-            double active = room.HeatingAreas.Sum(b => b.Area);
-            void Place(PlanBox box,int level)
+            var unrouted = new List<PlanBox>();
+            var areas=BuildingGeometry.HeatingPieces(building,room);
+            double active=areas.Sum(p=>p.Area.Area);
+            void Place(PlanPiece piece,int level)
             {
-                var pick = Pick(building,room,box,loss.LoadW * box.Area / active);
+                var box=piece.Area;
+                var pick = Pick(building,room,piece,designLoad * box.Area / active,routing);
                 if (pick != null) { circuits.Add(pick with { Id=$"{room.Id}-{circuits.Count+1:D2}" }); return; }
                 if (level == 3 || Math.Max(box.Width,box.Height) < 1.8 ||
-                    (building.FlowC+building.ReturnC)/2 <= room.SetpointC) { unrouted += box.Area; return; }
+                    (building.FlowC+building.ReturnC)/2 <= room.SetpointC) { unrouted.Add(box); return; }
                 if (box.Width >= box.Height)
                 {
-                    Place(box with { Width=box.Width/2 },level+1);
-                    Place(box with { X=box.X+box.Width/2,Width=box.Width/2 },level+1);
+                    Place(piece with { Area=box with { Width=box.Width/2 } },level+1);
+                    Place(piece with { Area=box with { X=box.X+box.Width/2,Width=box.Width/2 } },level+1);
                 }
                 else
                 {
-                    Place(box with { Height=box.Height/2 },level+1);
-                    Place(box with { Y=box.Y+box.Height/2,Height=box.Height/2 },level+1);
+                    Place(piece with { Area=box with { Height=box.Height/2 } },level+1);
+                    Place(piece with { Area=box with { Y=box.Y+box.Height/2,Height=box.Height/2 } },level+1);
                 }
             }
-            if (route) foreach (var area in room.HeatingAreas) Place(area,0);
-            rooms.Add(new(room,loss,[..circuits],unrouted));
+            if(route)foreach(var area in areas.OrderByDescending(a=>a.Area.Area))Place(area,0);
+            rooms.Add(new(room,loss,[..circuits],unrouted.Sum(a=>a.Area)) {
+                RoutingIssue=unrouted.Count>0 && routing!=null
+                    ? "No compliant pair of supply and return lanes or circuit within the configured limits." : null,
+                UnroutedAreas=[..unrouted]
+            });
         }
+        rooms=building.Rooms.Select(r=>rooms.Single(item=>item.Input.Id==r.Id)).ToList();
         var loops = rooms.SelectMany(r => r.Runs).ToArray();
         if (loops.Length == 0 || loops.Length > 60) return new(building,[..rooms],null,null);
         var network = Compile(building,loops);
@@ -206,9 +255,9 @@ public static class BuildingFloor
             nodes.AddRange([new(a,0),new(p,0),new(q,0)]);
             double kv = loop.DesignFlowM3S * 3600 * Math.Sqrt(100000 * (b.Fluid.DensityKgM3/1000) / (head-loop.PipeDropPa));
             links.Add(new Valve(id+"-valve","supply",a,"Ideal",[new("Ideal",kv)]));
-            links.Add(new Pipe(id+"-in",a,p,LeadLength(loop.Supply,b.LeadDepthM),PipeBore,Roughness,LeadK/2));
+            links.Add(new Pipe(id+"-in",a,p,LeadLength(loop.Supply,b.LeadDepthM),PipeBore,Roughness,LeadMinor(loop.Supply,loop.CorridorRouted)));
             links.Add(new Pipe(id+"-coil",p,q,loop.Coil.LengthM,PipeBore,Roughness,BendLoss*loop.Coil.Segments.Count(s=>s.RadiusM>0)));
-            links.Add(new Pipe(id+"-out",q,"return",LeadLength(loop.Return,b.LeadDepthM),PipeBore,Roughness,LeadK/2));
+            links.Add(new Pipe(id+"-out",q,"return",LeadLength(loop.Return,b.LeadDepthM),PipeBore,Roughness,LeadMinor(loop.Return,loop.CorridorRouted)));
         }
         return new(1,b.Name,b.Origin,b.Fluid,"return",[..nodes],[..links]);
     }
