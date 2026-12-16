@@ -4,10 +4,12 @@ public static class RoomGeometry
 {
     // Sweep each slab between boundary vertices. The even–odd rule preserves holes.
     // Model coordinates are snapped to 1 mm to suppress duplicate BIM vertices.
-    public static PlanBox[] OrthogonalPanels(IReadOnlyList<Point[]> boundaries)
+    public static PlanBox[] OrthogonalPanels(IReadOnlyList<Point[]> boundaries) => Panels(boundaries,true);
+
+    internal static PlanBox[] Panels(IReadOnlyList<Point[]> boundaries,bool snapBim)
     {
         if (boundaries.Count == 0) throw new InvalidDataException("Room has no boundaries.");
-        var loops=boundaries.Select(loop=>loop.Select(p=>new Point(Math.Round(p.X,3),Math.Round(p.Y,3))).ToArray()).ToArray();
+        var loops=snapBim?boundaries.Select(loop=>loop.Select(p=>new Point(Math.Round(p.X,3),Math.Round(p.Y,3))).ToArray()).ToArray():boundaries;
         if (loops.Any(loop=>loop.Length<4 || loop.Any(p=>!double.IsFinite(p.X)||!double.IsFinite(p.Y))))
             throw new InvalidDataException("Invalid room boundary.");
         var edges=loops.SelectMany(loop=>loop.Select((a,i)=>(A:a,B:loop[(i+1)%loop.Length])))

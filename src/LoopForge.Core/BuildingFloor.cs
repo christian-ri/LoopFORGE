@@ -18,6 +18,12 @@ public record FloorRoom(string Id, string Name, PlanBox[] Outline, PlanBox[] Hea
     double SurfaceLimitC, Point Access)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Point[]? Contour { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool InheritStoreyHeight { get; init; }
+    [JsonIgnore]
+    public double FloorAreaM2 => Contour is {} loop ? RoomContour.Area(loop) : Outline.Sum(b=>b.Area);
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ModelElement { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ModelRevision { get; init; }
@@ -58,7 +64,7 @@ public record FloorRun(string Id, string Room, PlanBox Panel, Circuit Coil, Poin
 }
 public record RoomFloor(FloorRoom Input, RoomLoss Loss, FloorRun[] Runs, double UnroutedM2)
 {
-    public double AreaM2 => Input.Outline.Sum(b => b.Area);
+    public double AreaM2 => Input.FloorAreaM2;
     public double AvailableW => Runs.Sum(c => c.UsefulW);
     public double DesignLoadW => Input.ExternalLoad?.Watts??Loss.LoadW;
     public double ReserveW => AvailableW - DesignLoadW;
@@ -108,8 +114,10 @@ public static class BuildingFloor
         foreach (var room in input.Rooms)
         {
             RoomHeatingDesign.Validate(room.Heating);
-            if (room.Outline.Length is < 1 or > 20 || room.HeatingAreas.Length > 20 || room.Exterior.Length > 40 ||
-                !point(room.Access) || room.HeightM is < 2 or > 4 || !Finite(room.HeightM) ||
+            if(room.Contour is {} loop && !RoomContour.Panels(RoomContour.Create(loop)).SequenceEqual(room.Outline))
+                throw new InvalidDataException("Raumkontur und Rechenflächen stimmen nicht überein · "+room.Name);
+            if (room.Outline.Length > 20 || room.Outline.Length == 0 && room.Contour==null || room.HeatingAreas.Length > 20 || room.Exterior.Length > 40 ||
+                !point(room.Access) || room.HeightM is < 1.5 or > 12 || !Finite(room.HeightM) ||
                 room.SetpointC is < 5 or > 35 || !Finite(room.SetpointC) ||
                 room.AirChangesPerHour is < 0 or > 5 || !Finite(room.AirChangesPerHour) ||
                 room.FinishM2KW is < 0 or > .4 || !Finite(room.FinishM2KW) ||
@@ -122,7 +130,10 @@ public static class BuildingFloor
                     !(f.OpeningAreaM2 >= 0 && f.OpeningAreaM2 <= Distance(f.Start,f.End) * room.HeightM)))
                 throw new InvalidDataException($"Raumgeometrie, Fenster oder Randbedingungen prüfen · {room.Name}");
         }
-        if (!disjoint(input.Rooms.SelectMany(r => r.Outline).ToArray()) ||
+        if (input.Rooms.SelectMany((a,i)=>input.Rooms.Skip(i+1).Select(b=>(a,b))).Any(pair=>
+                pair.a.Contour==null && pair.b.Contour==null
+                    ? pair.a.Outline.Any(a=>pair.b.Outline.Any(b=>a.Overlap(b)>=1e-8))
+                    : RoomContour.Overlaps(pair.a,pair.b)) ||
             input.Partitions.Any(p => p.A == p.B || !Validation.Positive(p.LengthM) ||
                 !input.Rooms.Any(r => r.Id == p.A) || !input.Rooms.Any(r => r.Id == p.B)))
             throw new InvalidDataException("Überlappende Räume oder ungültige Trennwände prüfen.");
@@ -132,7 +143,7 @@ public static class BuildingFloor
 
     static RoomLoss Loss(FloorBuilding b, FloorRoom r)
     {
-        double area = r.Outline.Sum(o => o.Area);
+        double area = r.FloorAreaM2;
         var (wall,openings,adj)=BuildingGeometry.Transmission(b,r);
         double outdoor = r.SetpointC - b.OutsideC;
         return new(wall, openings,
@@ -206,17 +217,27 @@ public static class BuildingFloor
     static double LeadMinor(Point[] points,bool allocated) =>
         allocated?LeadK/2+Math.Max(0,points.Length-2)*BendLoss:LeadK/2;
 
+    public static bool NeedsEnvelope(FloorBuilding building) =>
+        building.Layout?.RequiresSurfaceModel==true ||
+        building.Plan?.Walls.Any(w=>w.Terrain!=null ||
+            w.Form!=WallForm.Partition && (w.Form!=WallForm.Full || w.HeightM!=null))==true ||
+        building.Plan?.Openings.Any(o=>o.Kind==OpeningKind.Passage)==true;
+
     public static BuildingFloorResult Calculate(FloorBuilding building,bool route = true)
     {
         building.Layout?.Validate();
-        if (building.Layout?.RequiresSurfaceModel==true || building.Plan?.Walls.Any(w=>w.Terrain!=null)==true)
-            throw new InvalidDataException("Für Geschosse, geneigte Dächer oder erdberührte Wände fehlen die thermischen Hüllflächen. Die Heizlastberechnung ist für diese Geometrie noch gesperrt.");
+        if (NeedsEnvelope(building))
+            throw new InvalidDataException("Für diesen Gebäudeaufbau fehlen überprüfte thermische Hüllflächen. Die Heizlastberechnung ist für diese Geometrie noch gesperrt.");
+        if(route && building.Plan?.Walls.Any(w=>w.Form==WallForm.Partition)==true)
+            throw new InvalidDataException("Teilwände werden noch nicht als Rohrhindernisse verarbeitet. Kreisauslegung für diesen Grundriss ist gesperrt.");
+        if(route && building.Rooms.Any(r=>r.Contour!=null && r.Outline.Length==0 && r.Heating is not { FloorShare:0 }))
+            throw new InvalidDataException("Für schräge oder sehr kleinteilige Raumkonturen lässt sich noch keine Fußbodenheizung verlegen.");
         return CalculatePlan(building,route);
     }
 
     public static BuildingFloorResult Preview(FloorBuilding level)
     {
-        if (level.Layout?.RequiresSurfaceModel==true || level.Plan?.Walls.Any(w=>w.Terrain!=null)==true)
+        if (NeedsEnvelope(level))
         {
             Check(level);
             var rooms=level.Rooms.Select(r=>new RoomFloor(r,new(0,0,0,0,0,0),[],0)).ToArray();

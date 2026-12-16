@@ -11,6 +11,8 @@
 
 ## P0
 
+- [x] **GEO-05 · Sketch room polygons with shared walls and hosted openings.** Validate contour and adjacency, preserve wall attributes and expose snapping and material thickness. [Drawing workflow](docs/building-geometry.md).
+
 - [x] **CLM-03 · Provide a German offline climate catalogue.** Package the licensed DWD-derived snapshot with explicit version and provisional status. Keep exact matches and manual entry. [Source and attribution](docs/climate.md).
 
 - [x] **CLM-01 · Add climate lookup and offline project replay for configured installations.** Match the exact postal code, save source and retrieval metadata, and keep a manual entry path. [Configuration and evidence boundaries](docs/climate.md).
@@ -28,6 +30,9 @@
 - [ ] **IP-02 · Resolve licensing and disclosure.** Owner and qualified reviewers decide the source licence, logo, fixture, documentation, contribution and dataset terms. Record actual disclosure dates, prior-art review and any escalation separately. Reconcile the [licence proposal](LICENSE), [register](docs/ip-register.md) and notices before a licensed release. Public repository visibility does not resolve these decisions.
 
 ## P1
+
+- [x] **GEO-06 / VIS-05 · Chain levels and provide stable plan and building views.** Keep linked room heights and intentional overrides. Expose both 3D wall geometry and elevation.
+- [ ] **GEO-05 follow-up · Extend the circuit planner to general polygons and physical obstacles.** Test swept clearances around partial walls, diagonal contours and overlapping thermal boundaries. Check centreline dimensions against measured clear dimensions.
 
 - [x] **CAD-01 · Persist PDF, DXF, DWG and image plan references by storey.** Record source and calibration and preserve geometry across reopen. [Current entity coverage and limits](docs/building-geometry.md).
 - [x] **GEO-03 · Record storeys, roof intent and gross wall contact.** Preserve editable plans by level and compute air and soil gross areas with linear terrain. Keep unsupported heat calculations blocked.

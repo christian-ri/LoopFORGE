@@ -201,33 +201,32 @@ internal sealed partial class Workspace
 
         Control DrawingWorkspace()
         {
-            var plan=MakePlan();
-            var leadsCheck=new CheckBox{Content="Anbindungen",IsChecked=leads,VerticalAlignment=VerticalAlignment.Center};
-            leadsCheck.IsCheckedChanged+=(_,_)=>{leads=leadsCheck.IsChecked==true;Rebuild();};
-            var north=GridOf("*,Auto",LevelSelector(),Row(leadsCheck,ButtonFor("Einpassen",plan.Fit)));
-            north.Margin=new(12,9);
-            var instruction=T(draw==null && routed?"Orange umrandet · vorgesehene Fläche ohne zulässigen Kreis":
-                draw==null?"Raum oder Wand anklicken · Mausrad zoomt · Ziehen verschiebt den Plan":note,12,Blue);
-            instruction.Margin=new(12,9);
-            var map=Box(Vertical("Auto,*,Auto",north,plan,instruction),pad:0);
-            map.Margin=new(0,0,12,0);
+            var map=GeometryPane();
             var toolset=Pad(Stack(10,T("Zeichnen",18,Ink,true)));
             Button Tool(string name,string action)=>ButtonFor(name,()=>StartDraw(action),draw==action);
             toolset.Children.Add(Box(Stack(6,T("Unterlage",14,Ink,true),
                 WrapPanelFor(ButtonFor("PDF / DXF / DWG / Bild laden",async()=>await Try(OpenUnderlay)),Tool("Maßstab","scale"),
                     ButtonFor("Entfernen",()=>{if(model.Underlay!=null)Change(model with {Underlay=null});}))),pad:9));
             toolset.Children.Add(Box(Stack(6,T("Gebäude",14,Ink,true),
-                WrapPanelFor(Tool("Raum","room"),Tool("Raum ergänzen","part"),Tool("Wand","wall"),
-                    Tool("Fenster","window"),Tool("Tür","door"))),pad:9));
+                WrapPanelFor(Tool("Raumkontur","room"),Room?.Contour==null?Tool("Wand ergänzen","wall"):new Panel(),Tool("Teilwand","partition"),
+                    Tool("Fenster","window"),Tool("Tür","door"),Tool("Durchgang","passage"))),pad:9));
             toolset.Children.Add(Box(Stack(6,T("Fußbodenheizung",14,Ink,true),
                 WrapPanelFor(Tool("Verlegefläche","panel"),Tool("Randzone","perimeter"),Tool("Zuleitungszone","corridor"),
                     Tool("Aussparung","exclusion"),Tool("Verteiler","manifold"))),pad:9));
+            if(draw is "room" or "reshape")
+            {
+                var close=ButtonFor("Kontur schließen",async()=>await Try(()=>{CloseContour();return Task.CompletedTask;}),true);
+                close.IsEnabled=contourPoints.Count>=3;
+                toolset.Children.Add(WrapPanelFor(close,ButtonFor("Letzten Punkt entfernen",()=>{
+                    if(contourPoints.Count>0)contourPoints.RemoveAt(contourPoints.Count-1);Rebuild();
+                }),ButtonFor("Abbrechen",()=>{CancelDrawing();Rebuild();})));
+            }
             var modelPlan=PlanData;
             var rooms=new ComboBox { ItemsSource=model.Rooms.Select(r=>r.Name).ToArray(),
                 SelectedIndex=Array.FindIndex(model.Rooms,r=>r.Id==roomId),HorizontalAlignment=HorizontalAlignment.Stretch };
             rooms.SelectionChanged+=(_,_)=>{if(rooms.SelectedIndex>=0)Select(model.Rooms[rooms.SelectedIndex].Id);};
             toolset.Children.Add(rooms);
-            if(Room!=null)toolset.Children.Add(WrapPanelFor(ButtonFor("Raumwerte",async()=>await Try(EditRoom)),
+            if(Room!=null)toolset.Children.Add(WrapPanelFor(ButtonFor("Raumwerte",async()=>await Try(EditRoom)),Tool("Kontur ändern","reshape"),
                 ButtonFor("Verlegeflächen ersetzen",async()=>await Try(ClearHeatingAreas)),
                 ButtonFor("Raum entfernen",async()=>await Try(RemoveRoom))));
             if(modelPlan.Walls.FirstOrDefault(w=>w.Id==activeWall) is {} selected)
@@ -235,12 +234,16 @@ internal sealed partial class Workspace
                 var type=modelPlan.WallTypes.Single(t=>t.Id==selected.TypeId);
                 var room=model.Rooms.Single(r=>r.Id==selected.RoomId);
                 toolset.Children.Add(Box(Stack(6,T($"{type.Assembly.Name}   ·   {selected.Id}",14,Ink,true),
-                    Note($"{BuildingGeometry.Distance(selected.Start,selected.End):N2} m · {room.Name}"),
+                    Note($"{BuildingGeometry.Distance(selected.Start,selected.End):N2} m · {modelPlan.WallDepth(selected)*100:N1} cm dick"),
+                    Note(selected.AdjacentId is {} other?$"{room.Name} ↔ {model.Rooms.Single(r=>r.Id==other).Name}":room.Name),
                     selected.Terrain==null?new Panel():Note(ExposureText(selected,room)),
                     type.Category==WallCategory.Exterior?ButtonFor("Geländekontakt",async()=>await Try(()=>EditTerrain(selected))):new Panel(),
-                    WrapPanelFor(ButtonFor("Wandtyp ändern",async()=>await Try(()=>EditWall(room,selected.Start,selected.End,selected))),
+                    WrapPanelFor(ButtonFor("Wand bearbeiten",async()=>await Try(()=>EditWall(room,selected.Start,selected.End,selected))),
                         ButtonFor("Öffnungen",async()=>await Try(()=>ManageOpenings(selected))),
-                        ButtonFor("Wand entfernen",async()=>await Try(()=>DeleteWall(selected))))),pad:10));
+                        ButtonFor("Schichtdicken",async()=>await Try(()=>EditAssembly(type.Assembly.Name,type.Assembly,
+                            value=>model with {Plan=modelPlan with {WallTypes=modelPlan.WallTypes.Select(t=>
+                                t.Id==type.Id?t with {Assembly=value}:t).ToArray()}}))),
+                        selected.FromContour?new Panel():ButtonFor("Wand entfernen",async()=>await Try(()=>DeleteWall(selected))))),pad:10));
             }
             if(modelPlan.Zones.Length>0)toolset.Children.Add(ButtonFor("Zonen verwalten",async()=>await Try(EditZones)));
             if(modelPlan.Zones.Any(z=>z.Kind==FloorZoneKind.Corridor))
@@ -258,32 +261,38 @@ internal sealed partial class Workspace
             StartDraw("panel");
         }
 
-        async Task EditWall(FloorRoom room,Point a,Point b,PlanWall? existing=null)
+        async Task EditWall(FloorRoom room,Point a,Point b,PlanWall? existing=null,bool partition=false)
         {
             if(BuildingGeometry.Distance(a,b)<.01)throw new InvalidDataException("Wand braucht zwei verschiedene Punkte.");
             var plan=PlanData;
-            var options=plan.WallTypes;
-            var other=model.Rooms.Where(r=>r.Id!=room.Id).ToArray();
-            var types=new ComboBox{ItemsSource=options.Select(t=>$"{Category(t.Category)} · {t.Assembly.Name} · {t.Id}").ToArray(),
+            bool free=partition || existing?.Form==WallForm.Partition;
+            bool shared=existing?.AdjacentId!=null;
+            var options=plan.WallTypes.Where(t=>t.Category==(shared||free?WallCategory.Interior:WallCategory.Exterior)).ToArray();
+            var types=new ComboBox{ItemsSource=options.Select(t=>$"{t.Assembly.Name} · {t.Assembly.Layers.Sum(l=>l.ThicknessM)*100:N1} cm · {t.Id}").ToArray(),
                 SelectedIndex=existing==null?0:Array.FindIndex(options,t=>t.Id==existing.TypeId)};
-            var adjacent=new ComboBox{ItemsSource=other.Select(r=>r.Name).ToArray(),PlaceholderText="Nachbarraum wählen",
-                SelectedIndex=Array.FindIndex(other,r=>r.Id==existing?.AdjacentId)};
-            void Update()=>adjacent.IsEnabled=types.SelectedIndex>=0 && options[types.SelectedIndex].Category==WallCategory.Interior;
-            types.SelectionChanged+=(_,_)=>Update();Update();
             string id=existing?.Id??NewId("W",plan.Walls.Select(w=>w.Id));
-            var control=Stack(12,Note($"{room.Name} · {BuildingGeometry.Distance(a,b):N2} m · {id}"),
-                T("Wandaufbau",13,Ink,true),types,T("Nachbarraum für Innenwand",13,Ink,true),adjacent);
-            await Form("Wand eintragen",control,()=>{
+            var control=Stack(10,Note($"{room.Name} · {BuildingGeometry.Distance(a,b):N2} m"),
+                T("Wandaufbau",13,Ink,true),types);
+            var form=new ComboBox{ItemsSource=new[]{"Durchgehende Wand","Offene Raumgrenze","Niedrige Wand"},
+                SelectedIndex=existing?.Form switch {WallForm.OpenBoundary=>1,WallForm.Low=>2,_=>0}};
+            if(shared)control.Children.Add(Stack(4,T("Abgrenzung",13,Ink,true),form));
+            var heightFields=Stack(5);
+            double maximum=Math.Min(room.HeightM,model.Rooms.FirstOrDefault(r=>r.Id==existing?.AdjacentId)?.HeightM??room.HeightM);
+            var height=NumberEntry(heightFields,"Wandhöhe · m",existing?.HeightM??(free?maximum:Math.Min(1.1,maximum)));
+            heightFields.IsVisible=free || shared && form.SelectedIndex==2;
+            form.SelectionChanged+=(_,_)=>heightFields.IsVisible=free || shared && form.SelectedIndex==2;
+            control.Children.Add(heightFields);
+            await Form(free?"Teilwand":"Wand bearbeiten",control,()=>{
                 var picked=options[types.SelectedIndex];
-                string? neighbour=null;
-                if(picked.Category==WallCategory.Interior)
+                WallForm shape=free?WallForm.Partition:shared?(WallForm)form.SelectedIndex:WallForm.Full;
+                var item=new PlanWall(id,picked.Id,room.Id,existing?.AdjacentId,a,b)
                 {
-                    if(adjacent.SelectedIndex<0)throw new InvalidDataException("Innenwand braucht einen Nachbarraum.");
-                    neighbour=other[adjacent.SelectedIndex].Id;
-                }
-                var item=new PlanWall(id,picked.Id,room.Id,neighbour,a,b) {Terrain=existing?.Terrain};
+                    Terrain=existing?.Terrain,FromContour=existing?.FromContour??false,Form=shape,
+                    HeightM=heightFields.IsVisible?height():null
+                };
+                activeWall=id;
                 Change(model with {Plan=plan with {Walls=[..plan.Walls.Where(w=>w.Id!=id),item]}});
-                activeWall=id;return Task.FromResult(true);
+                return Task.FromResult(true);
             });
         }
 
@@ -295,33 +304,43 @@ internal sealed partial class Workspace
             return (offset,BuildingGeometry.Distance(p,BuildingGeometry.Along(w,offset)));
         }
 
-        async Task CreateOpening(Point a,Point b,OpeningKind kind)
+        async Task CreateOpening(PlanWall wall,Point a,Point b,OpeningKind kind)
         {
             var plan=PlanData;
-            var candidates=plan.Walls.Select(w=>(Wall:w,A:ProjectOnWall(w,a),B:ProjectOnWall(w,b)))
-                .Where(x=>x.A.Error<.24&&x.B.Error<.24 && Math.Abs(x.A.Offset-x.B.Offset)>=.05)
-                .OrderBy(x=>x.A.Error+x.B.Error).ToArray();
-            var pick=candidates.FirstOrDefault();
-            if(pick.Wall==null)throw new InvalidDataException("Beide Punkte nahe derselben Wand wählen.");
-            var opening=new WallOpening(NewId("O",plan.Openings.Select(o=>o.Id)),pick.Wall.Id,kind,
-                Math.Min(pick.A.Offset,pick.B.Offset),Math.Abs(pick.A.Offset-pick.B.Offset),kind==OpeningKind.Door?2.05:1.2,model.OpeningUw);
+            double first=ProjectOnWall(wall,a).Offset,second=ProjectOnWall(wall,b).Offset;
+            double width=Math.Abs(second-first);
+            if(width<.05)throw new InvalidDataException("Öffnungsbreite muss mindestens 5 cm betragen.");
+            double top=wall.HeightM??model.Rooms.Where(r=>r.Id==wall.RoomId||r.Id==wall.AdjacentId).Min(r=>r.HeightM);
+            double sill=kind==OpeningKind.Window?Math.Min(.9,top*.4):0;
+            double height=Math.Min(top-sill,kind==OpeningKind.Window?1.2:2.05);
+            var opening=new WallOpening(NewId("O",plan.Openings.Select(o=>o.Id)),wall.Id,kind,
+                Math.Min(first,second),width,height,model.OpeningUw){SillM=sill};
             await SaveOpening(opening);
         }
+
+        static string OpeningLabel(OpeningKind kind)=>kind switch
+        {OpeningKind.Door=>"Tür",OpeningKind.Passage=>"Durchgang",_=>"Fenster"};
 
         async Task SaveOpening(WallOpening input)
         {
             var plan=PlanData;
             var fields=Stack(9,Note($"{input.WallId} · {input.Id}"));
+            var kind=new ComboBox {ItemsSource=Enum.GetValues<OpeningKind>().Select(OpeningLabel).ToArray(),SelectedIndex=(int)input.Kind};
+            fields.Children.Add(kind);
             var position=NumberEntry(fields,"Abstand vom Wandanfang · m",input.OffsetM);
             var width=NumberEntry(fields,"Breite · m",input.WidthM);
             var height=NumberEntry(fields,"Höhe · m",input.HeightM);
-            var u=NumberEntry(fields,"U-Wert · W/(m²K)",input.U);
-            var door=new CheckBox{Content="Tür / Durchgang",IsChecked=input.Kind==OpeningKind.Door};
-            fields.Children.Add(door);
+            var sill=NumberEntry(fields,"Brüstungshöhe · m",input.SillM);
+            var thermal=Stack(5);
+            var u=NumberEntry(thermal,"U-Wert · W/(m²K)",input.U);
+            thermal.IsVisible=input.Kind!=OpeningKind.Passage;
+            kind.SelectionChanged+=(_,_)=>thermal.IsVisible=kind.SelectedIndex!=(int)OpeningKind.Passage;
+            fields.Children.Add(thermal);
             await Form("Öffnung auf der Wand",fields,()=>{
+                var choice=(OpeningKind)kind.SelectedIndex;
                 Change(model with {Plan=plan with {Openings=[..plan.Openings.Where(o=>o.Id!=input.Id),
-                    input with {Kind=door.IsChecked==true?OpeningKind.Door:OpeningKind.Window,
-                        OffsetM=position(),WidthM=width(),HeightM=height(),U=u()}]}});
+                    input with {Kind=choice,OffsetM=position(),WidthM=width(),HeightM=height(),
+                        SillM=choice==OpeningKind.Window?sill():0,U=thermal.IsVisible?u():input.U}]}});
                 activeWall=input.WallId;return Task.FromResult(true);
             });
         }
@@ -330,7 +349,7 @@ internal sealed partial class Workspace
         {
             var work=PlanData.Openings.Where(o=>o.WallId==wall.Id).ToArray();
             if(work.Length==0){SetNote("Fenster oder Tür direkt auf dieser Wand einzeichnen.");return;}
-            var select=new ComboBox {ItemsSource=work.Select(o=>$"{o.Id} · {(o.Kind==OpeningKind.Door?"Tür":"Fenster")} · {o.WidthM:N2} m").ToArray(),SelectedIndex=0};
+            var select=new ComboBox {ItemsSource=work.Select(o=>$"{o.Id} · {OpeningLabel(o.Kind)} · {o.WidthM:N2} m").ToArray(),SelectedIndex=0};
             var remove=new CheckBox{Content="Ausgewählte Öffnung entfernen"};
             bool chosen=await Form("Öffnung auswählen",Stack(9,select,remove),()=>Task.FromResult(true),"Weiter");
             if(!chosen)return;

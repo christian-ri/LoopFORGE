@@ -28,6 +28,7 @@ internal sealed partial class Workspace
             var opened=Engine.Parse<FloorBuilding>(bytes);
             opened.Layout?.Validate();
             LoadProjection(opened,BuildingLayout.GroundId);
+            viewports.Clear();
             history.Clear();savedModel=opened;dirty=false;
             location=ProjectFormat.IsCurrent(path)?path:null;
             savedHash=location!=null?ProjectFiles.Fingerprint(bytes):null;view=InputView;
@@ -192,7 +193,13 @@ internal sealed partial class Workspace
             var fields=Stack(10);
             var name=Entry(fields,"Raumname",r.Name);
             var temp=NumberEntry(fields,"Solltemperatur · °C",r.SetpointC);
-            var height=NumberEntry(fields,"Lichte Höhe · m",r.HeightM);
+            var inherited=new CheckBox { Content="Raumhöhe aus dem Geschoss übernehmen", IsChecked=r.InheritStoreyHeight };
+            fields.Children.Add(inherited);
+            var customHeight=Stack(6);
+            var height=NumberEntry(customHeight,"Eigene lichte Höhe · m",r.HeightM);
+            customHeight.IsVisible=!r.InheritStoreyHeight;
+            inherited.IsCheckedChanged+=(_,_)=>customHeight.IsVisible=inherited.IsChecked!=true;
+            fields.Children.Add(customHeight);
             var ach=NumberEntry(fields,"Effektiver Luftwechsel · 1/h",r.AirChangesPerHour);
             var mat=Entry(fields,"Bodenbelag",r.Finish);
             var resist=NumberEntry(fields,"Widerstand Belag · m²K/W",r.FinishM2KW);
@@ -202,7 +209,7 @@ internal sealed partial class Workspace
             int wallCount=PlanData.Walls.Count(w=>w.RoomId==r.Id||w.AdjacentId==r.Id);
             fields.Children.Add(Note($"{wallCount} Wandsegmente · Öffnungen im Grundriss bearbeiten"));
             await Form("Raumwerte",fields,()=>{
-                ReplaceRoom(r with{Name=name.Text??"",SetpointC=temp(),HeightM=height(),AirChangesPerHour=ach(),
+                ReplaceRoom(r with{Name=name.Text??"",SetpointC=temp(),HeightM=inherited.IsChecked==true?ActiveLevel.HeightM:height(),InheritStoreyHeight=inherited.IsChecked==true,AirChangesPerHour=ach(),
                     Finish=mat.Text??"",FinishM2KW=resist(),SurfaceLimitC=limit(),
                     ExternalLoad=string.IsNullOrWhiteSpace(imported.Text)?null:
                         new(ParseNumber(imported.Text,"Externe Heizlast"),source.Text?.Trim()??"")});
@@ -241,11 +248,14 @@ internal sealed partial class Workspace
             await Form("Raum entfernen",Note($"{r.Name} aus dieser Studie entfernen. Die Kreise werden bei der nächsten Berechnung neu erzeugt."),
                 ()=>{
                     var plan=PlanData;
-                    var walls=plan.Walls.Where(w=>w.RoomId!=r.Id&&w.AdjacentId!=r.Id).ToArray();
-                    Change(model with {Rooms=model.Rooms.Where(x=>x.Id!=r.Id).ToArray(),
+                    var walls=plan.Walls.Where(w=>w.RoomId!=r.Id && w.AdjacentId!=r.Id ||
+                        w.FromContour && w.AdjacentId!=null).ToArray();
+                    var next=model with {Rooms=model.Rooms.Where(x=>x.Id!=r.Id).ToArray(),
                         Partitions=model.Partitions.Where(p=>p.A!=r.Id&&p.B!=r.Id).ToArray(),
                         Plan=plan with {Walls=walls,Openings=plan.Openings.Where(o=>walls.Any(w=>w.Id==o.WallId)).ToArray(),
-                            Zones=plan.Zones.Where(z=>z.RoomId!=r.Id).ToArray()}});
+                            Zones=plan.Zones.Where(z=>z.RoomId!=r.Id).ToArray()}};
+                    if(r.Contour!=null)next=next with {Plan=RoomWalls.Rebuild(next)};
+                    Change(next);
                     return Task.FromResult(true);},"Entfernen");
         }
 
@@ -337,14 +347,16 @@ internal sealed partial class Workspace
             if(action=="scale" && reference==null){SetNote("Zuerst eine Unterlage laden.",true);return;}
             if(action!="scale" && reference?.Source.Calibrated==false)
             {SetNote("Bitte zuerst den Maßstab der Unterlage setzen.",true);return;}
-            if((action is "panel" or "wall" or "part" or "perimeter" or "exclusion") && Room==null)
+            if((action is "panel" or "wall" or "reshape" or "partition" or "perimeter" or "exclusion") && Room==null)
             {SetNote("Zuerst einen Raum im Grundriss auswählen.",true);return;}
-            first=null;draw=action;view=PlanView;
+            CancelDrawing();draw=action;view=PlanView;geometryMode=0;
             note=action switch {
                 "scale"=>"Ersten Punkt einer horizontalen oder vertikalen Maßlinie wählen.",
                 "manifold"=>"Verteilerposition im Grundriss anklicken.",
-                "wall"=>"Anfang und Ende der Wand wählen. Danach Aufbau und Räume zuordnen.",
-                "window" or "door"=>"Beide Kanten der Öffnung entlang einer Wand anklicken.",
+                "wall"=>"Anfang und Ende einer zusätzlichen Wand wählen.",
+                "partition"=>"Anfang und Ende der Teilwand im aktiven Raum wählen.",
+                "window" or "door" or "passage"=>"Erste Kante auf einer Wand wählen. Die zweite bleibt an derselben Wand.",
+                "room" or "reshape"=>"Raumecken der Reihe nach wählen. Startpunkt, Enter oder „Kontur schließen“ beendet die Kontur.",
                 "panel"=>"Gegenüberliegende Ecken der freien Verlegefläche wählen.",
                 "perimeter"=>"Zwei Ecken der Randzone wählen.",
                 "corridor"=>"Zwei Ecken der Zuleitungszone wählen. Die Breite muss Vor- und Rückläufe aufnehmen.",
@@ -355,6 +367,15 @@ internal sealed partial class Workspace
 
         async Task PlanClick(Point p)
         {
+            if(draw is "room" or "reshape")
+            {
+                if(contourPoints.Count>=3 && p==contourPoints[0]){CloseContour();return;}
+                if(contourPoints.Contains(p))throw new InvalidDataException("Diesen Eckpunkt gibt es bereits.");
+                if(contourPoints.Count==100)throw new InvalidDataException("Kontur auf höchstens 100 Eckpunkte begrenzen.");
+                contourPoints.Add(p);
+                note=$"{contourPoints.Count} Eckpunkte · Startpunkt oder Enter zum Schließen";
+                Rebuild();return;
+            }
             if(draw=="manifold"){draw=null;Change(model with {Manifold=p});return;}
             if(first is not {} a){first=p;note="Zweiten Punkt wählen · Esc bricht ab.";Rebuild();return;}
             var mode=draw;first=null;draw=null;
@@ -375,33 +396,20 @@ internal sealed partial class Workspace
                 note=model.Underlay?.Calibrated==true?"Unterlage skaliert. Raum zeichnen oder weitere Eingaben ergänzen.":"Maßstab noch offen.";
                 Rebuild();return;
             }
-            if(mode=="wall" && Room is {} wall)
+            if(mode is "wall" or "partition" && Room is {} wall)
             {
-                await EditWall(wall,a,p);Rebuild();return;
+                await EditWall(wall,a,p,partition:mode=="partition");Rebuild();return;
             }
-            if(mode is "window" or "door")
-            {await CreateOpening(a,p,mode=="door"?OpeningKind.Door:OpeningKind.Window);Rebuild();return;}
+
             var rect=new PlanBox(Math.Min(a.X,p.X),Math.Min(a.Y,p.Y),Math.Abs(a.X-p.X),Math.Abs(a.Y-p.Y));
             if(rect.Width<.1 || rect.Height<.1){Rebuild();SetNote("Zwei Ecken mit mindestens 10 cm Abstand in beiden Achsen wählen.",true);return;}
             if(mode=="panel" && Room is {} room)
             {
                 ReplaceRoom(room with {HeatingAreas=[..room.HeatingAreas,rect]});return;
             }
-            if(mode=="part" && Room is {} part)
-            {
-                ReplaceRoom(part with {Outline=[..part.Outline,rect],HeatingAreas=[..part.HeatingAreas,rect]});return;
-            }
             if(mode is "corridor" or "perimeter" or "exclusion")
-            {await CreateZone(mode,rect);Rebuild();return;}
-            if(mode=="room")
-            {
-                int i=1;
-                while(model.Rooms.Any(r=>r.Id==$"R-{i:D2}"))i++;
-                var id=$"R-{i:D2}";
-                var next=new FloorRoom(id,$"Raum {i}",[rect],[rect],[],20,Math.Clamp(ActiveLevel.HeightM,2,4),.5,"Fliese",.015,29,
-                    new(rect.X,rect.Center.Y));
-                roomId=id;Change(model with {Rooms=[..model.Rooms,next]});
-            }
+            {await CreateZone(mode,rect);Rebuild();}
+
         }
     }
 }

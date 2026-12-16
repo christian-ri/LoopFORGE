@@ -1,5 +1,11 @@
 # Change log
 
+## 0.9.0-preview.1 · Room contours and building views
+
+- Added point-to-point room sketching, reference snapping, automatic shared and exterior walls and wall-hosted openings.
+- Added material-width walls, open separators, partial walls and distinct passages.
+- Added linked elevations and room heights, an orbitable wall and storey preview and an outside elevation.
+
 ## 0.8.0-preview.1 · Offline climate and storey planning
 
 - Bundled versioned DWD-derived climate data for local German postcode lookup, with source and licence attribution.

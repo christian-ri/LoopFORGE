@@ -29,7 +29,16 @@ internal sealed partial class Workspace
         int view;
         const int InputView=0, PlanView=1, LoadsView=2, OverviewView=3, RoomView=4, GraphView=5;
         bool routed;
-        readonly PlanViewport viewport=new();
+        readonly Dictionary<string,PlanViewport> viewports=new(StringComparer.Ordinal);
+        PlanViewport viewport
+        {
+            get
+            {
+                if(!viewports.TryGetValue(levelId,out var stored))viewports.Add(levelId,stored=new());
+                return stored;
+            }
+        }
+
         string? location;
         string note="Standort und Aufbauten prüfen. Danach den Grundriss erfassen.";
         TextBlock footer=T("",13,Muted);
@@ -61,7 +70,9 @@ internal sealed partial class Workspace
                 });
             };
             KeyDown+=(_,e)=>{
-                if(e.Key==Key.Escape && draw!=null){first=null;draw=null;Rebuild();e.Handled=true;}
+                if(e.Key==Key.Escape && draw!=null){CancelDrawing();Rebuild();e.Handled=true;}
+                if(e.Key==Key.Enter && draw is "room" or "reshape")
+                { _=Try(()=>{CloseContour();return Task.CompletedTask;});e.Handled=true; }
                 if(e.Handled || e.KeyModifiers.HasFlag(KeyModifiers.Alt) ||
                     (e.KeyModifiers & (KeyModifiers.Meta|KeyModifiers.Control))==0)return;
                 if(e.Key is Key.Z or Key.Y){Restore(e.Key==Key.Y || e.KeyModifiers.HasFlag(KeyModifiers.Shift));e.Handled=true;}
@@ -139,6 +150,24 @@ internal sealed partial class Workspace
             if(reference?.Image?.PixelSize!=page.PixelSize || project.Layout?.Levels.Single(l=>l.Id=="UG").Draft?.Underlay?.Page!=2)
                 throw new InvalidDataException("PDF underlay did not persist on the basement level.");
             view=PlanView;Rebuild();await Capture("building-basement-underlay");
+            StartDraw("room");
+            foreach(var p in new Point[]{new(0,0),new(4,0),new(4,2),new(2,2),new(2,3),new(0,3)})
+                await PlanClick(p);
+            CloseContour();
+            var retained=viewport.Frame;
+            StartDraw("room");
+            foreach(var p in new Point[]{new(4,0),new(6,0),new(6,2),new(4,2)})
+                await PlanClick(p);
+            CloseContour();
+            var shared=model.Plan!.Walls.Single(w=>w.AdjacentId!=null);
+            if(model.Rooms.Length!=2 || shared.Start.X!=4 || shared.End.X!=4 ||
+                !model.Rooms.All(r=>r.HeightM==2.5 && r.InheritStoreyHeight) || viewport.Frame!=retained)
+                throw new InvalidDataException("Room sketch lost its common wall, height or view frame.");
+            await Capture("building-contours");
+            var wallPlan=model.Plan;
+            Change(model with {Plan=wallPlan with { Openings=[new("passage",shared.Id,OpeningKind.Passage,.3,1.3,2.1,1)] } });
+            geometryMode=1;Rebuild();await Capture("building-3d");
+            geometryMode=2;Rebuild();await Capture("building-elevation");
             dirty=false;
         }
 
@@ -188,8 +217,7 @@ internal sealed partial class Workspace
             ApplyRevision(snapshot,active,validated);
             levelId=id;
             roomId=model.Rooms.FirstOrDefault()?.Id;
-            first=null;draw=null;activeWall=null;
-            viewport.Fit();
+            CancelDrawing();activeWall=null;
         }
 
         void RefreshUnderlay(PlanUnderlay? source)
@@ -202,7 +230,7 @@ internal sealed partial class Workspace
 
         void Restore(bool forward)
         {
-            if(busy || history.Move(model,forward) is not {} snapshot)return;
+            if(busy || history.Move(project,forward) is not {} snapshot)return;
             string? selected=roomId;
             LoadProjection(snapshot,levelId);
             if(model.Rooms.Any(r=>r.Id==selected))roomId=selected;
@@ -212,7 +240,7 @@ internal sealed partial class Workspace
 
         void Select(string id)
         {
-            roomId=id;first=null;draw=null;Rebuild();
+            roomId=id;CancelDrawing();Rebuild();
         }
 
         void Rebuild()
@@ -234,7 +262,7 @@ internal sealed partial class Workspace
             var tabs=Row();
             foreach(var (label,i) in new[]{"Eingaben","Grundriss","Heizlast","Übersicht","Raumdetails","Hydraulik"}.Select((x,i)=>(x,i)))
             {
-                var tab=ButtonFor(label,()=>{view=i;first=null;draw=null;Rebuild();});
+                var tab=ButtonFor(label,()=>{view=i;CancelDrawing();Rebuild();});
                 if (i==view)tab.Background=B("#DFF1F3");
                 tabs.Children.Add(tab);
             }
@@ -246,7 +274,7 @@ internal sealed partial class Workspace
                 InputView=>Settings(),
                 PlanView=>DrawingWorkspace(),
                 LoadsView=>LoadWorkspace(),
-                OverviewView=>new ScrollViewer { Content=RoomOverview() },
+                OverviewView=>GridOf("*,350",GeometryPane(),new ScrollViewer { Content=RoomOverview() }),
                 RoomView=>Overview(),
                 _=>Graph()
             };
@@ -258,7 +286,7 @@ internal sealed partial class Workspace
 
         async Task Calculate(bool circuits)
         {
-            if(model.Layout?.RequiresSurfaceModel==true || model.Plan?.Walls.Any(w=>w.Terrain!=null)==true)
+            if(BuildingFloor.NeedsEnvelope(model))
             {
                 SetNote("Heizlast für diesen Aufbau erst nach Zuordnung der thermischen Hüllflächen verfügbar.",true);
                 return;
@@ -269,7 +297,7 @@ internal sealed partial class Workspace
             var input=model;
             var calculated=await Task.Run(()=>BuildingFloor.Calculate(input,circuits));
             if(!ReferenceEquals(input,model))return;
-            result=calculated;routed=circuits;view=circuits?OverviewView:LoadsView;
+            result=calculated;routed=circuits;
             if(circuits && result.Network==null && result.Rooms.Any(r=>r.Runs.Length>0))
                 note="Die Anzahl der Kreise liegt über der Grenze für den Hydraulikgraphen.";
             else note=circuits?model.Plan?.Zones.Any(z=>z.Kind==FloorZoneKind.Corridor)==true
@@ -281,30 +309,21 @@ internal sealed partial class Workspace
 
         FloorStudyPlan MakePlan()
         {
-            var plan=new FloorStudyPlan(Plan,roomId,reference,leads,viewport){Marker=first};
-            plan.SelectRoom=Select;
-            plan.SelectWall=id=>{activeWall=id;var wall=PlanData.Walls.Single(w=>w.Id==id);Select(wall.RoomId);};
-            if(draw!=null)plan.DrawPoint=p=>_ = Try(async()=>{
-                try {await PlanClick(p);}
-                catch {Rebuild();throw;}
-            });
+            var plan=new FloorStudyPlan(Plan,roomId,reference,leads,viewport)
+            {
+                Marker=first,ContourDraft=[..contourPoints],SnapEnabled=snap,
+                Tool=draw,OpeningHost=openingWall,SelectedWall=activeWall
+            };
+            plan.SelectRoom=id=>{activeWall=null;Select(id);};
+            plan.SelectWall=id=>{
+                activeWall=id;var wall=PlanData.Walls.Single(w=>w.Id==id);Select(wall.RoomId);
+            };
+            if(draw!=null)plan.DrawPoint=(p,wall)=>_=Try(()=>DrawAt(p,wall));
             return plan;
         }
 
-        Control Overview()
-        {
-            var plan=MakePlan();
-            var lead=new CheckBox { Content="Anbindungen",IsChecked=leads,VerticalAlignment=VerticalAlignment.Center };
-            lead.IsCheckedChanged+=(_,_)=>{leads=lead.IsChecked==true;Rebuild();};
-            var mapBar=GridOf("*,Auto",T("Grundriss",16,Ink,true),Row(lead,ButtonFor("Einpassen",plan.Fit)));
-            mapBar.Margin=new(14,8);
-            var mode=T(draw==null?"Raum wählen · Mausrad zoomt · Ziehen verschiebt den Plan":note,12,Blue);
-            mode.Margin=new(12,7);
-            var map=Box(Vertical("Auto,*,Auto",mapBar,plan,mode),pad:0);
-            map.Margin=new(0,0,12,0);
-            var right=Box(new ScrollViewer{Content=Details()},pad:0);
-            return GridOf("*,365",map,right);
-        }
+        Control Overview() =>
+            GridOf("*,365",GeometryPane(),Box(new ScrollViewer{Content=Details()},pad:0));
 
         Control LoadWorkspace()
         {
@@ -314,9 +333,9 @@ internal sealed partial class Workspace
             var top=Box(Stack(8,T("Raumheizlast · Abschätzung",18,Ink,true),
                 Note(model.Site is {} site?$"{site.Municipality} · {model.OutsideC:N1} °C · {site.Reference}":
                     "Auslegungs-Außentemperatur zuerst unter Eingaben erfassen."),
-                model.Layout?.RequiresSurfaceModel==true || model.Plan?.Walls.Any(w=>w.Terrain!=null)==true
+                BuildingFloor.NeedsEnvelope(model)
                     ?Note("Für dieses Gebäude fehlen thermische Hüllflächen. Die Geschosspläne bleiben bearbeitbar."):Row(calculate,circuits)));
-            return Vertical("Auto,*",top,new ScrollViewer { Content=RoomOverview() });
+            return GridOf("*,370",GeometryPane(),Vertical("Auto,*",top,new ScrollViewer { Content=RoomOverview() }));
         }
 
         static StackPanel Pad(StackPanel c){c.Margin=new(15);return c;}
@@ -367,7 +386,7 @@ internal sealed partial class Workspace
             if(Room is not {} room)return RoomOverview();
             var value=Plan.Rooms.Single(r=>r.Input.Id==room.Id);
             var body=Pad(Stack(12,T(room.Name,19,Ink,true),
-                T($"{value.AreaM2:N1} m² Raum   ·   {room.HeatingAreas.Sum(b=>b.Area):N1} m² Verlegefläche",13,Muted),
+                T($"{value.AreaM2:N1} m² Raum   ·   {BuildingGeometry.HeatingPieces(model,room).Sum(b=>b.Area.Area):N1} m² Verlegefläche",13,Muted),
                 Row(ButtonFor("Raumwerte",async()=>await Try(EditRoom)),
                     ButtonFor("Heizflächen",async()=>await Try(EditRoomHeating)))));
             if(room.ModelElement!=null)body.Children.Add(Note("Revit-Raum · Hülle, Fenster und thermische Randbedingungen prüfen."));

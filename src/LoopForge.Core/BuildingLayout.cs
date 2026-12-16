@@ -20,7 +20,40 @@ public record BuildingLayout(BuildingStorey[] Levels, RoofGeometry Roof)
 {
     public const string GroundId = "EG";
     static readonly BuildingStorey Ground = new(GroundId, "Erdgeschoss", StoreyKind.Ground, 0, 2.5);
-    public static BuildingLayout Default() => new([Ground], new(RoofKind.Flat, 0, 0, 0));
+    public static BuildingLayout Default() => new([Ground], new(RoofKind.Flat, 0, 0, 0)) {ChainElevations=true};
+
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool ChainElevations { get; init; }
+
+    public BuildingLayout WithChainedElevations()
+    {
+        if(!ChainElevations)return this;
+        var adjusted=new Dictionary<string,double>(StringComparer.Ordinal) { [GroundId]=0 };
+        double next=Levels.Single(l=>l.Id==GroundId).HeightM;
+        foreach(var level in Levels.Where(l=>l.Kind is StoreyKind.Upper or StoreyKind.Attic).OrderBy(l=>l.BaseM))
+        {
+            adjusted.Add(level.Id,next);
+            next+=level.HeightM;
+        }
+        next=0;
+        foreach(var level in Levels.Where(l=>l.Kind==StoreyKind.Basement).OrderByDescending(l=>l.BaseM))
+        {
+            next-=level.HeightM;
+            adjusted.Add(level.Id,next);
+        }
+        return this with {Levels=Levels.Select(l=>l with {BaseM=adjusted[l.Id]}).ToArray()};
+    }
+
+    public FloorBuilding ApplyRoomHeights(FloorBuilding building)
+    {
+        var levels=Levels.Select(level=>level.Draft is {} draft
+            ?level with {Draft=draft with {Rooms=AtHeight(draft.Rooms,level.HeightM)}}:level).ToArray();
+        return building with {Rooms=AtHeight(building.Rooms,levels.Single(l=>l.Id==GroundId).HeightM),
+            Layout=this with {Levels=levels}};
+    }
+
+    static FloorRoom[] AtHeight(FloorRoom[] rooms,double height) =>
+        rooms.Select(room=>room.InheritStoreyHeight && room.HeightM!=height?room with {HeightM=height}:room).ToArray();
 
     [JsonIgnore]
     public bool RequiresSurfaceModel => Levels.Length > 1 || Roof.Kind != RoofKind.Flat || Roof.Dormers != 0;

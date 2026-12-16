@@ -128,6 +128,7 @@ def build():
         for filename in ['home.png','blank.png','recent.png','joined.png','circuit.lpfg',
                          'desktop.png','pipe.png','schedule.png','ifc.png','dxf.png','design.png','report/results.json',
                          'bungalow.png','bungalow-bath.png','bungalow-graph.png','building-basement-underlay.png',
+                         'building-contours.png','building-3d.png','building-elevation.png',
                          'bungalow-report/building.lpfg','bungalow-report/plan.dxf']:
             if not (smoke/filename).stat().st_size:
                 raise SystemExit('Smoke test output missing')

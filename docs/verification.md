@@ -60,3 +60,9 @@ The desktop smoke runner also exercises committed building undo and redo with in
 The Release build on macOS arm64 completed with zero warnings and errors. The portable suite passed 59 checks. Tests verify the exact published Dresden and Berlin derived climate values, failed lookup for a missing postcode, replay, an independent piecewise area sum for a partly buried wall, rejection of a premature heat load and native millimetre DWG replay. The Bungalow still produces seven rooms and twelve circuits. The independent two-pipe comparison reproduced 108.000179 and 72.000508 L/h.
 
 The packaged smoke runner loads page two of a generated PDF, checks its dimensions, retains it on the basement level and switches back to the unaffected ground floor. Separate host validation and engineering reference cases remain required.
+
+## Preview 0.9 evidence
+
+The Release build on macOS arm64 completed with zero warnings and errors. The portable suite passed 61 checks. GEO-05 verifies a concave area, overlap rejection, one wall for a shared interval, hosted opening remapping, rejection of a cut opening and exclusion of material thickness from a square floor panel. GEO-06 verifies basement, upper and attic elevations and preservation of an explicitly overridden room height. The analytic two-pipe comparison reproduced 108.000179 and 72.000508 L/h. The legacy Bungalow remained at seven rooms and twelve circuits.
+
+The native desktop smoke workflow sketches two joined rooms on the basement level, checks wall identity and retained viewport, and renders plan, spatial and elevation views. Unsupported envelopes and non-orthogonal circuit paths remain gated. Revit host validation is separate.

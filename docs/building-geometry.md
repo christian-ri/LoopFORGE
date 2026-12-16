@@ -10,6 +10,20 @@
 
 A project saves the imported PDF page preview or normalized CAD curves, scale, position, source file name and source digest in its `.lpfg`. Reopening it requires no original underlay. The 4 MiB project size limit still applies. Underlays use at most 1.5 MB per retained image or 25,000 CAD points per level. Replace a selected background or remove it from the level toolbar. Undo and redo cover committed project edits including calibration.
 
+## Draw the room and review the generated walls
+
+1. Under **Grundriss → Raumkontur**, click successive corners. Close on the first corner or press Enter. Use **Kontur ändern** on a selected room to replace its outline. Esc cancels the draft.
+2. With **Fangen** enabled, the pointer snaps to existing corners, room and wall edges, supported CAD lines and nearby horizontal or vertical alignment. The displayed marker indicates the exact point used. Wall axes define the sketch reference. Set wall thickness by editing the wall assembly layers. The plan renders the model width at the current scale.
+3. Contours split wherever a room starts or ends along a common edge. A fully shared segment produces one interior wall, and the exposed remainder produces exterior walls. Confirm the proposed types. A geometry edit can move a hosted opening to a shorter wall segment when the whole opening remains on it. If a split would cut an opening or change soil contact, the editor asks for resolution before applying the edit.
+4. Choose **Fenster**, **Tür** or **Durchgang** and click two ends on a host wall. Both clicks must be within its capture region, and the second stays locked to the original wall. Edit width, height, position and window sill in the opening form.
+5. For a wall that stops partway across a large room, draw a **Teilwand** within the room. It can extend to the room height or end below the ceiling. For two separately named areas with a fully open connection, select the shared wall and choose **Offene Raumgrenze**. A physical wall with a gap uses a bounded **Durchgang**.
+
+The drawing and results views share a plan, an orbitable wall and storey preview, and an orthographic elevation. Select the storey in the same toolbar. Plan zoom, pan and fitted bounds are separate for each level and survive switching views. Use **Einpassen** to refit geometry explicitly. The spatial view uses wall thickness and opening dimensions. Detailed roof, glazing, terrace and stair solids remain outside the preview.
+
+New projects chain floor elevations from the ground datum. With chaining enabled, raising the ground storey moves all levels above it. Basements stack downward from zero using their own heights. Imported or existing projects can retain explicit elevations. New rooms inherit the host storey height by default. **Raumwerte** allows a documented geometric override for the clear room height. Changing a height checks that existing openings still fit.
+
+A room separation line and a physical wall are different geometry objects. LoopFORGE uses that distinction for open plans, analogous to the use of [room separation lines in Autodesk Revit](https://help.autodesk.com/cloudhelp/2026/ENU/RevitLT-ArchDes/files/GUID-6B8BDC71-D0A4-4ABA-8561-34F7AD6BAB55.htm).
+
 ## Import coverage
 
 | Format | Interpreted content | Boundaries |
@@ -25,7 +39,9 @@ The initial CAD underlay is aligned to the local top-left plan corner and projec
 
 The current floor workspace is planar. Storey base elevations give it a consistent vertical frame. `EnvelopeGeometry.SplitWall` computes a useful first 3D quantity without claiming a completed envelope model. For length `L`, base elevation `z₀`, clear room height `h`, and linearly interpolated terrain `g(t)` with normalized position `t` from 0 to 1, the gross soil area is the integral of `L × clamp(g(t) − z₀, 0, h)`. The code splits the integral where terrain crosses the base or top, then sums exact trapezoids. Gross air area is `Lh` minus the gross soil area. No opening area is deducted at this step.
 
-The existing building calculator refuses a model containing multiple storeys, a pitched roof or explicit wall terrain. The single-level flat study still runs through the old calculation entry point. This prevents adding full roof and ground losses on every level, or deducting windows incorrectly where terrain and glazing overlap. The Bungalow remains a regression case for the original workflow.
+The single-level flat study uses the existing screening entry point. The new polygon sketch supplies its exact axis-based footprint area and wall lengths. Orthogonal polygons project into the existing rectangular circuit planner. The planner excludes half the modeled wall thickness on the room side and then applies its existing pipe constraints. Diagonal polygon rooms can supply screening loads, while automatic circuits require orthogonal routable panels. A standalone physical partial wall can be displayed within a room. Circuits for that configuration remain blocked pending obstacle routing.
+
+The building calculator also blocks unresolved envelope cases including multiple storeys, pitched roofs, explicit wall terrain and open or low boundaries between separate rooms. This avoids applying thermal terms across a fictitious closed wall. The Bungalow remains a regression case for existing .lpfg projects.
 
 ## Target envelope contract
 

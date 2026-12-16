@@ -60,6 +60,9 @@ public static class BuildingExport
         {
             foreach(var (area,index) in r.UnroutedAreas.Select((area,index)=>(area,index)))
                 traces.Add(new($"{r.Input.Id}-open-{index+1}","LF_UNROUTED",BoxLine(area)));
+            if(r.Input.Contour is {} polygon)
+                traces.Add(new($"{r.Input.Id}-room-1","LF_ROOMS",[..polygon.Select(p=>At(p)),At(polygon[0])]));
+            else
             foreach (var part in r.Input.Outline.Select((box,i)=>(box,i)))
             {
                 var (b,i) = part;
@@ -143,7 +146,7 @@ public static class BuildingExport
         }
         foreach(var room in result.Rooms)
         {
-            var p=room.Input.Outline.OrderByDescending(b=>b.Area).First().Center;
+            var p=room.Input.Outline.OrderByDescending(b=>b.Area).FirstOrDefault()?.Center??room.Input.Contour![0];
             string label=room.Input.Id;
             svg.Append($"<text x='{N(p.X)}' y='{N(p.Y)}' fill='#132a3c' font-size='.23' stroke='#fff' stroke-width='.055' paint-order='stroke' font-family='sans-serif' font-weight='700' text-anchor='middle'>{Escape(label)}</text>");
         }

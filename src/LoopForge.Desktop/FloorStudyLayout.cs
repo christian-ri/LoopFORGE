@@ -26,19 +26,24 @@ internal sealed partial class Workspace
             var current=Layout;
             var rows=Stack(8);
             var levels=new List<(BuildingStorey Level, Func<BuildingStorey> Read)>();
-            var fields=Stack(12,Note("Die Höhen beziehen sich auf den fertigen Fußboden im Erdgeschoss (±0,00 m). Negative Höhen geben die Tiefe des Kellerfußbodens an."),
-                rows);
+            var chained=new CheckBox { Content="Geschosshöhen automatisch verketten",IsChecked=current.ChainElevations };
+            var fields=Stack(12,Note("Das Erdgeschoss bleibt auf ±0,00 m. Folgegeschosse beginnen am oberen Abschluss des vorherigen Geschosses."),
+                chained,rows);
             void Add(BuildingStorey existing)
             {
                 var panel=Stack(6,T(existing.Kind switch {
                     StoreyKind.Ground=>"Erdgeschoss",StoreyKind.Basement=>"Keller",StoreyKind.Attic=>"Dachgeschoss",_=>"Obergeschoss"
                 },14,Ink,true));
                 var name=Entry(panel,"Geschossname",existing.Name);
-                var baseLevel=NumberEntry(panel,"Fußbodenhöhe relativ zum EG · m",existing.BaseM);
+                var manual=Stack(6);
+                var baseLevel=NumberEntry(manual,"Fußbodenhöhe relativ zum EG · m",existing.BaseM);
+                manual.IsVisible=existing.Kind!=StoreyKind.Ground && chained.IsChecked!=true;
+                chained.IsCheckedChanged+=(_,_)=>manual.IsVisible=existing.Kind!=StoreyKind.Ground && chained.IsChecked!=true;
+                panel.Children.Add(manual);
                 var height=NumberEntry(panel,"Geschosshöhe · m",existing.HeightM);
                 var row=Box(panel,pad:10);
                 levels.Add((existing,()=>existing with {Name=name.Text?.Trim()??"",
-                    BaseM=existing.Kind==StoreyKind.Ground?0:baseLevel(),HeightM=height()}));
+                    BaseM=existing.Kind==StoreyKind.Ground?0:chained.IsChecked==true?existing.BaseM:baseLevel(),HeightM=height()}));
                 rows.Children.Add(row);
                 if(existing.Kind!=StoreyKind.Ground && existing.Draft is not {Rooms.Length:>0} &&
                     existing.Draft?.Underlay==null && existing.Draft?.Plan is not {Zones.Length:>0})
@@ -75,10 +80,15 @@ internal sealed partial class Workspace
                 double count=kind==RoofKind.Flat?0:dormers();
                 if(count is < 0 or > 30 || count!=Math.Truncate(count))throw new InvalidDataException("Gültige Gaubenanzahl eingeben.");
                 var next=new BuildingLayout(levels.Select(entry=>entry.Read()).ToArray(),
-                    new(kind,kind==RoofKind.Flat?0:pitch(),kind==RoofKind.Flat?0:knee(),(int)count));
+                    new(kind,kind==RoofKind.Flat?0:pitch(),kind==RoofKind.Flat?0:knee(),(int)count))
+                    {ChainElevations=chained.IsChecked==true};
+                next=next.WithChainedElevations();
                 next.Validate();
                 if(levelId!=BuildingLayout.GroundId)LoadProjection(project,BuildingLayout.GroundId);
-                Change(model with { Layout=next });
+                var adjusted=next.ApplyRoomHeights(model);
+                foreach(var level in next.Levels.Where(l=>l.Draft!=null))
+                    BuildingFloor.Preview(adjusted.Layout!.Project(adjusted,level.Id));
+                Change(adjusted);
                 return Task.FromResult(true);
             });
         }

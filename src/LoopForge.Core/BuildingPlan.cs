@@ -13,15 +13,26 @@ public record ClimateLocation(string Municipality, string PostalCode, string Cou
     public LocalClimateSnapshot? Local { get; init; }
 }
 public enum WallCategory { Exterior, Interior }
-public enum OpeningKind { Window, Door }
+public enum OpeningKind { Window, Door, Passage }
+public enum WallForm { Full, OpenBoundary, Low, Partition }
 public enum FloorZoneKind { Perimeter, Corridor, Exclusion }
 public record WallType(string Id, WallCategory Category, AssemblyInput Assembly);
 public record PlanWall(string Id,string TypeId,string RoomId,string? AdjacentId,Point Start,Point End)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool FromContour { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public WallForm Form { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? HeightM { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public WallTerrain? Terrain { get; init; }
 }
-public record WallOpening(string Id,string WallId,OpeningKind Kind,double OffsetM,double WidthM,double HeightM,double U);
+public record WallOpening(string Id,string WallId,OpeningKind Kind,double OffsetM,double WidthM,double HeightM,double U)
+{
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public double SillM { get; init; }
+}
 public record FloorZone(string Id,FloorZoneKind Kind,PlanBox Area,string? RoomId=null,double? PitchM=null);
 public record BuildingPlan(WallType[] WallTypes,PlanWall[] Walls,WallOpening[] Openings,FloorZone[] Zones)
 {
@@ -108,20 +119,27 @@ public static class BuildingGeometry
         foreach(var w in p.Walls)
         {
             if(!types.TryGetValue(w.TypeId,out var type) || !rooms.ContainsKey(w.RoomId) || !point(w.Start) || !point(w.End) ||
-                Distance(w.Start,w.End)<.01 || w.AdjacentId==w.RoomId ||
-                (type.Category==WallCategory.Interior ? w.AdjacentId==null || !rooms.ContainsKey(w.AdjacentId) : w.AdjacentId!=null))
+                Distance(w.Start,w.End)<.01 || w.AdjacentId==w.RoomId || !Enum.IsDefined(w.Form) ||
+                (type.Category==WallCategory.Interior
+                    ? w.Form==WallForm.Partition ? w.AdjacentId!=null : w.AdjacentId==null || !rooms.ContainsKey(w.AdjacentId)
+                    : w.AdjacentId!=null || w.Form!=WallForm.Full) ||
+                (w.HeightM is double height && (!(height is >=.1 and <=12) ||
+                    height>rooms[w.RoomId].HeightM || w.AdjacentId is {} other && height>rooms[other].HeightM)) ||
+                w.Form==WallForm.Low && w.HeightM==null ||
+                w.Form==WallForm.Partition && !RoomContour.ContainsSegment(rooms[w.RoomId],w.Start,w.End))
                 throw new InvalidDataException("Wandtyp, Länge und zugeordnete Räume prüfen · "+w.Id);
         }
         foreach(var group in p.Openings.GroupBy(o=>o.WallId))
         {
             if(!walls.TryGetValue(group.Key,out var wall))throw new InvalidDataException("Öffnung ohne Wand.");
             double end=0;
-            double height=wall.AdjacentId!=null?Math.Min(rooms[wall.RoomId].HeightM,rooms[wall.AdjacentId].HeightM):rooms[wall.RoomId].HeightM;
+            double height=wall.HeightM??(wall.AdjacentId!=null
+                ?Math.Min(rooms[wall.RoomId].HeightM,rooms[wall.AdjacentId].HeightM):rooms[wall.RoomId].HeightM);
             foreach(var o in group.OrderBy(o=>o.OffsetM))
             {
-                if(!double.IsFinite(o.OffsetM) || o.OffsetM<0 || o.OffsetM<end-Tolerance || !Validation.Positive(o.WidthM) ||
+                if(wall.Form==WallForm.OpenBoundary || !Enum.IsDefined(o.Kind) || !double.IsFinite(o.OffsetM) || o.OffsetM<0 || o.OffsetM<end-Tolerance || !Validation.Positive(o.WidthM) ||
                     o.OffsetM+o.WidthM>Distance(wall.Start,wall.End)+Tolerance ||
-                    !(o.HeightM>0 && o.HeightM<=height+Tolerance) || o.U is not (>=.1 and <=10))
+                    !(o.SillM>=0 && o.HeightM>0 && o.SillM+o.HeightM<=height+Tolerance) || o.U is not (>=.1 and <=10))
                     throw new InvalidDataException("Breite, Höhe, Lage und Überlappungen der Öffnung prüfen · "+o.Id);
                 end=o.OffsetM+o.WidthM;
             }
@@ -139,8 +157,21 @@ public static class BuildingGeometry
     {
         var pieces=room.HeatingAreas.Select(a=>new PlanPiece(a,null)).ToList();
         if(building.Plan==null)return [..pieces];
-        foreach(var zone in building.Plan.Zones.Where(z=>z.RoomId==null||z.RoomId==room.Id)
-            .OrderBy(z=>z.Kind==FloorZoneKind.Perimeter?1:0))
+        var zones=building.Plan.Zones.Where(z=>z.RoomId==null||z.RoomId==room.Id);
+        if(room.Contour!=null)
+        {
+            // The sketch follows wall axes. Keep the physical wall footprint out of
+            // the active rectangular panels before applying lead and perimeter zones.
+            var walls=building.Plan.Walls.Where(w=>w.FromContour && w.Form==WallForm.Full &&
+                (w.RoomId==room.Id||w.AdjacentId==room.Id) && (w.Start.X==w.End.X || w.Start.Y==w.End.Y));
+            zones=walls.Select(w=>{
+                double halfDepth=building.Plan.WallDepth(w)/2;
+                return new FloorZone(w.Id,FloorZoneKind.Exclusion,
+                    new(Math.Min(w.Start.X,w.End.X)-halfDepth,Math.Min(w.Start.Y,w.End.Y)-halfDepth,
+                        Math.Abs(w.Start.X-w.End.X)+2*halfDepth,Math.Abs(w.Start.Y-w.End.Y)+2*halfDepth),room.Id);
+            }).Concat(zones);
+        }
+        foreach(var zone in zones.OrderBy(z=>z.Kind==FloorZoneKind.Perimeter?1:0))
         {
             var next=new List<PlanPiece>();
             foreach(var piece in pieces)
@@ -187,7 +218,7 @@ public static class BuildingGeometry
             if(!typed)adjacent+=Interior(partition.A==r.Id?partition.B:partition.A,partition.LengthM);
         }
         if(plan==null)return (wallW,openingW,adjacent);
-        foreach(var wall in plan.Walls.Where(w=>w.RoomId==r.Id||w.AdjacentId==r.Id))
+        foreach(var wall in plan.Walls.Where(w=>w.Form!=WallForm.Partition && (w.RoomId==r.Id||w.AdjacentId==r.Id)))
         {
             var openings=plan.Openings.Where(o=>o.WallId==wall.Id).ToArray();
             double heatTransfer=openings.Sum(o=>o.U*o.WidthM*o.HeightM);
