@@ -550,7 +550,7 @@ internal sealed partial class Workspace
                     Data("Boden gegen Erdreich",loss.GroundW),
                     loss.ExposedFloorW!=0?Data("Boden gegen Außenluft",loss.ExposedFloorW):new Panel(),
                     loss.SoilWallW!=0?Data("Erdberührte Wände",loss.SoilWallW):new Panel(),
-                    Data("Nachbarräume",loss.AdjacentW),Data("Lüftung",loss.AirW),Data("Heizlastabschätzung",loss.LoadW),
+                    Data("Nachbarräume",loss.AdjacentW),Data("Lüftung",loss.AirW),Data("Wärmebrücken",loss.BridgeW),Data("Aufheizung",loss.PickupW),Data("Heizlastabschätzung",loss.LoadW),
                     routed?Note($"Raumziel {value.DesignLoadW:N0} W"):Note("Heizflächen noch offen.")),"#EDF5F8",11,false));
                 if(room.ExternalLoad is {} external)body.Children.Add(Note($"Für die Kreisauslegung sind {external.Watts:N0} W angesetzt · {external.Reference}"));
                 if(routed)

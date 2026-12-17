@@ -228,7 +228,35 @@ internal sealed partial class Workspace
             customHeight.IsVisible=!r.InheritStoreyHeight;
             inherited.IsCheckedChanged+=(_,_)=>customHeight.IsVisible=inherited.IsChecked!=true;
             fields.Children.Add(customHeight);
-            var ach=NumberEntry(fields,"Effektiver Luftwechsel · 1/h",r.AirChangesPerHour);
+            var simple=Stack(6);
+            fields.Children.Add(simple);
+            var ach=NumberEntry(simple,"Effektiver Luftwechsel · 1/h",r.AirChangesPerHour);
+            var extra=r.LoadInputs;
+            var detailed=new CheckBox { Content="Getrennte Luftströme statt Luftwechsel", IsChecked=extra?.Air!=null };
+            var streams=Stack(6);
+            var direct=NumberEntry(streams,"Außenluft ohne Rückgewinnung inkl. Infiltration · m³/h",extra?.Air?.UnrecoveredM3H??0);
+            var balanced=NumberEntry(streams,"Separate balancierte Lüftung · m³/h",extra?.Air?.BalancedM3H??0);
+            var recovery=NumberEntry(streams,"Wärmerückgewinnung · %",extra?.Air?.RecoveryPercent??0);
+            void UpdateAirMode()
+            {
+                streams.IsVisible=detailed.IsChecked==true;
+                simple.IsVisible=!streams.IsVisible;
+            }
+            UpdateAirMode();
+            detailed.IsCheckedChanged+=(_,_)=>UpdateAirMode();
+            fields.Children.Add(detailed);
+            fields.Children.Add(streams);
+            var bridge=NumberEntry(fields,"Wärmebrücken gegen Außenluft · W/K",extra?.BridgeWK??0);
+            var pickup=NumberEntry(fields,"Zusätzliche Aufheizleistung · W",extra?.PickupW??0);
+            var reference=Entry(fields,"Quelle oder Annahme der Zusatzwerte",extra?.Reference);
+            RoomLoadInputs? ReadInputs()
+            {
+                RoomAirFlows? air=detailed.IsChecked==true?new(direct(),balanced(),recovery()):null;
+                var values=new RoomLoadInputs(bridge(),pickup(),reference.Text?.Trim()??"",air);
+                if (values is { BridgeWK:0, PickupW:0, Air:null, Reference:"" }) return null;
+                values.Validate(r.Name);
+                return values;
+            }
             var mat=Entry(fields,"Bodenbelag",r.Finish);
             var resist=NumberEntry(fields,"Widerstand Belag · m²K/W",r.FinishM2KW);
             var limit=NumberEntry(fields,"Grenze mittlere Bodenoberfläche · °C",r.SurfaceLimitC);
@@ -237,7 +265,7 @@ internal sealed partial class Workspace
             int wallCount=PlanData.Walls.Count(w=>w.RoomId==r.Id||w.AdjacentId==r.Id);
             fields.Children.Add(Note($"{wallCount} Wandsegmente · Öffnungen im Grundriss bearbeiten"));
             await Form("Raumwerte",fields,()=>{
-                ReplaceRoom(r with{Name=name.Text??"",SetpointC=temp(),HeightM=inherited.IsChecked==true?ActiveLevel.HeightM:height(),InheritStoreyHeight=inherited.IsChecked==true,AirChangesPerHour=ach(),
+                ReplaceRoom(r with{Name=name.Text??"",SetpointC=temp(),HeightM=inherited.IsChecked==true?ActiveLevel.HeightM:height(),InheritStoreyHeight=inherited.IsChecked==true,AirChangesPerHour=streams.IsVisible?r.AirChangesPerHour:ach(),LoadInputs=ReadInputs(),
                     Finish=mat.Text??"",FinishM2KW=resist(),SurfaceLimitC=limit(),
                     ExternalLoad=string.IsNullOrWhiteSpace(imported.Text)?null:
                         new(ParseNumber(imported.Text,"Externe Heizlast"),source.Text?.Trim()??"")});

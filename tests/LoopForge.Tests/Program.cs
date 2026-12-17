@@ -705,6 +705,29 @@ internal static class Program
             Near(loss.AirW,153,1e-9);
             Near(loss.LoadW,501,1e-9);
         });
+        Test("LOAD-07 Outdoor bridges, heating-up and separate air streams", () =>
+        {
+            var box=new PlanBox(0,0,4,3);
+            var room=new FloorRoom("R","Room",[box],[box],[],20,2.5,.5,"Tile",.015,29,new(0,1));
+            var input=BuildingFloor.Empty("Reference") with {OutsideC=-10};
+            RoomLoss Solve(RoomLoadInputs? values) =>
+                BuildingFloor.Calculate(input with {Rooms=[room with {LoadInputs=values}]},false).Rooms.Single().Loss;
+            var basis=new RoomLoadInputs(2,75,"Synthetic",new(5,40,75));
+            var loss=Solve(basis);
+            Near(loss.AirW,153,1e-9);
+            Near(loss.BridgeW,60,1e-9);
+            Near(loss.LoadW-Solve(null).LoadW,135,1e-9);
+            Near(Solve(basis with {Air=new(5,40,100)}).AirW,51,1e-9);
+            Near(Solve(basis with {Air=new(5,40,0)}).AirW,459,1e-9);
+            Near(Solve(basis with {Air=null}).AirW,153,1e-9);
+            foreach(var bad in new[]{basis with {Reference=" "},basis with {BridgeWK=-1},
+                basis with {PickupW=double.NaN},basis with {Air=new(0,1,101)},basis with {Air=new(-1,0,0)}})
+            {
+                try { Solve(bad); }
+                catch(InvalidDataException) { continue; }
+                throw new Exception("Invalid load input accepted");
+            }
+        });
         Test("LOAD-03 Typed walls deduct opening area and conserve interior transfer", () =>
         {
             var input=BuildingFloor.Empty("Reference");

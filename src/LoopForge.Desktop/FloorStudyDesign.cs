@@ -284,7 +284,10 @@ internal sealed partial class Workspace
                     var fields=Stack(7,T(roomSelection.Name,17,Ink,true),Note($"{roomSelection.FloorAreaM2:N1} m² · Höhe {roomSelection.HeightM:N2} m"));
                     var name=Entry(fields,"Raumname",roomSelection.Name);
                     var temperature=NumberEntry(fields,"Solltemperatur · °C",roomSelection.SetpointC);
-                    var air=NumberEntry(fields,"Luftwechsel · 1/h",roomSelection.AirChangesPerHour);
+                    Func<double> air=()=>roomSelection.AirChangesPerHour;
+                    if(roomSelection.LoadInputs?.Air is {} flows)
+                        fields.Children.Add(Note($"Effektive Außenluft {flows.EffectiveM3H:N1} m³/h · unter Weitere Raumwerte ändern"));
+                    else air=NumberEntry(fields,"Luftwechsel · 1/h",roomSelection.AirChangesPerHour);
                     fields.Children.Add(StudioAction("Raumwerte übernehmen",()=>_=Try(()=>{
                         ReplaceRoom(roomSelection with {Name=name.Text?.Trim()??"",SetpointC=temperature(),AirChangesPerHour=air()});
                         return Task.CompletedTask;

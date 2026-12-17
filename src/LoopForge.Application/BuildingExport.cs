@@ -197,7 +197,7 @@ public static partial class BuildingExport
             var l=r.Loss;
             html.Append($"<section id='{Escape(r.Input.Id)}'><h3>{Escape(r.Input.Name)} · {r.AreaM2:N1} m²</h3>" +
                 (r.EstimateAvailable ? $"<p>Wand {l.WallW:N0} W · Fenster / Türen {l.OpeningsW:N0} W · Dach {l.RoofW:N0} W · " +
-                $"Boden {l.GroundW:N0} W · Nachbarräume {l.AdjacentW:N0} W · Luftwechsel {l.AirW:N0} W</p>" : "<p>Interne Schätzung entfällt</p>") +
+                $"Boden {l.GroundW:N0} W · Nachbarräume {l.AdjacentW:N0} W · Luftwechsel {l.AirW:N0} W · Wärmebrücken {l.BridgeW:N0} W · Aufheizung {l.PickupW:N0} W</p><p>{Escape(LoadBasis(r.Input))}</p>" : "<p>Interne Schätzung entfällt</p>") +
                 $"<p>{Escape(r.Input.Finish)} · Widerstand {r.Input.FinishM2KW:N3} m²K/W · {r.UnroutedM2:N1} m² vorgesehene Fläche ohne verlegbaren Kreis</p>");
             if(r.EnvelopeWarning is {} warning)
                 html.Append($"<p class='bad'>Hülle unvollständig · {Escape(warning)}</p>");

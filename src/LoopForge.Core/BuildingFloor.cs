@@ -13,10 +13,30 @@ public record PlanBox(double X, double Y, double Width, double Height)
 public record PlanFace(Point Start, Point End, double OpeningAreaM2, string Opening);
 public record RoomPartition(string A, string B, double LengthM);
 public record ReferencedRoomLoad(double Watts,string Reference);
+public record RoomLoadInputs(double BridgeWK, double PickupW, string Reference, RoomAirFlows? Air = null)
+{
+    public void Validate(string room)
+    {
+        static bool Invalid(double x) => !double.IsFinite(x) || x < 0;
+        if (string.IsNullOrWhiteSpace(Reference) || Invalid(BridgeWK) || Invalid(PickupW) ||
+            Air is {} a && (Invalid(a.UnrecoveredM3H) || Invalid(a.BalancedM3H) ||
+                            Invalid(a.RecoveryPercent) || a.RecoveryPercent > 100))
+            throw new InvalidDataException($"„{room}“ · Quelle, nichtnegative Heizlastansätze und Wärmerückgewinnung von 0 bis 100 % prüfen.");
+    }
+}
+
+public record RoomAirFlows(double UnrecoveredM3H, double BalancedM3H, double RecoveryPercent)
+{
+    [JsonIgnore]
+    public double EffectiveM3H => UnrecoveredM3H + BalancedM3H * (1 - RecoveryPercent / 100);
+}
+
 public record FloorRoom(string Id, string Name, PlanBox[] Outline, PlanBox[] HeatingAreas, PlanFace[] Exterior,
     double SetpointC, double HeightM, double AirChangesPerHour, string Finish, double FinishM2KW,
     double SurfaceLimitC, Point Access)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RoomLoadInputs? LoadInputs { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Point[]? Contour { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -74,7 +94,11 @@ public record RoomLoss(double WallW, double OpeningsW, double RoofW, double Grou
     public double ExposedFloorW { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public double SoilWallW { get; init; }
-    public double LoadW => Math.Max(0, WallW + OpeningsW + RoofW + GroundW + AdjacentW + AirW + ExposedFloorW + SoilWallW);
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public double BridgeW { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public double PickupW { get; init; }
+    public double LoadW => Math.Max(0, BridgeW + PickupW + WallW + OpeningsW + RoofW + GroundW + AdjacentW + AirW + ExposedFloorW + SoilWallW);
 }
 public record FloorRun(string Id, string Room, PlanBox Panel, Circuit Coil, Point[] Supply, Point[] Return,
     double LengthM, double DesignFlowM3S, double PipeDropPa, double UsefulW, double DownW, double SurfaceC)
@@ -159,6 +183,7 @@ public static class BuildingFloor
             throw new InvalidDataException("Raum-IDs müssen eindeutig sein.");
         foreach (var room in input.Rooms)
         {
+            room.LoadInputs?.Validate(room.Name);
             RoomHeatingDesign.Validate(room.Heating);
             if (room.SurfaceCharacteristics is {} curves)
             {
@@ -205,12 +230,18 @@ public static class BuildingFloor
         double outdoor=r.SetpointC-b.OutsideC;
         if(exposedM2>1e-8 && b.ExposedFloorU==null)
             throw new InvalidDataException($"„{r.Name}“ hat {exposedM2:N2} m² Boden gegen Außenluft. Unter Eingaben den U-Wert für diesen Boden ergänzen.");
-        return new(wall,openings,
+        var inputs = r.LoadInputs;
+        var flow = inputs?.Air?.EffectiveM3H ?? r.FloorAreaM2*r.HeightM*r.AirChangesPerHour;
+        var loss = new RoomLoss(wall,openings,
             roofM2*outdoor/b.Roof.Resistance,groundM2*(r.SetpointC-b.GroundC)/b.Ground.Resistance,
-            adjacent+verticalW,.34*r.FloorAreaM2*r.HeightM*r.AirChangesPerHour*outdoor)
+            adjacent+verticalW,.34*flow*outdoor)
         {
+            BridgeW=(inputs?.BridgeWK ?? 0)*outdoor, PickupW=inputs?.PickupW ?? 0,
             SoilWallW=soil, ExposedFloorW=exposedM2*(b.ExposedFloorU??0)*outdoor
         };
+        if (!double.IsFinite(loss.LoadW))
+            throw new InvalidDataException($"„{r.Name}“ · Heizlast außerhalb des Zahlenbereichs.");
+        return loss;
     }
 
     static Point[] Lead(Point manifold, Point access, Point endpoint)

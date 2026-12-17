@@ -7,6 +7,14 @@ namespace LoopForge.Application;
 
 public static partial class BuildingExport
 {
+    internal static string LoadBasis(FloorRoom room)
+    {
+        var inputs=room.LoadInputs;
+        string air=inputs?.Air is {} a
+            ? $"Außenluft {a.UnrecoveredM3H:G} + {a.BalancedM3H:G} m³/h bei {a.RecoveryPercent:G} % Rückgewinnung = {a.EffectiveM3H:G} m³/h effektiv"
+            : $"Luftwechsel {room.AirChangesPerHour:G} 1/h";
+        return inputs==null ? air : $"{air} · Wärmebrücken {inputs.BridgeWK:G} W/K · Aufheizung {inputs.PickupW:G} W · Ansatz {inputs.Reference}";
+    }
     public static void WriteHeatLoad(BuildingHeatLoadResult study,string destination)
     {
         if(Directory.Exists(destination)||File.Exists(destination))
@@ -42,7 +50,7 @@ public static partial class BuildingExport
         foreach(var level in study.Storeys.Reverse())
         {
             html.Append($"<section><h2>{E(level.Name)} · {level.BaseM:N2} m</h2><table><thead><tr>");
-            foreach(string header in new[]{"Raum","Luftseitige Wände","Öffnungen","Dach","Erdreich","Freier Boden","Nachbarräume","Luftwechsel","Schätzung","Auslegungswert","Quelle"})
+            foreach(string header in new[]{"Raum","Luftseitige Wände","Öffnungen","Dach","Erdreich","Freier Boden","Nachbarräume","Luftwechsel","Wärmebrücken","Aufheizung","Schätzung","Auslegungswert","Quelle"})
                 html.Append($"<th>{header}</th>");
             html.Append("</tr></thead><tbody>");
             foreach(var room in level.Study.Rooms)
@@ -51,11 +59,11 @@ public static partial class BuildingExport
                 html.Append($"<tr><th>{E(room.Input.Name)}</th>");
                 if (!room.EstimateAvailable)
                 {
-                    html.Append($"<td colspan='8'>Interne Schätzung entfällt</td><td>{room.DesignLoadW:N0} W</td>");
+                    html.Append($"<td colspan='10'>Interne Schätzung entfällt</td><td>{room.DesignLoadW:N0} W</td>");
                 }
-                else foreach(double watts in new[]{l.WallW,l.OpeningsW,l.RoofW,l.GroundW+l.SoilWallW,l.ExposedFloorW,l.AdjacentW,l.AirW,l.LoadW,room.DesignLoadW})
+                else foreach(double watts in new[]{l.WallW,l.OpeningsW,l.RoofW,l.GroundW+l.SoilWallW,l.ExposedFloorW,l.AdjacentW,l.AirW,l.BridgeW,l.PickupW,l.LoadW,room.DesignLoadW})
                     html.Append($"<td>{watts:N0} W</td>");
-                html.Append($"<td>{E(room.Input.ExternalLoad?.Reference??"Interne Abschätzung")} {E(room.EnvelopeWarning??"")}</td></tr>");
+                html.Append($"<td>{E(room.Input.ExternalLoad?.Reference??"Interne Abschätzung")} {E(LoadBasis(room.Input))} {E(room.EnvelopeWarning??"")}</td></tr>");
             }
             html.Append("</tbody></table></section>");
         }

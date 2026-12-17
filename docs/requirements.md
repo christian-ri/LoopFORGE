@@ -8,6 +8,7 @@ Each implemented ID below also appears in the console test output. Paths without
 
 | ID | Priority | Observable requirement | Module and evidence |
 | --- | --- | --- | --- |
+| LOAD-07 | P0 | Replace effective ACH with explicit non-overlapping airflows and add sourced outdoor bridge and pickup terms once. | BuildingFloor · synthetic 30 K case, recovery endpoints and invalid values |
 | BIM-09 | P0 | Transform one level of room and host evidence into shared, exterior and unresolved segments. Report net areas and exterior conductance. Reject stale insert revisions. | ModelEnvelopeAnalysis · two adjoining rooms, opening deduction, source replay and independent conductance check |
 | REP-04 | P0 | Report consistent mixed-emitter coverage and shortfall. | RoomFloor · 600 W floor and 400 W radiator, partial coverage |
 | UX-02 | P0 | Recover committed building and network changes as copies. | Desktop smoke · interrupted temporary file, external revision and discard |

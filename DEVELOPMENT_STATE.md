@@ -2,6 +2,8 @@
 
 ## Current increment
 
+Phase 3 has started with LOAD-07. The shared screening method accepts sourced room contributions. Independent German reference cases, climate validation, volume geometry and rule review remain open. Native Revit 2027 acceptance is deferred.
+
 UFH-09 and UFH-10 add a sourced floor-system characteristic, forward circuit energy closure, a four-boundary CLI solve and fixed-temperature integration into storey design. The desktop stores the entered data with the room. Detailed exports retain the characteristic, receiving conditions and circuit point.
 
 Preview 0.11 introduces a light project hub and a building workspace inside the application window. Geometry, heating load, emitters, hydraulics, optimization and output share the current project. Recent entries include buildings, and synthetic examples are available through help. UFH-08 enables circuit design per supported storey from the current heating-load inputs.

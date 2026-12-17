@@ -111,3 +111,13 @@ The desktop writes a versioned snapshot under the platform local application dat
 Changing a building invalidates its studies. A failed design clears the affected result and blocks its export. A changed source file requires reopening or saving a copy. The room-boundary control highlights the selected room's affected edges. A dashed red segment and exclamation mark indicate a missing, duplicated or misassigned boundary. Non-geometric issues use the input and status messages.
 
 The floor target is the room target times the floor share. Credited floor output is capped at this target. Radiator contribution is limited to the remaining target and available radiator power. Mixed capacity uses credited floor output plus available radiator power. A floor-only design retains actual floor capacity for surplus reporting. Coverage divides capacity by the positive room target. Zero targets have no coverage percentage. The deficit is the positive part of target minus capacity. Partial routing, schematic connections and missing hydraulic solutions require review even when the thermal target is met.
+
+### Room load inputs
+
+LOAD-07 extends LOAD-02 using the same stationary heat balance and air capacity. In the room editor, record the source or assumption for the additional inputs. Omit loadInputs to keep the original calculation. All entries are finite and nonnegative. Missing provenance, invalid numbers and recovery outside 0–100 percent invalidate the input.
+
+- For outdoor bridges enter the room share of conductance in W/K, for example the sum of linear coefficients times lengths and point conductances. Exclude effects already included in assembly values. Multiply by the signed indoor minus outdoor temperature difference. Soil and internal bridges are outside this term.
+- Optional split flows replace the entire volume times air-change term. Supply two disjoint outdoor streams in m³/h. The first includes unrecovered infiltration. For the balanced stream, recovery removes the entered fraction of its sensible load. Add the first flow to the remaining equivalent flow and multiply by 0.34 Wh/(m³ K) and the outdoor temperature difference. The stored ACH stays available when switching back. No airflow sizing or interaction model is implied.
+- Add independently specified heating-up watts once before the room clamp. A documented external target still replaces the complete estimate. Room sums do not establish simultaneous building demand.
+
+Synthetic check at 30 K with 5 m³/h untreated and 40 m³/h balanced at 75 percent recovery gives 15 m³/h effective and 153 W. At 2 W/K bridges add 60 W. With 75 W pickup the three terms total 288 W. These are arithmetic checks only. LOAD-01 still requires licensed method review and independent examples.
