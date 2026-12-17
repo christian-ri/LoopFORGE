@@ -1,28 +1,27 @@
 # LoopFORGE · prioritized implementation backlog
 
-The numbered order controls the next actionable increment. The detailed items below hold acceptance evidence and remaining dependencies. [Working state](DEVELOPMENT_STATE.md) records the current handoff.
+## Product goal and delivery order
 
-| Step | Milestone | Current focus or gate |
+Review of 28c3b36 · 2026-12-17. The first German workflow starts with Revit 2027 rooms or a standalone building. A planner reviews missing inputs, traces each room load, sizes floor heating and radiators, checks coverage and hydraulics, then exports one reproducible revision. The standalone app must support the same workflow without Revit. [Working state](DEVELOPMENT_STATE.md) · [Calculation methods](docs/engineering/building-calculation.md)
+
+The sequence below governs delivery. P0 includes prerequisites for engineering acceptance. Start independent reference acquisition, host access and UFH-11 in parallel with step 1. The detailed sections retain the existing issue IDs. A checked item covers only its stated scope.
+
+| Order | Outcome | Acceptance evidence |
 | --- | --- | --- |
-| 1 · P0 | Coupled heating surfaces | Close the thermal and hydraulic circuit calculation, then qualify product data, extend routing, expose editable scenarios and verify a shared network. |
-| 2 · P0 | Architecture | Keep building load, route variants and validation in the shared core. Continue extracting UI state only where it reduces duplication. |
-| 3 · P0 | UX | Complete inline diagnostics, shortcuts and consistent editing across the building workflow. |
-| 4 · P0 | Project integrity | Add atomic autosave and recoverable drafts against UX-02. Preserve revision and stale-file guards. |
-| 5 · P0 | Building model | LOAD-04 and LOAD-05 cover supported layered boundaries. Complete GEO-04 roof, dormer, unheated-space and complex surface contracts. |
-| 6 · P0 | Heating load | LOAD-01 must pass the independent German method references before making a DIN claim. |
-| 7 · P1 | Building authoring | Preserve calibrated documents, add storey duplication and validate IFC ingestion. |
-| 8 · P1 | Floor heating | UFH-06 covers disjoint polygon zones and screened variants. Expand to obstacles, joints, arbitrary boundaries and verified system curves. |
-| 9 · P1 | Heating surfaces | RAD-02 and THM-02 integrate reviewed floor, radiator, wall and ceiling emitters. |
-| 10 · P1 | Product database | PRD-02 and PRD-03 must retain authorized performance and stable provenance. |
-| 11 · P1 | Hydraulics | BAL-03, GEN-01 and HYD-06 cover real distribution, risers, manifolds, controls and settings. |
-| 12 · P1 | Optimization | OPT-02 needs transparent feasible alternatives and uncertainty. |
-| 13 · P2 | Revit | BIM-02 is a licensed Revit 2027 host gate. Native generation follows the validated read-only path. |
-| 14 · P2 | Visualization | VIS-02 and VIS-05 connect plan, 3D and network overlays with actionable diagnostics. |
-| 15 · P2 | Documentation | REP-03 and CON-03 govern dimensioned PDF and coordinated exchange and schedules. |
-| 16 · P2 | Renovation | Keep verified measurements and as-built revisions under COM-03. |
-| 17 · P3 | Distribution | REL-01 covers persistent signed installers, updates and compatibility. |
-| 18 · P3 | Verification | VAL-02, HYD-05 and BIM-02 require independent references, scale evidence and native host runs. |
-| 19 · P3 | Consolidation | Profile common projects, remove proven obsolete paths and add guided reference examples. |
+| 1 · P0 | Trust the room inputs and calculation state | LOAD-06, CORE-04 and REP-04 below. One deliberately incomplete room must fail consistently and recover after correction. |
+| 2 · P0 | Work directly from a Revit 2027 model | BIM-08 and BIM-02. Capture and review one level end to end. Preserve standalone editing and revision checks. |
+| 3 · P0 | Verify German heating loads | CLM-02, GEO-04, LOAD-01, STD-02 and VAL-02. Compare room components and building aggregation separately. Restrict each claim to the verified geometry and method. |
+| 4 · P0 | Size and compare emitters | UFH-11 through UFH-16, RAD-02 and THM-02. Compare floor-only, radiator-only and mixed rooms at actual flow. |
+| 5 · P0 | Protect and reproduce project work | UX-02, IP-02 and release evidence. Test recovery, ownership of source data and revision integrity before wider distribution. |
+| 6 · P1 | Extend supported geometry, products and distribution | GEO-02, UFH-07, PRD-02, BAL-03, GEN-01 and UX-05. Reuse the same checks for new configurations. |
+| 7 · P2–P3 | Coordinate authoring, exchange and release | BIM-04/05, VIS-02, REP-03, COM-03, OPT-02 and REL-01. Retain the detailed research and commissioning tracks below. |
+
+## Next acceptance cases · P0
+
+- [ ] **LOAD-06 · Check boundary completeness before calculating.** Revit currently accepts one assigned wall per room or an external load in [HeatingCommand](adapters/LoopForge.Revit2027/HeatingCommand.cs). The desktop checks the site in [FloorStudy](src/LoopForge.Desktop/FloorStudy.cs). [Transmission](src/LoopForge.Core/BuildingPlan.cs) sums supplied faces. Introduce a shared check for uncovered and duplicate boundary segments, adjacency, openings, upper and lower boundaries, climate source and assumptions. Identify the affected room and edge with a correction action. Test a four-sided room with one wall, a shared partition, an interior room and a complete envelope. Preserve a documented external target while marking any incomplete internal estimate unavailable.
+- [ ] **CORE-04 · Share the building calculation across entry points.** Desktop and CLI heatload use [BuildingHeatLoad](src/LoopForge.Core/BuildingHeatLoad.cs). Revit and CLI building still call [BuildingFloor.Calculate](src/LoopForge.Core/BuildingFloor.cs). Route both stages through one application service with explicit storey selection. Compare room IDs, heat components, overrides, circuit lengths, flow, pressure and diagnostics for the same saved project. Test the Bungalow and two stacked rooms. Keep a clear unsupported-scope result for hosts with narrower capture capabilities.
+- [ ] **REP-04 · Keep coverage and export state consistent.** The desktop overview uses combined reserve while room detail displays floor capacity minus the full room target. Revit enables export after calculation and retains the prior result during another attempt. Show floor target, actual floor output, credited output, radiator contribution and total deficit separately. Test a 1,000 W target with 600 W floor and 400 W radiator, a failed redesign after a successful load run, and a changed project. Export only the explicitly selected valid revision and label partial routing.
+- [ ] **BIM-08 · Capture a thermal envelope for one Revit level.** [BuildingCommand](adapters/LoopForge.Revit2027/BuildingCommand.cs) captures orthogonal room outlines with assumed values and empty exterior faces. Bind room edges to host walls, openings, adjacent spaces, slabs and roof with stable source IDs, units and revision evidence. Present unresolved values in Revit. Verify two rooms sharing a wall, one window, a changed opening and a stale reload in a licensed host. Keep BIM-04 for wider linked-model and equipment coverage.
 
 ## Coupled heating surfaces · P0
 
@@ -40,7 +39,7 @@ The numbered order controls the next actionable increment. The detailed items be
 - [x] **UX-03 · Establish the desktop shell and project hub.** Apply light layout tokens. Keep building and network documents in the application window. Offer real open, import and empty template workflows. Keep synthetic examples in help. Verify recent building projects and saved panel preferences.
 - [x] **UX-04 · Introduce building, heating-load and emitter workspaces.** Show actual geometry and calculated progress, shared plan selection, room result overlays and editable contextual room values. Allow flexible inspector width and focused plan or hydraulic views.
 - [ ] **UX-05 · Consolidate detailed authoring and reporting.** Add geometry handles, dimensions, multi-select, accessible keyboard navigation and inline assembly and opening editors. Add actual model thumbnails, product libraries and linked issue navigation as the underlying features become available.
-- [ ] **UX-02 · Project integrity checkpoint.** Complete recoverable drafts and external revision tests before broadening the UI migration. The existing atomic project save remains active.
+The P0 recovery checkpoint is tracked under UX-02 below.
 
 ## P0
 
@@ -65,6 +64,14 @@ The numbered order controls the next actionable increment. The detailed items be
 - [ ] **VAL-02 · Obtain independent engineering verification.** Have a separate reviewer reproduce the two-pipe, bypass, pressure-datum and failed-pump cases with an independent reference. Record input revisions, tolerance rationale, discrepancies and reviewer decision. The existing Python comparison checks the numerical method only.
 - [ ] **IP-02 · Resolve licensing and disclosure.** Owner and qualified reviewers decide the source licence, logo, fixture, documentation, contribution and dataset terms. Record actual disclosure dates, prior-art review and any escalation separately. Reconcile the [licence proposal](LICENSE), [register](docs/ip-register.md) and notices before a licensed release. Public repository visibility does not resolve these decisions.
 
+- [ ] **GEO-04 · Build thermal boundary surfaces from volumes.** Resolve slabs, room adjacencies, air and soil clipping, pitched roofs, dormers and openings in the shared geometry model. Validate split area and volume against independent Revit and analytic fixtures before calculating heat load for these models.
+
+- [ ] **RAD-02 · Close the radiator selection loop.** Use authorized performance and pressure-loss curves, connections, actual wall clearance, valves and preferences. Update resistance and recalculate after substitution. Exercise a low-temperature towel radiator and a rejected undersized emitter with a quantified deficit.
+
+- [ ] **THM-02 · Couple hydraulics and emission.** Iterate heat output, flow, fluid properties, pipe losses, adjacent-space exchange and mixing to explicit mass and heat tolerances. Compare downstream radiator inlet and output for a one-pipe bypass under full and partial load. Flag non-convergence.
+
+- [ ] **STD-02 · Implement a reviewed rule profile.** Version jurisdiction, effective date, adoption, rule type, permitted reference, implementation and tests. Distinguish binding rules, product limits and advice. Exercise conflicting dates and absent licences. No profile may pass by default.
+
 ## P1
 
 - [x] **UFH-08 · Design and report circuits per storey.** Consume the calculated room targets, require a sourced downward boundary off the lowest soil-supported floor, and preserve the complete project with a scoped circuit export.
@@ -77,21 +84,17 @@ The numbered order controls the next actionable increment. The detailed items be
 
 - [x] **CAD-01 · Persist PDF, DXF, DWG and image plan references by storey.** Record source and calibration and preserve geometry across reopen. [Current entity coverage and limits](docs/building-geometry.md).
 - [x] **GEO-03 · Record storeys, roof intent and gross wall contact.** Preserve editable plans by level and compute air and soil gross areas with linear terrain. Keep unsupported heat calculations blocked.
-- [ ] **GEO-04 · Build thermal boundary surfaces from volumes.** Resolve slabs, room adjacencies, air and soil clipping, pitched roofs, dormers and openings in the shared geometry model. Validate split area and volume against independent Revit and analytic fixtures before calculating heat load for these models.
 
 - [x] **CORE-03 · Accept one design revision.** [Finding C](docs/audit.md#c-alternative-designs-do-not-become-the-documented-design). Freeze all inputs, method versions, selected products and assumptions. Apply a selected option explicitly, rerun and rebuild dependent outputs. Selecting the 19 mm trial must update both common pipes in the new revision while preserving the original 20 mm case.
 - [x] **COM-04 · Bind measurements to the full design.** After CORE-03, compare the complete calculation revision, including product data, algorithm and controls. A changed catalogue or accepted diameter must invalidate stale comparisons. Keep measured, calculated and verified states distinct.
 - [ ] **PRD-02 · Establish a verified product contract.** Include category, provenance digest, revision, effective dates, licence, units, validity envelope, verification evidence and BIM mapping. Distinguish manufacturer-verified, supplied, user, estimated, missing and synthetic facts. Reject ambiguous units, revoked records, unauthorized use and unsupported extrapolation.
-- [ ] **RAD-02 · Close the radiator selection loop.** Use authorized performance and pressure-loss curves, connections, actual wall clearance, valves and preferences. Update resistance and recalculate after substitution. Exercise a low-temperature towel radiator and a rejected undersized emitter with a quantified deficit.
 - [ ] **FLU-01 · Validate fluid properties.** Evaluate density, viscosity and heat capacity against authorized water and glycol data over declared temperature and concentration ranges. Test bounds and interpolation. Expose range violations and preserve a documented constant-property option.
-- [ ] **THM-02 · Couple hydraulics and emission.** Iterate heat output, flow, fluid properties, pipe losses, adjacent-space exchange and mixing to explicit mass and heat tolerances. Compare downstream radiator inlet and output for a one-pipe bypass under full and partial load. Flag non-convergence.
 - [ ] **BAL-03 · Calculate critical paths and valve settings.** Derive design differential pressure, control authority, residual pressure, actual manufacturer presets and manifold settings. Re-solve the whole system under design and partial load. Provide location, target, measured deviation and settings for each component.
 - [ ] **GEN-01 · Add real operating boundaries.** Support generic pressure boundaries and selected plant equipment, pump speed curves, efficiency, available head, internal losses and minimum/maximum flow, temperature, pressure and fluid limits. Reject invalid operating points and verify a multi-pump duty case.
 - [ ] **HYD-07 · Quantify hydraulic diagnostics.** Identify short circuits, excessive velocity or gradient, low source flow, insufficient differential pressure and controller range violations against supplied limits. Report component, actual value, limit, deficit, units and a candidate remedy. Test both sides of each limit.
 - [ ] **HYD-05 · Establish the solver size and reliability envelope.** Benchmark the current dense method against a sparse alternative over cycle rank, flow reversal, near-zero branches and resistance scales. Agree target sizes, runtime and memory before changing the current 256-node, 384-link and 64-cycle limits. Publish failures as regression cases.
 - [ ] **GEO-02 · Build independently checked floor geometry.** Add non-convex and curved rooms, holes, columns, fixed equipment, openings, exclusion and transit zones, movement joints and existing services. Bound tessellation error. Verify swept pipe clearances, bends, intersections and continuity on feasible and impossible fixtures.
 - [ ] **UFH-02 · Connect multiple floor circuits.** After GEO-02, add manifold ports and leads, partitioning, double meander, bifilar spiral, contour, hybrid and variable-spacing candidates. Enforce installation depth, fixing constraints, port count and full pressure budgets. Recalculate each circuit as part of the network. Keep incomplete candidates under review.
-- [ ] **STD-02 · Implement a reviewed rule profile.** Version jurisdiction, effective date, adoption, rule type, permitted reference, implementation and tests. Distinguish binding rules, product limits and advice. Exercise conflicting dates and absent licences. No profile may pass by default.
 
 ## P2
 

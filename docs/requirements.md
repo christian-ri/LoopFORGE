@@ -2,7 +2,7 @@
 
 ## Scope and priorities
 
-The initial user is an engineer testing a small sealed water circuit with known design loads. The smallest useful workflow is a case file, a solved signed graph, checked residuals, a second solution for discrete valve settings and an auditable diagram. The next user is a BIM coordinator reviewing physical connectivity. Installation and commissioning users receive explicitly unverified proposals. The reference workflow uses one source, one pump, two headers, two emitters, two valves and six pipes.
+The current target is a German planner using Revit 2027 or the standalone app to review the building envelope, calculate room loads, size emitters and verify the resulting network. The original two-pipe workflow remains a hydraulic regression fixture. The [backlog](../BACKLOG.md) governs implementation order and open acceptance criteria.
 
 Each implemented ID below also appears in the console test output. Paths without a prefix are inside `src/LoopForge.Core`. See [equations and references](engineering/mathematics.md) and [verification gates](verification.md).
 

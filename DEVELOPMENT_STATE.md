@@ -15,4 +15,6 @@ Preview 0.11 introduces a light project hub and a building workspace inside the 
 
 ## Next actionable task
 
-Step 1, UFH-11. Qualify an independently documented floor system and fluid dataset against product and German reference cases, with usage rights and versioned provenance. Follow with routed geometry, the actual network operating point, editable circuit scenarios and constrained variants. UX-02 still governs work recovery.
+The [December review](BACKLOG.md#next-acceptance-cases--p0) starts with LOAD-06. Reproduce a room with just one assigned wall through the shared core, desktop, CLI and Revit command. A missing boundary must identify the room and prevent an apparently complete internal estimate. Verify a corrected room and a documented external target. Then consolidate the calculation paths (CORE-04) and the displayed and exported result state (REP-04).
+
+Begin acquiring independent German load cases, floor-system and fluid evidence (UFH-11) and licensed Revit host access in parallel. The current analytical circuit tests cover synthetic inputs. Real-system validation, a common operating point and the editable circuit table remain open.
