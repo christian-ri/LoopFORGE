@@ -33,9 +33,14 @@ internal sealed partial class Workspace : Window
     void EngineExport(string folder)=>Engine.Export(run with { Original=Model },folder,true);
     async Task Export()
     {
+        var revision=current;
+        if(revision?.Result==null || pending)return;
         var folders=await StorageProvider.OpenFolderPickerAsync(new(){Title="Ziel für neuen Berichtsordner"});
         if(folders.FirstOrDefault()?.TryGetLocalPath() is not string path)return;
         string folder=Path.Combine(path,"LoopFORGE-"+DateTime.Now.ToString("yyyyMMdd-HHmmss"));
-        await Task.Run(()=>EngineExport(folder));Tell("Bericht   ·   "+Path.Combine(folder,"report.html"));
+        if(!ReferenceEquals(revision,current) || pending)throw new IOException("Projekt geändert. Bericht erneut anfordern.");
+        ProjectFiles.CheckRevision(filePath,originalHash);
+        var report=revision.Result with { Original=revision.Project };
+        await Task.Run(()=>Engine.Export(report,folder,true));Tell("Bericht   ·   "+Path.Combine(folder,"report.html"));
     }
 }

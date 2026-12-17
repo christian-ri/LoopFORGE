@@ -33,22 +33,30 @@ internal sealed partial class Workspace
                 if(File.Exists(path))expected=ProjectFiles.Fingerprint(Engine.Read(path));
             }
             string target=Path.GetFullPath(path);
-            savedHash=await Task.Run(()=>ProjectFiles.Save(target,project,expected));
+            var snapshot=project;
+            savedHash=await Task.Run(()=>ProjectFiles.Save(target,snapshot,expected));
             location=target;
-            owner.RememberBuilding(target,project);
-            savedModel=project;dirty=false;note="Gespeichert · "+target;Rebuild();
+            owner.RememberBuilding(target,snapshot);
+            savedModel=snapshot;dirty=!ReferenceEquals(snapshot,project);
+            note=dirty?"Weitere Änderungen noch ungespeichert":"Gespeichert · "+target;
+            Rebuild();
+            owner.SaveRecovery(dirty?project:null,null,location,savedHash);
         }
         string? savedHash;
         async Task ExportStudy()
         {
             var computed=result;
-            if(computed==null)return;
+            var snapshot=project;
+            if(!CanExport || computed==null)return;
             var picked=await owner.StorageProvider.OpenFolderPickerAsync(new(){Title="Ziel für den Ausgabeordner wählen"});
             if(picked.FirstOrDefault()?.TryGetLocalPath() is not string folder)return;
             string path=Path.Combine(folder,"LoopFORGE-Fußboden-"+DateTime.Now.ToString("yyyyMMdd-HHmmssfff"));
+            if(!CanExport || !ReferenceEquals(snapshot,project) || !ReferenceEquals(computed,result))
+                throw new InvalidDataException("Projekt geändert. Erneut berechnen.");
+            ProjectFiles.CheckRevision(location,savedHash);
             var loads=heatLoads;
             if(!routed && loads!=null)await Task.Run(()=>BuildingExport.WriteHeatLoad(loads,path));
-            else await Task.Run(()=>BuildingExport.Write(computed,path,project));
+            else await Task.Run(()=>BuildingExport.Write(computed,path,snapshot));
             SetNote("Export abgeschlossen · "+path);
         }
         async Task<bool> ConfirmClose()
@@ -58,7 +66,7 @@ internal sealed partial class Workspace
                 new CheckBox{Content="Änderungen verwerfen"}.ListenChecked(value=>discard=value)),
                 ()=>Task.FromResult(true),"Fortfahren");
             if(!ok)return false;
-            if(discard)return true;
+            if(discard){owner.files.Forget();return true;}
             await SaveStudy();
             return !dirty;
         }

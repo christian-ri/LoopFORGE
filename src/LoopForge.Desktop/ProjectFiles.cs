@@ -15,7 +15,7 @@ internal record StudioPreferences(bool SidebarCollapsed,bool InspectorHidden,dou
     public int GeometryMode { get; init; }
 }
 
-internal sealed class ProjectFiles(string directory)
+internal sealed partial class ProjectFiles(string directory)
 {
     readonly string index = Path.Combine(directory,"recent.json");
     static readonly StringComparer Paths = OperatingSystem.IsWindows()?StringComparer.OrdinalIgnoreCase:StringComparer.Ordinal;
@@ -67,6 +67,12 @@ internal sealed class ProjectFiles(string directory)
 
     public static string Fingerprint(byte[] bytes)=>Convert.ToHexString(SHA256.HashData(bytes));
 
+    public static void CheckRevision(string? path,string? original)
+    {
+        if(original!=null && (path==null || !File.Exists(path) || original!=Fingerprint(Engine.Read(path))))
+            throw new IOException("Die Projektdatei wurde extern geändert oder verschoben. Bitte eine Kopie speichern.");
+    }
+
     public static string Save(string path,Project model,string? original) =>
         SaveDocument(path,Drafts.Prepare(model),original);
 
@@ -79,8 +85,7 @@ internal sealed class ProjectFiles(string directory)
             throw new InvalidDataException("Bitte die Dateiendung .lpfg verwenden.");
         var data=JsonSerializer.SerializeToUtf8Bytes(model,Engine.Json);
         if(data.Length>4_194_304)throw new IOException("Projekt über 4 MiB. Bitte die Referenzgeometrie vereinfachen.");
-        if(original!=null && (!File.Exists(path) || original!=Fingerprint(Engine.Read(path))))
-            throw new IOException("Die Projektdatei wurde extern geändert oder verschoben. Bitte eine Kopie speichern.");
+        CheckRevision(path,original);
         AtomicWrite(path,data,original!=null);
         return Fingerprint(data);
     }

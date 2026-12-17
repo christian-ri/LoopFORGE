@@ -322,7 +322,7 @@ internal sealed partial class Workspace : Window
     void Push(Revision revision,int target)
     {
         history.Record(current!);
-        current=revision;Section(target);
+        current=revision;Section(target);SaveNetworkRecovery();
     }
 
     void Undo(bool forward)
@@ -332,6 +332,7 @@ internal sealed partial class Workspace : Window
         if(history.Move(current,forward) is not {} next)return;
         current=next;tool=null;
         Section(page);
+        SaveNetworkRecovery();
         Tell(forward?"Wiederhergestellt.":"Rückgängig gemacht.");
     }
 
@@ -388,7 +389,8 @@ internal sealed partial class Workspace : Window
         if(buildingWorkspace is {} study)return await study.LeaveStudy();
         if(!Dirty)return true;
         var choice=await Ask("Änderungen speichern?",Model.Network.Name+" enthält ungespeicherte Änderungen.","Speichern","Verwerfen");
-        return choice==2 || choice==1 && await SaveProject();
+        if(choice==2){files.Forget();return true;}
+        return choice==1 && await SaveProject();
     }
 
     async Task<bool> SaveProject(bool copy=false)
@@ -414,7 +416,7 @@ internal sealed partial class Workspace : Window
     {
         var model=Model;
         originalHash=await Task.Run(()=>ProjectFiles.Save(path,model,expected));
-        filePath=path;saved=model;
+        filePath=path;saved=model;SaveNetworkRecovery();
         Tell("Gespeichert   ·   "+path);
         Remember(path,model);
         Refresh();
@@ -445,7 +447,7 @@ internal sealed partial class Workspace : Window
         filePath=path!=null && ProjectFormat.IsCurrent(path)?path:null;
         originalHash=filePath==null?null:ProjectFiles.Fingerprint(source!);
         history.Clear();tool=null;metric=BranchView;mode=0;camera.Fit();
-        Mount(shell);Section(0);
+        Mount(shell);Section(0);SaveNetworkRecovery();
         if(path!=null)Remember(path,p);
     }
 

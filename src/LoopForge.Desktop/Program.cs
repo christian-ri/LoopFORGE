@@ -74,6 +74,26 @@ internal sealed partial class Workspace
         closing=true;
         if(current!=null)throw new InvalidDataException("A project was opened at startup.");
         await Shot("home");
+        string recoveryFolder=Path.Combine(folder,"preferences","recovery");
+        var original=Path.Combine(folder,"recovery-source.lpfg");
+        var draft=BuildingFloor.Empty("Recovery test");
+        var recoveryHash=ProjectFiles.Save(original,draft,null);
+        files.Capture(draft with {Name="Changed building"},null,original,recoveryHash);
+        var snapshot=Directory.GetFiles(recoveryFolder,"*.json").Single();
+        var version=Engine.Parse<RecoveryDraft>(File.ReadAllBytes(snapshot));
+        File.WriteAllText(Path.Combine(recoveryFolder,".loopforge-interrupted.tmp"),"{");
+        if(files.Recoverable().Any())throw new Exception("Active recovery offered.");
+        files.Forget();
+        File.WriteAllText(original,"external revision");
+        File.WriteAllBytes(snapshot,System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(
+            version with { SavedAt=DateTimeOffset.UnixEpoch },Engine.Json));
+        var recovered=files.Recoverable().Single();
+        await RestoreDraft(recovered.File,recovered.Draft);
+        if(buildingWorkspace?.Dirty!=true || File.ReadAllText(original)!="external revision" ||
+            recovered.Draft.Building?.Name!="Changed building")throw new Exception("Unsafe recovery.");
+        files.Forget();
+        Home();
+        if(Directory.GetFiles(recoveryFolder,"*.json").Length!=0)throw new Exception("Discarded snapshot retained.");
         CreatePage();
         await Dispatcher.UIThread.InvokeAsync(()=>{},DispatcherPriority.Background);
         ((Control)Content!).UpdateLayout();
@@ -83,6 +103,8 @@ internal sealed partial class Workspace
         await Shot("new");
         await ReplaceProject(Drafts.Empty("Testprojekt"));
         await Shot("blank");
+        var networkDraft=Engine.Parse<RecoveryDraft>(File.ReadAllBytes(Directory.GetFiles(recoveryFolder,"*.json").Single()));
+        if(networkDraft.Network?.Network.Name!="Testprojekt")throw new Exception("New network recovery missing.");
         async Task Draw(PartKind part,Point a,Point b)
         {
             tool=part;

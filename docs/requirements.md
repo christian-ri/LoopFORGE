@@ -8,6 +8,10 @@ Each implemented ID below also appears in the console test output. Paths without
 
 | ID | Priority | Observable requirement | Module and evidence |
 | --- | --- | --- | --- |
+| REP-04 | P0 | Report consistent mixed-emitter coverage and shortfall. | RoomFloor · 600 W floor and 400 W radiator, partial coverage |
+| UX-02 | P0 | Recover committed building and network changes as copies. | Desktop smoke · interrupted temporary file, external revision and discard |
+| REV-01 | P0 | Invalidate stale designs and exports. | Desktop smoke · edit and failed redesign |
+| VIS-06 | P0 | Mark problematic boundaries by room. | EnvelopeReview and desktop smoke · building-diagnostics |
 | LOAD-06 | P0 | Detect incomplete and multiply assigned boundaries before publishing internal room estimates. | EnvelopeReview · missing face, interior room, external target and split panel |
 | CORE-04 | P0 | Share checked loads and explicit storey selection across building entry points. | BuildingCalculation · two-level CLI and service comparison, native host under BIM-02 |
 | CORE-01 | P0 | Preserve stable node and link IDs and parallel paths. Reject missing datum, disconnected or open circuits and unknown endpoints. | Model, Topology, Validation · invalid graph cases |

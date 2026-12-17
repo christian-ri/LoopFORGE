@@ -1,5 +1,10 @@
 # Change log
 
+## 0.14.0-preview.1 · Project recovery and design review
+
+- Recover committed desktop edits as a separate document.
+- Highlight affected room edges, guard exports after changes or failures and share room capacity and deficit calculations.
+
 ## 0.13.0-preview.1 · Building validation
 
 - Review room boundaries and report missing, overlapping and incorrectly assigned wall segments.

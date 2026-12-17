@@ -26,6 +26,16 @@ internal sealed partial class Workspace
             StudioAction("Projekt öffnen",()=>_=Guard(Open)),
             StudioAction("Grundriss importieren",()=>CreatePage(import:true)));
         var list=Stack(0);
+        foreach(var (file,draft) in files.Recoverable())
+        {
+            var restore=StudioAction("Wiederherstellen",()=>_=Guard(()=>RestoreDraft(file,draft)),true);
+            var discard=StudioAction("Verwerfen",()=>_=Guard(async()=>{
+                if(await Ask("Sicherung löschen?",draft.Name(),"Verwerfen")==1){File.Delete(file);Home();}
+            }));
+            list.Children.Add(Box(Stack(6,T("Ungesicherter Entwurf · "+draft.Name(),15,Ink,true),
+                Note($"{draft.SavedAt.LocalDateTime:g} · {draft.Original??"Neues Projekt"}"),
+                Note("Wiederherstellung als Kopie"),Row(restore,discard))));
+        }
         var recent=files.Read();
         if(recent.Length==0)list.Children.Add(PaddedNote("Hier erscheinen deine geöffneten und gespeicherten Projekte."));
         foreach(var entry in recent)
@@ -105,6 +115,7 @@ internal sealed partial class Workspace
                         Enumerable.Range(1,storeys-1).Select(i=>new BuildingStorey($"OG-{i}",$"{i}. Obergeschoss",StoreyKind.Upper,2.5*i,2.5))]}};
                 }
                 ShowBuilding(draft);
+                buildingWorkspace!.MarkUnsaved();
                 if(import)Dispatcher.UIThread.Post(()=>buildingWorkspace?.BeginImport());
             }
             else await ReplaceProject(circuit.IsChecked==true?Drafts.Circuit(title):Drafts.Empty(title));

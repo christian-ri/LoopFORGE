@@ -204,6 +204,33 @@ internal sealed partial class Workspace
             bool surfaces=view==SurfacesView;
             var map=GeometryPane();
             var toolset=Stack(11,T(surfaces?"Auslegung":"Auswahl",16,Ink,true));
+            if(issues.Length>0)
+            {
+                var groups=issues.GroupBy(i=>i.RoomId).ToArray();
+                toolset.Children.Add(StudioAction(showIssues?"Markierungen ausblenden":$"Raumgrenzen prüfen · {groups.Length} Räume",()=>{
+                    showIssues=!showIssues;
+                    if(showIssues)
+                    {
+                        geometryMode=0;
+                        Select(groups.Any(g=>g.Key==roomId)?roomId!:groups[0].Key);
+                    }
+                    else Rebuild();
+                }));
+                if(showIssues)
+                {
+                    var selector=new ComboBox {
+                        ItemsSource=groups.Select(g=>model.Rooms.Single(r=>r.Id==g.Key).Name+" · "+g.Count()).ToArray(),
+                        SelectedIndex=Array.FindIndex(groups,g=>g.Key==roomId),
+                        HorizontalAlignment=HorizontalAlignment.Stretch
+                    };
+                    selector.SelectionChanged+=(_,_)=>{
+                        if(selector.SelectedIndex>=0)Select(groups[selector.SelectedIndex].Key);
+                    };
+                    toolset.Children.Add(selector);
+                    if(Room is {} selectedRoom && issues.FirstOrDefault(i=>i.RoomId==roomId) is {} issue)
+                        toolset.Children.Add(Note(issue.Describe(selectedRoom),"#A63D20"));
+                }
+            }
             Button Tool(string name,string action)=>StudioAction(name,()=>StartDraw(action),draw==action);
             var toolbar=surfaces?
                 WrapPanelFor(Tool("Verlegefläche","panel"),Tool("Randzone","perimeter"),Tool("Zuleitungszone","corridor"),

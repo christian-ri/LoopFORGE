@@ -90,7 +90,14 @@ public record RoomFloor(FloorRoom Input, [property:JsonIgnore] RoomLoss Loss, Fl
     public double AvailableW => Runs.Sum(c => c.UsefulW);
     public double DesignLoadW => Input.ExternalLoad?.Watts??Loss.LoadW;
     public double ReserveW => AvailableW - DesignLoadW;
-    public double CombinedReserveW => HeatingResult is {} h ? h.FloorCreditedW+(h.RadiatorAvailableW??0)-DesignLoadW : ReserveW;
+    public double FloorTargetW => DesignLoadW*(Input.Heating?.FloorShare??1);
+    public double FloorCreditedW => Math.Min(FloorTargetW,AvailableW);
+    public double RadiatorContributionW => Math.Min(DesignLoadW-FloorCreditedW,HeatingResult?.RadiatorAvailableW??0);
+    public double CombinedCapacityW => (Input.Heating is {FloorShare:<1}?FloorCreditedW:AvailableW)
+        +(HeatingResult?.RadiatorAvailableW??0);
+    public double CombinedReserveW => CombinedCapacityW-DesignLoadW;
+    public double DeficitW => Math.Max(0,-CombinedReserveW);
+    public double? CoverageFraction => DesignLoadW>0?CombinedCapacityW/DesignLoadW:null;
     public string? RoutingIssue { get; init; }
     public PlanBox[] UnroutedAreas { get; init; }=[];
     public RoomHeatingResult? HeatingResult { get; init; }
@@ -99,6 +106,11 @@ public record BuildingFloorResult(FloorBuilding Input, RoomFloor[] Rooms, Networ
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? StoreyId { get; init; }
+    public bool DesignAttempted { get; init; }
+    public string CalculationState => !DesignAttempted ? "LoadOnly" :
+        Rooms.Any(r=>r.UnroutedM2>0 || r.Runs.Any(c=>!c.CorridorRouted)) ? "PartialRouting" :
+        Rooms.Any(r=>r.Runs.Length>0) && Hydraulics==null ? "HydraulicsPending" :
+        Rooms.Any(r=>r.DeficitW>0) ? "UnderCapacity" : "Calculated";
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public CircuitDownwardBoundary? DownwardBoundary { get; init; }
 }
@@ -409,9 +421,9 @@ public static class BuildingFloor
         }
         rooms=building.Rooms.Select(r=>rooms.Single(item=>item.Input.Id==r.Id)).ToList();
         var loops = rooms.SelectMany(r => r.Runs).ToArray();
-        if (loops.Length == 0 || loops.Length > 60) return new(building,[..rooms],null,null);
+        if (loops.Length == 0 || loops.Length > 60) return new(building,[..rooms],null,null) { DesignAttempted=route };
         var network = Compile(building,loops);
-        return new(building,[..rooms],network,NetworkSolver.Solve(network));
+        return new(building,[..rooms],network,NetworkSolver.Solve(network)) { DesignAttempted=true };
     }
 
     static Network Compile(FloorBuilding b, FloorRun[] loops)

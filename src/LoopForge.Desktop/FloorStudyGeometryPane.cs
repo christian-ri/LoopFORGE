@@ -35,7 +35,7 @@ internal sealed partial class Workspace
                     options.Children.Add(connections);
                 }
                 options.Children.Add(ButtonFor("Einpassen",plan.Fit));
-                detail=draw!=null?note:routed?"Orange umrandet · vorgesehene Fläche ohne zulässigen Kreis":
+                detail=draw!=null?note:plan.Issues.Length>0?"Rot gestrichelt · Raumgrenzen prüfen. ! markiert die betroffene Kante.":routed?"Orange umrandet · vorgesehene Fläche ohne zulässigen Kreis":
                     "Wand oder Raum auswählen · Mausrad zoomt · Ziehen verschiebt den Plan";
             }
             else

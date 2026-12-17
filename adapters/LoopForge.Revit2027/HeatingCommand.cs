@@ -114,6 +114,7 @@ internal sealed class HeatingWindow : Window
     {
         notice.Text="LoopFORGE berechnet das Projekt …";
         var snapshot=project;
+        rooms.ItemsSource=null;
         result=null;
         loadReport=null;
         export.IsEnabled=false;
@@ -126,8 +127,12 @@ internal sealed class HeatingWindow : Window
             Auslegung_W=Math.Round(r.DesignLoadW),Kreise=r.Runs.Length,
             Boden_W=design?Math.Round(r.AvailableW):(double?)null,
             Heizkörper_W=design?r.HeatingResult?.RadiatorAvailableW:null,
-            Fehlleistung_W=design?Math.Round(r.HeatingResult?.UnmetW??Math.Max(0,-r.ReserveW)):(double?)null }).ToArray();
-        notice.Text="Berechnet · Modellrevision geprüft · Berechnungsergebnisse dienen der Vorplanung.";
+            Bodenanteil_W=design?r.FloorCreditedW:(double?)null,
+            Heizkörperbeitrag_W=design?r.RadiatorContributionW:(double?)null,
+            Deckung_Prozent=design?r.CoverageFraction*100:null,
+            Reserve_W=design?r.CombinedReserveW:(double?)null,
+            Fehlleistung_W=design?Math.Round(r.DeficitW):(double?)null }).ToArray();
+        notice.Text=BuildingCalculation.StatusLabel(result)+" · Modellrevision geprüft · Berechnungsergebnisse dienen der Vorplanung.";
     }
 
     async Task Export()

@@ -43,6 +43,7 @@ internal sealed class FloorStudyPlan : Control
     public Action<PlanPoint,string?>? DrawPoint { get; set; }
     public Action<string>? SelectRoom { get; set; }
     public Action<string>? SelectWall { get; set; }
+    public EnvelopeIssue[] Issues { get; init; }=[];
     public PlanPoint? Marker { get; init; }
     public PlanPoint[] ContourDraft { get; init; }=[];
     public bool SnapEnabled { get; init; }
@@ -326,6 +327,15 @@ internal sealed class FloorStudyPlan : Control
         {
             var p=study.Input.Manifold;
             c.DrawRectangle(BrushFor("#16364D"),new Pen(Brushes.White,1),new Rect(At(p.X,p.Y)-new Vector(5,5),new Size(10,10)),2,2);
+        }
+        foreach(var issue in Issues)
+        {
+            var a=At(issue.Start.X,issue.Start.Y);
+            var b=At(issue.End.X,issue.End.Y);
+            var pen=new Pen(BrushFor("#BE341F"),4,DashStyle.Dash);
+            c.DrawLine(new Pen(Brushes.White,6),a,b);
+            c.DrawLine(pen,a,b);
+            Label(c,a+(b-a)*.5,"!","#BE341F");
         }
         var draftPen=new Pen(BrushFor("#006D80"),2);
         if(ContourDraft.Length>=2)c.DrawGeometry(null,draftPen,Stroke(ContourDraft,false));

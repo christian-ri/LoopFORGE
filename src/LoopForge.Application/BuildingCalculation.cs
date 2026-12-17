@@ -4,6 +4,16 @@ namespace LoopForge.Application;
 
 public static class BuildingCalculation
 {
+    public static string StatusLabel(BuildingFloorResult result) => result.CalculationState switch
+    {
+        "LoadOnly"=>"Heizlast berechnet",
+        "PartialRouting"=>"Verlegung prüfen",
+        "HydraulicsPending"=>"Hydraulik offen",
+        "UnderCapacity"=>"Unterdeckung",
+        "Calculated"=>"Auslegung berechnet",
+        _=>"Berechnung prüfen"
+    };
+
     public static BuildingHeatLoadResult Calculate(FloorBuilding project) =>
         BuildingHeatLoad.CalculateChecked(project);
 

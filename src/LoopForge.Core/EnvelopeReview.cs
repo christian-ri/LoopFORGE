@@ -52,7 +52,7 @@ public static class EnvelopeReview
                     _ => "Wandlage und Zuordnung der Nachbarräume prüfen."
                 };
                 foreach (string id in owners.Concat(matches.Select(w=>w.Owner)).Concat(matches.Select(w=>w.Other).OfType<string>()).Distinct())
-                    if (!issues.Any(i=>i.RoomId==id))
+                    if (!issues.Any(i=>i.RoomId==id && (i.Start==a && i.End==b || i.Start==b && i.End==a)))
                         issues.Add(new(id,a,b,reason));
             }
         }

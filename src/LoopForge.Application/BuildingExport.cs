@@ -172,16 +172,16 @@ public static partial class BuildingExport
             (s.Input.Plan?.Zones.Any(z=>z.Kind==FloorZoneKind.Corridor)==true
                 ?"Zuleitungszonen reservieren freie Leitungsachsen. Offene Flächen gehen nicht in die Leistung ein."
                 :"Die Anbindungen sind schematisch und nutzen eine angenommene Tiefe.")+"</p>");
-        html.Append($"<h2>Schnellübersicht</h2><p>{s.Rooms.Sum(r=>r.AreaM2):N1} m² · {s.Rooms.Sum(r=>r.DesignLoadW):N0} W Heizlast · " +
+        html.Append($"<h2>Schnellübersicht · {BuildingCalculation.StatusLabel(s)}</h2><p>{s.Rooms.Sum(r=>r.AreaM2):N1} m² · {s.Rooms.Sum(r=>r.DesignLoadW):N0} W Heizlast · " +
             $"{s.Rooms.Sum(r=>r.Runs.Length)} Kreise · {s.Rooms.Sum(r=>r.Runs.Sum(c=>c.LengthM)):N1} m Rohr · " +
-            $"{s.Rooms.Count(r=>r.CombinedReserveW<-.5)} Räume mit Unterdeckung</p>");
-        html.Append("<div class='frame'><table><thead><tr><th>Raum</th><th>Soll °C</th><th>Heizlast W</th><th>Leistung W</th><th>Reserve W</th><th>Deckung</th><th>Kreise</th></tr></thead><tbody>");
+            $"{s.Rooms.Count(r=>r.CombinedReserveW<0)} Räume mit Unterdeckung</p>");
+        html.Append("<div class='frame'><table><thead><tr><th>Raum</th><th>Soll °C</th><th>Heizlast W</th><th>Gesamtleistung W</th><th>Reserve W</th><th>Deckung</th><th>Kreise</th></tr></thead><tbody>");
         foreach (var r in s.Rooms)
         {
-            double coverage=r.DesignLoadW>0?(r.DesignLoadW+r.CombinedReserveW)/r.DesignLoadW:0;
+            double coverage=r.CoverageFraction??0;
             string bar=r.DesignLoadW<=0?"–":$"<meter min='0' max='1' value='{N(Math.Min(1,coverage))}' aria-label='Deckung'></meter> {coverage:P0}";
-            html.Append($"<tr><th><a href='#{Escape(r.Input.Id)}'>{Escape(r.Input.Name)}</a></th><td>{r.Input.SetpointC:N1}</td><td>{r.DesignLoadW:N0}</td><td>{r.AvailableW:N0}</td>" +
-                $"<td class='{(r.CombinedReserveW<-.5?"bad":"")}'>{r.CombinedReserveW:+0;-0;0}</td><td>{bar}</td><td>{r.Runs.Length}</td></tr>");
+            html.Append($"<tr><th><a href='#{Escape(r.Input.Id)}'>{Escape(r.Input.Name)}</a></th><td>{r.Input.SetpointC:N1}</td><td>{r.DesignLoadW:N0}</td><td>{r.CombinedCapacityW:N0}</td>" +
+                $"<td class='{(r.CombinedReserveW<0?"bad":"")}'>{r.CombinedReserveW:+0;-0;0}</td><td>{bar}</td><td>{r.Runs.Length}</td></tr>");
         }
         html.Append("</tbody></table></div><h2>Grundriss</h2>").Append(PlanSvg(s,drawing));
         html.Append("<p><small>Rot und Orange markieren Heizleitungen und Zuleitungen. Blaue Linien sind Rückleitungen. Biegeradien der Anbindungen, vertikale Lage und Verteileranschlüsse prüfen.</small></p>");
@@ -203,6 +203,8 @@ public static partial class BuildingExport
                 html.Append($"<p class='bad'>Hülle unvollständig · {Escape(warning)}</p>");
             if(r.Input.ExternalLoad is {} load)
                 html.Append($"<p>Externe Auslegungsheizlast {load.Watts:N0} W · {Escape(load.Reference)}</p>");
+            if(s.DesignAttempted)
+                html.Append($"<p>Bodenziel {r.FloorTargetW:N0} W · Bodenleistung {r.AvailableW:N0} W · Heizkörperbeitrag {r.RadiatorContributionW:N0} W · Fehlleistung {r.DeficitW:N0} W</p>");
             if(r.HeatingResult is {} combined)
                 html.Append($"<p>Bodenanteil {combined.FloorTargetW:N0} W · Boden angerechnet {combined.FloorCreditedW:N0} W · " +
                     $"Heizkörperbedarf {combined.RadiatorTargetW:N0} W · Heizkörper verfügbar {combined.RadiatorAvailableW?.ToString("N0")??"–"} W · " +

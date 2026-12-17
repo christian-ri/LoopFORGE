@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "designSha256": "7960C5562B88C9D4CF021C8D85DD363327DFD9A76C4C83445D2C1B61354E76C4",
+  "designSha256": "16B79E87034B35D810302BA60740014C92BA350F13E0B6D0BEAD5B9F56E9B734",
   "balanced": true,
   "origin": "Synthetic deviations for workflow testing only.",
   "tolerance": 0.05,

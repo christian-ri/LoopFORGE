@@ -536,6 +536,29 @@ internal static class Program
             Check(!GermanClimate.IsPostalCode("1234") && !GermanClimate.IsPostalCode("٠١٢٣٤"));
         });
 
+        Test("REP-04 Mixed room capacity and deficit share one allocation", () =>
+        {
+            var area=new PlanBox(0,0,4,3);
+            var room=new FloorRoom("R","Room",[area],[area],[],20,2.5,.5,"Tile",.01,29,area.Center)
+            {
+                ExternalLoad=new(1000,"Reference"),
+                Heating=new(.6,new("Test","Synthetic",400,20,1,1,40))
+            };
+            var input=BuildingFloor.Empty("Mixed") with { Rooms=[room],FlowC=45,ReturnC=35 };
+            var run=new FloorRun("R-01","R",area,new("horizontal",.15,80,0,0,[]),[],[],80,0,0,600,0,25);
+            var row=new RoomFloor(room,new(0,0,0,0,0,0),[run],0);
+            var selected=row with { HeatingResult=RoomHeatingDesign.Evaluate(input,row) };
+            Near(selected.FloorCreditedW,600,1e-8);
+            Near(selected.RadiatorContributionW,400,1e-8);
+            Near(selected.CombinedReserveW,0,1e-8);
+            Near(selected.CoverageFraction!.Value,1,1e-8);
+            var partial=row with { Runs=[run with { UsefulW=450 }] };
+            partial=partial with { HeatingResult=RoomHeatingDesign.Evaluate(input,partial) };
+            Near(partial.DeficitW,150,1e-8);
+            Near(partial.CoverageFraction!.Value,.85,1e-8);
+            Check((partial with {UnroutedM2=1}).DeficitW==partial.DeficitW);
+        });
+
         Test("RAD-04 Mixed emission credits each watt of design load once", () =>
         {
             var input=BuildingFloor.Empty("Reference");

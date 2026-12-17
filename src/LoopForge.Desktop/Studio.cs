@@ -86,7 +86,7 @@ internal sealed partial class Workspace
             var redoButton=IconButton("M15 4L22 11L15 18M22 11H9Q2 11 2 19","Wiederholen",()=>Restore(true));
             undoButton.IsEnabled=history.CanUndo;redoButton.IsEnabled=history.CanRedo;
             var exportButton=StudioAction("Exportieren",()=>_=Try(ExportStudy));
-            exportButton.IsEnabled=result!=null;
+            exportButton.IsEnabled=CanExport;
             var actions=Row(undoButton,redoButton,StudioAction("Öffnen",()=>_=owner.Guard(owner.Open)),
                 StudioAction("Speichern",()=>_=Try(SaveStudy),true),exportButton);
             if(view is PlanView or LoadsView or GraphView or SurfacesView or RoomView)
@@ -114,11 +114,11 @@ internal sealed partial class Workspace
                 OptimizeView=>new ScrollViewer{Content=Stack(12,Note("Die Varianten nutzen dieselbe Geschossgeometrie und dieselben Verlegezonen."),
                     StudioAction("Varianten vergleichen",()=>_=Try(CompareCircuits),true),RoomOverview())},
                 ReviewView=>new ScrollViewer{Content=Stack(12,Note("Berechnungsumfang und verwendete Annahmen vor der Ausgabe prüfen."),RoomOverview(),
-                    result==null?Note("Für einen Bericht zuerst Heizlast oder Heizflächen berechnen."):
+                    !CanExport?Note("Für einen Bericht zuerst Heizlast oder Heizflächen berechnen."):
                         StudioAction(routed?"Geschossauslegung exportieren":"Heizlastbericht exportieren",()=>_=Try(ExportStudy),true))},
                 _=>Dashboard()
             };
-            var context=Row(T(ActiveLevel.Name,13,Muted));
+            var context=Row(T(CalculationLabel,12,calculationError!=null?"#A63D20":Muted,true),T(ActiveLevel.Name,13,Muted));
             if(view==LoadsView)context.Children.Add(StudioAction("Heizlast berechnen",()=>_=Try(()=>Calculate(false)),true));
             if(view==SurfacesView)context.Children.Add(StudioAction("Kreise auslegen",()=>_=Try(()=>Calculate(true)),true));
             var titleRow=GridOf("*,Auto",T(title,23,Ink,true),context);

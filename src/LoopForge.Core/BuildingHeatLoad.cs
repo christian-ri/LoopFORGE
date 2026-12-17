@@ -42,7 +42,7 @@ public static class BuildingHeatLoad
             var errors=new List<string>();
             foreach (var (level,plan) in levels)
             {
-                foreach (var issue in EnvelopeReview.Inspect(plan))
+                foreach (var issue in EnvelopeReview.Inspect(plan).DistinctBy(i=>i.RoomId))
                 {
                     var room=plan.Rooms.Single(r=>r.Id==issue.RoomId);
                     string message=level.Name+" · "+issue.Describe(room);
