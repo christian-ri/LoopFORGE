@@ -20,6 +20,7 @@ public static partial class BuildingExport
                 SchemaVersion=1,
                 Method="steady-state-screening",
                 study.RoomTargetsW,
+                ModelEnvelope=study.Input.EnvelopeSource==null?null:ModelEnvelopeAnalysis.Analyze(study.Input),
                 Storeys=study.Storeys.Select(level=>new {level.Id,level.Name,level.BaseM,level.Study.Rooms})
             };
             File.WriteAllBytes(Path.Combine(staging,"heating-load.json"),JsonSerializer.SerializeToUtf8Bytes(report,Engine.Json));

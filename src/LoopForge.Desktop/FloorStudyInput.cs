@@ -104,6 +104,24 @@ internal sealed partial class Workspace
         Control Settings()
         {
             var b=Stack(14);
+            if(model.EnvelopeSource is {} source && levelId==BuildingLayout.GroundId)
+            {
+                var areas=ModelEnvelopeAnalysis.Analyze(model);
+                var panel=Stack(8,T("Revit · thermische Hülle",17,Ink,true),
+                    Note($"{source.Inserts.Length} Einbauten im Wandbestand. Öffnungsmaße und U-Werte separat erfassen. Wandaufbauten sind Annahmen."),
+                    Note("Achsmaße für die Raumgrenzen, lichte Flächen für die Verlegung. Oben und unten sind zugeordnete Modellflächen. Fehlende Zuordnungen und angrenzende Geschosse prüfen."));
+                foreach(var room in model.Rooms)
+                {
+                    var area=areas[room.Id];
+                    panel.Children.Add(StudioAction(room.Name,()=>{Select(room.Id);Navigate(PlanView);}));
+                    panel.Children.Add(Note($"Außen {area.ExteriorM2:N2} · innen {area.SharedM2:N2} · Öffnungen {area.OpeningM2:N2} m² · "+
+                        $"oben {area.TopM2:N2} · unten {area.BottomM2:N2} m² · ohne Bauteil {area.UnassignedM2:N2} m² · Außenwand mit Öffnungen {area.ExteriorConductanceWK:N2} W/K · {area.UnresolvedSegments} offene Kanten"));
+                }
+                panel.Children.Add(Note("Einzelgeschossrechnung mit Dach gegen Außenluft und Boden gegen Erdreich. Nur bei passenden Randbedingungen verwenden.","#945017"));
+                panel.Children.Add(StudioAction(model.ReviewedModelAssumptions?"Prüfung zurücknehmen":"Aufbauten, Öffnungen und Randbedingungen geprüft",
+                    ()=>Change(model with { ReviewedModelAssumptions=!model.ReviewedModelAssumptions })));
+                b.Children.Add(Box(panel));
+            }
             b.Children.Add(Box(Stack(10,T("Standort und Auslegungsklima",17,Ink,true),
                 Note(model.Site is {} site?$"{site.Municipality} {site.PostalCode} · {site.Country} · {model.OutsideC:N1} °C\n{ClimateSource(site)}":
                     "Ort, PLZ und Norm-Außentemperatur aus einer dokumentierten Quelle erfassen."),

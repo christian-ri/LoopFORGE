@@ -18,6 +18,9 @@ public static class BuildingHeatLoad
     {
         if (review && project.Site==null)
             throw new InvalidDataException("Unter Standort und Klima Ort und Quelle der Außentemperatur ergänzen.");
+        if(review && project.EnvelopeSource!=null && !project.ReviewedModelAssumptions &&
+            project.Rooms.Any(r=>r.ExternalLoad==null))
+            throw new InvalidDataException("Unter Standort & Klima die Revit-Hülle, Öffnungen und Randbedingungen prüfen.");
         var layout = project.Layout ?? BuildingLayout.Default();
         layout.Validate();
         if (layout.Roof.Kind != RoofKind.Flat || layout.Roof.Dormers != 0)

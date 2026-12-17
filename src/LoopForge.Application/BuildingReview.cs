@@ -8,6 +8,11 @@ public static class BuildingReview
     {
         if(string.IsNullOrWhiteSpace(captured.SourceDocument)||captured.SourceDocument!=incoming.SourceDocument)
             throw new InvalidDataException("Die Studie gehört zu einem anderen Revit-Modell.");
+        if(captured.EnvelopeSource is {} source &&
+            (incoming.EnvelopeSource is not {} saved || saved.LevelId!=source.LevelId ||
+             !saved.Edges.SequenceEqual(source.Edges) || !saved.Faces.SequenceEqual(source.Faces) ||
+             !saved.Inserts.SequenceEqual(source.Inserts)))
+            throw new InvalidDataException("Bauteile oder Raumgrenzen geändert. Geschoss erneut aus Revit erfassen.");
         var ids=captured.Rooms.ToDictionary(r=>r.Id);
         if(incoming.Rooms.Length!=ids.Count||incoming.Rooms.Select(r=>r.Id).Distinct().Count()!=ids.Count)
             throw new InvalidDataException("Die Raumauswahl stimmt nicht mit der gespeicherten Studie überein.");

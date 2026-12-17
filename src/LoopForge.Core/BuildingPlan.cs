@@ -27,6 +27,8 @@ public record PlanWall(string Id,string TypeId,string RoomId,string? AdjacentId,
     public double? HeightM { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public WallTerrain? Terrain { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ModelHostId { get; init; }
 }
 public record WallOpening(string Id,string WallId,OpeningKind Kind,double OffsetM,double WidthM,double HeightM,double U)
 {

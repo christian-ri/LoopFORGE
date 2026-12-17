@@ -15,4 +15,4 @@ Preview 0.11 introduces a light project hub and a building workspace inside the 
 
 ## Next actionable task
 
-Preview 0.14 completes the desktop phase-one workflow for recovery, result state, revision guards, envelope visualization and mixed-emitter coverage. Revit 2027 acceptance under BIM-02 and thermal acquisition for one level under BIM-08 are next. Continue reference and product evidence acquisition in parallel.
+Preview 0.15 introduces single-level source capture and thermal boundary analysis. Verify the adapter in a licensed Windows host (BIM-02), including room visibility, boundary hosts, linked references and model changes. Continue BIM-08 with layer conductivities, hosted openings and vertical neighbour classification. The current review assumes an isolated flat-roof building on soil. Keep external targets available for other supported room studies.

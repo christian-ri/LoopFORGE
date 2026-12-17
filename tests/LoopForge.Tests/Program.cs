@@ -45,6 +45,60 @@ internal static class Program
         var panel = Read<FloorInput>("floor");
         var catalog = Read<DesignInput>("products");
 
+        Test("BIM-09 Host capture splits shared walls and preserves unresolved boundaries and source revisions", () =>
+        {
+            FloorRoom Room(string id,double x,double width,double depth)
+            {
+                var box=new PlanBox(x,0,width,depth);
+                return new(id,id,[box],[box],[],20,3,.5,"Tile",.01,29,box.Center)
+                    { ModelElement=id,ModelRevision="1" };
+            }
+            var input=BuildingFloor.Empty("Capture") with { SourceDocument="model",
+                Rooms=[Room("A",0,4,4),Room("B",4,2,3)],Site=new("Test","","Deutschland","Synthetic",true) };
+            var edges=new List<ModelEdge>();
+            foreach(var room in input.Rooms)
+            foreach(var (a,b) in RoomContour.Edges(RoomContour.Rectangle(room.Outline[0])))
+            {
+                bool inner=a.X==4 && b.X==4;
+                var part=new ModelPart(inner?"shared":room.Id+edges.Count,"1","Wall",inner?"I":"E","1","Synthetic");
+                edges.Add(new(room.Id,a,b,part,!inner,.2));
+            }
+            var slab=new ModelPart("slab","1","Floor","T","1","Slab");
+            var source=new ModelEnvelope("Level",[..edges],[new("A","Bottom",16,slab),new("A","Top",16,null)],
+                [new("window","1","Window","W","1","Synthetic")]);
+            var building=ModelEnvelopeAnalysis.Attach(input,source);
+            var areas=ModelEnvelopeAnalysis.Analyze(building);
+            Near(areas["A"].SharedM2,9,1e-8);
+            Near(areas["B"].SharedM2,9,1e-8);
+            Near(areas["A"].ExteriorM2,36,1e-8);
+            Near(areas["A"].BottomM2,16,1e-8);
+            Near(areas["A"].TopM2,0,1e-8);
+            Near(areas["A"].UnassignedM2,16,1e-8);
+            var exterior=building.Plan!.Walls.First(w=>w.RoomId=="A" && w.AdjacentId==null);
+            var glazed=building with { Plan=building.Plan with {
+                Openings=[new("opening",exterior.Id,OpeningKind.Window,0,2,1,1.3)] } };
+            var summary=ModelEnvelopeAnalysis.Analyze(glazed)["A"];
+            Near(summary.ExteriorM2,34,1e-8);
+            Near(summary.ExteriorConductanceWK,34/(.17+.20/.60+.12/.036)+2.6,1e-8);
+            Check(areas["A"].UnresolvedSegments==1 && areas["B"].UnresolvedSegments==0);
+            Check(building.Plan!.Walls.Count(w=>w.ModelHostId=="shared")==1);
+            var saved=EntryPoint.Parse<FloorBuilding>(JsonSerializer.SerializeToUtf8Bytes(building,EntryPoint.Json));
+            BuildingReview.MatchSnapshot(building,saved);
+            try
+            {
+                BuildingReview.MatchSnapshot(building,saved with { EnvelopeSource=source with {
+                    Inserts=[source.Inserts[0] with { Revision="2" }] } });
+                throw new Exception("Stale insert accepted.");
+            }
+            catch(InvalidDataException) { }
+            var single=input with { Rooms=[input.Rooms[0]] };
+            var complete=ModelEnvelopeAnalysis.Attach(single,source with {
+                Edges=edges.Where(e=>e.RoomId=="A").Select(e=>e with {Exterior=true}).ToArray() });
+            try { BuildingCalculation.Calculate(complete); throw new Exception("Unreviewed source accepted."); }
+            catch(InvalidDataException) { }
+            Check(BuildingCalculation.Calculate(complete with {ReviewedModelAssumptions=true}).RoomTargetsW>0);
+        });
+
         Test("LOAD-06 Reject missing, duplicated and incorrectly assigned room boundaries", () =>
         {
             FloorRoom Box(string id,double x,double y)

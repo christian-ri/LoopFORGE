@@ -227,6 +227,18 @@ internal sealed partial class Workspace
             }
             catch(InvalidDataException) when(calculationError!=null) { }
             if(CanExport || routed || result!=null)throw new InvalidDataException("Failed design left stale results.");
+            var box=new PlanBox(0,0,4,3);
+            var captured=new FloorRoom("R","Revit-Test",[box],[box],[],20,2.5,.5,"Tile",.01,29,box.Center);
+            var edges=RoomContour.Edges(RoomContour.Rectangle(box)).Select((edge,index)=>
+                new ModelEdge("R",edge.Start,edge.End,new("wall"+index,"1","Wall","type","1","Synthetic"),true,.2)).ToArray();
+            var imported=ModelEnvelopeAnalysis.Attach(BuildingFloor.Empty("Revit · synthetischer Test") with {
+                Rooms=[captured],Site=new("Test","","Deutschland","Synthetic",true)
+            },new("EG",edges,[new("R","Top",12,null)],[]));
+            LoadProjection(imported,BuildingLayout.GroundId);
+            view=InputView;Rebuild();await Capture("building-revit-review");
+            Change(model with { ReviewedModelAssumptions=true });
+            await Calculate(false);
+            if(!CanExport)throw new InvalidDataException("Reviewed capture did not calculate.");
             dirty=false;
         }
 
@@ -244,6 +256,10 @@ internal sealed partial class Workspace
         }
         void Change(FloorBuilding next)
         {
+            if(model.EnvelopeSource!=null && model.ReviewedModelAssumptions &&
+                (next.Plan!=model.Plan || next.Rooms!=model.Rooms || next.Layout!=model.Layout ||
+                 next.Ground!=model.Ground || next.Roof!=model.Roof || next.Wall!=model.Wall))
+                next=next with { ReviewedModelAssumptions=false };
             next.Layout?.Validate();
             var validated=BuildingFloor.Preview(next);
             var updated=next.Layout?.Merge(project,next,levelId)??next;

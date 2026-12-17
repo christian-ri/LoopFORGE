@@ -81,13 +81,17 @@ internal sealed class HeatingWindow : Window
 
     void ShowProject()
     {
-        bool ready=project.Site!=null;
+        var areas=ModelEnvelopeAnalysis.Analyze(project);
+        bool ready=project.Site!=null && project.Rooms.All(r=>r.ExternalLoad!=null || project.ReviewedModelAssumptions && areas[r.Id].UnresolvedSegments==0);
         loads.IsEnabled=emitters.IsEnabled=ready;export.IsEnabled=false;
-        rooms.ItemsSource=project.Rooms.Select(r=>new {Raum=r.Name,Fläche_m2=r.Outline.Sum(b=>b.Area),Höhe_m=r.HeightM,
-            Eingabe=r.ExternalLoad!=null?"Externe Auslegungsheizlast":project.Plan?.Walls.Any(w=>w.RoomId==r.Id||w.AdjacentId==r.Id)==true?
-                "Wandzuordnung vorhanden":"Hülle ergänzen"}).ToArray();
-        notice.Text=ready?$"{project.Name} · Freigegebene Eingaben und Randbedingungen vor der Rechnung prüfen. Die integrierte Heizlast ist eine Abschätzung."
-            :"Raumgeometrie aus Revit erfasst. Projekt speichern und in LoopFORGE Standort, Gebäudehülle und Raumwerte ergänzen. Danach hier wieder laden.";
+        rooms.ItemsSource=project.Rooms.Select(r=>new {Raum=r.Name,Achsfläche_m2=r.FloorAreaM2,Höhe_m=r.HeightM,
+            Außenwand_m2=areas[r.Id].ExteriorM2,Innenwand_m2=areas[r.Id].SharedM2,
+            Oben_erfasst_m2=areas[r.Id].TopM2,Unten_erfasst_m2=areas[r.Id].BottomM2,
+            Ohne_Bauteil_m2=areas[r.Id].UnassignedM2,Außenwand_W_pro_K=areas[r.Id].ExteriorConductanceWK,
+            Offene_Kanten=areas[r.Id].UnresolvedSegments}).ToArray();
+        notice.Text=$"{project.Plan?.Walls.Length??0} Wandabschnitte · {project.EnvelopeSource?.Inserts.Length??0} Einbauten. "+
+            "Wandaufbauten sind Annahmen. Öffnungen, Dach und Boden in LoopFORGE prüfen. "+
+            (ready?"Vorplanung möglich.":"Standort und offene Grenzen ergänzen, dann Projekt erneut laden.");
     }
 
     Task Save()

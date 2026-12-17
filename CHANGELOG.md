@@ -1,5 +1,10 @@
 # Change log
 
+## 0.15.0-preview.1 · Thermal envelope review
+
+- Add single-level room discovery and host inventory to the Revit adapter source. Native verification remains open.
+- Analyze shared and exterior boundaries, identify unresolved segments and review provisional inputs in the desktop app.
+
 ## 0.14.0-preview.1 · Project recovery and design review
 
 - Recover committed desktop edits as a separate document.

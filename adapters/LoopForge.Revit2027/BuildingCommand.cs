@@ -2,10 +2,11 @@ using System.IO;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
-using System.Text.Json.Serialization;
+
 using Autodesk.Revit.Attributes;
 using Autodesk.Revit.DB;
 using Autodesk.Revit.UI;
+using LoopForge.Application;
 using LoopForge.Core;
 using Microsoft.Win32;
 
@@ -15,7 +16,15 @@ namespace LoopForge.Revit2027;
 public sealed class BuildingCommand : IExternalCommand
 {
     private static double Metres(double value) => UnitUtils.ConvertFromInternalUnits(value, UnitTypeId.Meters);
-    private static LoopForge.Core.Point PlanPoint(XYZ p) => new(Metres(p.X),-Metres(p.Y));
+    private static LoopForge.Core.Point PlanPoint(XYZ p) => new(Math.Round(Metres(p.X),3),Math.Round(-Metres(p.Y),3));
+
+    static ModelPart? Part(Element? element)
+    {
+        if(element==null || element is RevitLinkInstance)return null;
+        var type=element.Document.GetElement(element.GetTypeId());
+        return new(element.UniqueId,element.VersionGuid.ToString(),element is Wall?"Wall":element.Category?.Name??"Unknown",
+            type?.UniqueId??element.UniqueId,type?.VersionGuid.ToString()??"",type?.Name??element.Name);
+    }
 
     internal static FloorBuilding Capture(UIDocument ui)
     {
@@ -23,35 +32,87 @@ public sealed class BuildingCommand : IExternalCommand
             .Where(e=>e is Autodesk.Revit.DB.Architecture.Room or Autodesk.Revit.DB.Mechanical.Space).ToArray();
         if(picked.Length==0)
         {
-            throw new InvalidDataException("Räume oder MEP-Räume eines Geschosses auswählen.");
+            var view=ui.Document.ActiveView;
+            if(view.GenLevel is not {} level || !FilteredElementCollector.IsViewValidForElementIteration(ui.Document,view.Id))
+                throw new InvalidDataException("Geschossgrundriss öffnen oder Räume bzw. MEP-Räume auswählen.");
+            picked=new FilteredElementCollector(ui.Document,view.Id).WhereElementIsNotElementType()
+                .OfType<SpatialElement>().Where(e=>e.LevelId==level.Id &&
+                    e is Autodesk.Revit.DB.Architecture.Room {Area:>0} or Autodesk.Revit.DB.Mechanical.Space {Area:>0}).ToArray();
+            if(picked.Length==0)throw new InvalidDataException("Keine sichtbaren, umschlossenen Räume im Grundriss gefunden.");
         }
+        if(picked.Select(e=>e.GetType()).Distinct().Count()>1)
+            throw new InvalidDataException("Räume und MEP-Räume vorhanden. Eine Raumart auswählen.");
         if(picked.Select(e=>e.LevelId).Distinct().Count()!=1 || picked.Length>30)
             throw new InvalidDataException("Select at most 30 rooms of one level.");
-        using var options=new SpatialElementBoundaryOptions { SpatialElementBoundaryLocation=SpatialElementBoundaryLocation.Finish };
+        using var options=new SpatialElementBoundaryOptions { SpatialElementBoundaryLocation=SpatialElementBoundaryLocation.Center };
+        using var finish=new SpatialElementBoundaryOptions { SpatialElementBoundaryLocation=SpatialElementBoundaryLocation.Finish };
+        using var calculator=new SpatialElementGeometryCalculator(ui.Document,finish);
+        var edges=new List<ModelEdge>();
+        var faces=new List<ModelFace>();
+        var inserts=new Dictionary<string,ModelPart>();
+        var seen=new HashSet<string>();
         var rooms=new List<FloorRoom>();
         foreach(var room in picked.OrderBy(r=>r.UniqueId,StringComparer.Ordinal))
         {
+            string id="R-"+Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(room.UniqueId)))[..16];
             var perimeter=room.GetBoundarySegments(options);
             if(perimeter==null || perimeter.Count==0)throw new InvalidDataException("Room has no enclosure: "+room.Name);
             var loops=perimeter.Select(loop=>loop.Select(edge=>
             {
                 if(edge.GetCurve() is not Line line)throw new InvalidDataException("Curved wall in "+room.Name);
-                return PlanPoint(line.GetEndPoint(0));
+                var start=PlanPoint(line.GetEndPoint(0));
+                var end=PlanPoint(line.GetEndPoint(1));
+                var host=ui.Document.GetElement(edge.ElementId);
+                var wall=host as Wall;
+                edges.Add(new(id,start,end,Part(host),wall?.WallType.Function==WallFunction.Exterior,
+                    wall==null?null:Metres(wall.Width)));
+                if(wall!=null && seen.Add(wall.UniqueId))
+                    foreach(var insert in wall.FindInserts(true,false,false,true))
+                        if(Part(ui.Document.GetElement(insert)) is {} part)inserts[part.Id]=part with { ParentWallId=wall.UniqueId };
+                return start;
             }).ToArray()).ToArray();
             var boxes=RoomGeometry.OrthogonalPanels(loops);
-            var clear=boxes.Where(b=>b.Width>.5 && b.Height>.5).ToArray();
+            var inner=room.GetBoundarySegments(finish);
+            if(inner==null || inner.Count==0)throw new InvalidDataException("Lichte Raumkontur fehlt · "+room.Name);
+            var finishLoops=inner.Select(loop=>loop.Select(edge=>
+            {
+                if(edge.GetCurve() is not Line line)throw new InvalidDataException("Gekrümmte Raumkante · "+room.Name);
+                return PlanPoint(line.GetEndPoint(0));
+            }).ToArray()).ToArray();
+            var clear=RoomGeometry.OrthogonalPanels(finishLoops);
+            using var geometry=calculator.CalculateSpatialElementGeometry(room);
+            foreach(Face face in geometry.GetGeometry().Faces)
+            {
+                var parts=geometry.GetBoundaryFaceInfo(face);
+                if(parts==null || parts.Count==0)
+                {
+                    var normal=face is PlanarFace plane?plane.FaceNormal.Z:0;
+                    string side=normal>.999?"Top":normal<-.999?"Bottom":"Side";
+                    faces.Add(new(id,side,Math.Round(UnitUtils.ConvertFromInternalUnits(face.Area,UnitTypeId.SquareMeters),6),null));
+                    continue;
+                }
+                foreach(var subface in parts)
+                {
+                    var boundary=subface.SpatialBoundaryElement;
+                    var host=boundary==null?null:Part(ui.Document.GetElement(boundary.HostElementId));
+                    double area=UnitUtils.ConvertFromInternalUnits(subface.GetSubface().Area,UnitTypeId.SquareMeters);
+                    faces.Add(new(id,subface.SubfaceType.ToString(),Math.Round(area,6),host));
+                }
+            }
             var height=room is Autodesk.Revit.DB.Architecture.Room r ? r.UnboundedHeight :
                 ((Autodesk.Revit.DB.Mechanical.Space)room).UnboundedHeight;
-            var hash=Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(room.UniqueId)))[..16];
-            rooms.Add(new FloorRoom("R-"+hash,room.Name,boxes,clear,[],20,Metres(height),.5,
+            rooms.Add(new FloorRoom(id,room.Name,boxes,clear,[],20,Metres(height),.5,
                 "Unknown finish · review",.05,29,boxes.OrderByDescending(b=>b.Area).First().Center)
                 { ModelElement=room.UniqueId,ModelRevision=room.VersionGuid.ToString() });
         }
         var input=BuildingFloor.Empty(ui.Document.Title) with {
             Origin="Revit room boundaries and heights. Review all thermal inputs, exposed walls, windows and heating areas in LoopFORGE.",
             Rooms=[..rooms],Manifold=rooms[0].Access,SourceDocument=ui.Document.ProjectInformation.UniqueId };
-        BuildingFloor.Preview(input);
-        return input;
+        return ModelEnvelopeAnalysis.Attach(input,new(ui.Document.GetElement(picked[0].LevelId).UniqueId,
+            edges.OrderBy(e=>e.RoomId,StringComparer.Ordinal).ThenBy(e=>e.Start.X).ThenBy(e=>e.Start.Y).ToArray(),
+            faces.OrderBy(f=>f.RoomId,StringComparer.Ordinal).ThenBy(f=>f.Side,StringComparer.Ordinal)
+                .ThenBy(f=>f.Host?.Id,StringComparer.Ordinal).ThenBy(f=>f.AreaM2).ToArray(),
+            inserts.Values.OrderBy(i=>i.Id,StringComparer.Ordinal).ToArray()));
     }
 
     public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
@@ -64,10 +125,10 @@ public sealed class BuildingCommand : IExternalCommand
             var save=new SaveFileDialog { Filter="LoopFORGE building|*.lpfg",FileName="rooms.lpfg",
                 DefaultExt=".lpfg",AddExtension=true };
             if(save.ShowDialog()!=true)return Result.Cancelled;
-            using var output=File.Open(save.FileName,FileMode.CreateNew,FileAccess.Write);
-            JsonSerializer.Serialize(output,input,new JsonSerializerOptions {
-                PropertyNamingPolicy=JsonNamingPolicy.CamelCase,WriteIndented=true,DefaultIgnoreCondition=JsonIgnoreCondition.WhenWritingNull });
-            TaskDialog.Show("LoopFORGE",$"{input.Rooms.Length} room boundaries exported. Add and review thermal inputs in the standalone app.");
+            Engine.WriteNew(save.FileName,JsonSerializer.Serialize(input,Engine.Json));
+            var analysis=ModelEnvelopeAnalysis.Analyze(input);
+            TaskDialog.Show("LoopFORGE",$"{input.Rooms.Length} Räume · {input.Plan!.Walls.Length} Wandabschnitte · "+
+                $"{analysis.Values.Sum(r=>r.UnresolvedSegments)} offene Raumkanten. Aufbauten, Öffnungen und horizontale Randbedingungen prüfen.");
             return Result.Succeeded;
         }
         catch(Exception ex)
