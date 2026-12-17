@@ -45,6 +45,76 @@ internal static class Program
         var panel = Read<FloorInput>("floor");
         var catalog = Read<DesignInput>("products");
 
+        Test("LOAD-06 Reject missing, duplicated and incorrectly assigned room boundaries", () =>
+        {
+            FloorRoom Box(string id,double x,double y)
+            {
+                var box=new PlanBox(x,y,3,3);
+                return new(id,id,[box],[],[],20,2.5,.5,"Tile",.01,29,new(x,y))
+                    { Contour=RoomContour.Rectangle(box) };
+            }
+            var room=Box("Center",0,0);
+            var project=BuildingFloor.Empty("Reference") with { Rooms=[room],
+                Site=new("Test","","Deutschland","Synthetic",true) };
+            var plan=RoomWalls.Rebuild(project);
+            var complete=project with { Plan=plan };
+            Check(BuildingCalculation.Calculate(complete).RoomTargetsW>0);
+            void RejectPlan(FloorBuilding invalid,string reason)
+            {
+                try { BuildingCalculation.Calculate(invalid); }
+                catch(InvalidDataException e) when(e.Message.Contains(reason,StringComparison.Ordinal)) { return; }
+                throw new Exception("Expected envelope error: "+reason);
+            }
+            var incomplete=project with { Plan=plan with { Walls=[plan.Walls[0]] } };
+            RejectPlan(incomplete,"Center");
+            RejectPlan(complete with { Site=null },"Standort");
+            RejectPlan(project with { Plan=plan with { Walls=[..plan.Walls,plan.Walls[0] with { Id="duplicate" }] } },"Überlagerte");
+            var external=incomplete with { Rooms=[room with { ExternalLoad=new(750,"Documented target") }] };
+            var loads=BuildingCalculation.Calculate(external);
+            var approved=BuildingCalculation.Design(loads,null).Rooms.Single();
+            Check(!approved.EstimateAvailable && approved.PublishedLoss==null && approved.DesignLoadW==750);
+            var interior=project with { Rooms=[room,Box("Left",-3,0),Box("Right",3,0),Box("Top",0,-3),Box("Bottom",0,3)] };
+            var joined=RoomWalls.Rebuild(interior);
+            var middle=BuildingCalculation.Calculate(interior with { Plan=joined }).Storeys.Single().Study.Rooms[0];
+            Near(middle.Loss.WallW,0,1e-10);
+            var shared=joined.Walls.First(w=>w.AdjacentId!=null);
+            var outside=joined.Walls.First(w=>w.AdjacentId==null);
+            RejectPlan(interior with { Plan=joined with { Walls=joined.Walls.Select(w=>w==shared?
+                w with { AdjacentId=null,TypeId=outside.TypeId }:w).ToArray() } },"Zuordnung");
+            var split=room with { Contour=null,Outline=[new(0,0,1,3),new(1,0,2,3)] };
+            Check(EnvelopeReview.Inspect(complete with { Rooms=[split] }).Length==0);
+        });
+
+        Test("CORE-04 Explicit storey CLI reproduces shared service and retains complete project", () =>
+        {
+            var reference=Read<FloorBuilding>("bungalow.floor");
+            var loads=BuildingCalculation.Calculate(reference);
+            Check(loads.Storeys.Single().Study.Rooms.Any(r=>r.EnvelopeWarning!=null));
+            var layout=BuildingLayout.Default();
+            var lower=layout.Levels[0];
+            var upper=new BuildingStorey("U","Upper",StoreyKind.Upper,lower.HeightM,2.5)
+            {
+                CircuitBoundary=new(20,1,"Synthetic"),
+                Draft=new(reference.Rooms,reference.Partitions,reference.Plan,reference.Manifold,null)
+            };
+            var building=reference with { Layout=layout with { Levels=[lower,upper] }, InterstoreyU=.5 };
+            var checkedLoads=BuildingCalculation.Calculate(building);
+            try { BuildingCalculation.Design(checkedLoads,null); throw new Exception("Ambiguous storey accepted"); }
+            catch(InvalidDataException e) when(e.Message.Contains("Geschoss wählen",StringComparison.Ordinal)) { }
+            var expected=BuildingCalculation.Design(checkedLoads,"U");
+            var directory=Directory.CreateTempSubdirectory("loopforge-storey-").FullName;
+            try
+            {
+                string input=Path.Combine(directory,"project.lpfg"), output=Path.Combine(directory,"export");
+                File.WriteAllBytes(input,JsonSerializer.SerializeToUtf8Bytes(building,EntryPoint.Json));
+                Check(EntryPoint.Execute(["building",input,output,"--storey","U"])==0);
+                Check(File.ReadAllText(Path.Combine(output,"results.json"))==JsonSerializer.Serialize(expected,EntryPoint.Json));
+                var saved=EntryPoint.Parse<FloorBuilding>(File.ReadAllBytes(Path.Combine(output,"building.lpfg")));
+                Check(saved.Layout?.Levels.Length==2);
+            }
+            finally { Directory.Delete(directory,true); }
+        });
+
         Test("UFH-09 Coupled modes match analytical logarithms, enthalpy and laminar pressure", () =>
         {
             var curve = new SurfaceCharacteristic("Synthetic analytical fixture", "Test assembly",

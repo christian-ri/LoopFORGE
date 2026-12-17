@@ -48,9 +48,13 @@ public static partial class BuildingExport
             {
                 var l=room.Loss;
                 html.Append($"<tr><th>{E(room.Input.Name)}</th>");
-                foreach(double watts in new[]{l.WallW,l.OpeningsW,l.RoofW,l.GroundW+l.SoilWallW,l.ExposedFloorW,l.AdjacentW,l.AirW,l.LoadW,room.DesignLoadW})
+                if (!room.EstimateAvailable)
+                {
+                    html.Append($"<td colspan='8'>Interne Schätzung entfällt</td><td>{room.DesignLoadW:N0} W</td>");
+                }
+                else foreach(double watts in new[]{l.WallW,l.OpeningsW,l.RoofW,l.GroundW+l.SoilWallW,l.ExposedFloorW,l.AdjacentW,l.AirW,l.LoadW,room.DesignLoadW})
                     html.Append($"<td>{watts:N0} W</td>");
-                html.Append($"<td>{E(room.Input.ExternalLoad?.Reference??"Interne Abschätzung")}</td></tr>");
+                html.Append($"<td>{E(room.Input.ExternalLoad?.Reference??"Interne Abschätzung")} {E(room.EnvelopeWarning??"")}</td></tr>");
             }
             html.Append("</tbody></table></section>");
         }

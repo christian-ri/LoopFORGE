@@ -50,7 +50,7 @@ public sealed class BuildingCommand : IExternalCommand
         var input=BuildingFloor.Empty(ui.Document.Title) with {
             Origin="Revit room boundaries and heights. Review all thermal inputs, exposed walls, windows and heating areas in LoopFORGE.",
             Rooms=[..rooms],Manifold=rooms[0].Access,SourceDocument=ui.Document.ProjectInformation.UniqueId };
-        BuildingFloor.Calculate(input,false);
+        BuildingFloor.Preview(input);
         return input;
     }
 

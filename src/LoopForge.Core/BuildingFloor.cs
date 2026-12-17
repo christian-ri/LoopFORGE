@@ -33,6 +33,8 @@ public record FloorRoom(string Id, string Name, PlanBox[] Outline, PlanBox[] Hea
     public RoomHeating? Heating { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SurfaceCharacteristic[]? SurfaceCharacteristics { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public bool AllowApproximateEnvelope { get; init; }
 }
 public record Layer(string Name, double ThicknessM, double ConductivityWMK);
 public record AssemblyInput(string Name, double BoundaryM2KW, Layer[] Layers)
@@ -77,8 +79,13 @@ public record FloorRun(string Id, string Room, PlanBox Panel, Circuit Coil, Poin
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SurfaceCircuitReport? SurfaceCalculation { get; init; }
 }
-public record RoomFloor(FloorRoom Input, RoomLoss Loss, FloorRun[] Runs, double UnroutedM2)
+public record RoomFloor(FloorRoom Input, [property:JsonIgnore] RoomLoss Loss, FloorRun[] Runs, double UnroutedM2)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? EnvelopeWarning { get; init; }
+    [JsonPropertyName("loss")]
+    public RoomLoss? PublishedLoss => EstimateAvailable ? Loss : null;
+    public bool EstimateAvailable => EnvelopeWarning==null || Input.ExternalLoad==null;
     public double AreaM2 => Input.FloorAreaM2;
     public double AvailableW => Runs.Sum(c => c.UsefulW);
     public double DesignLoadW => Input.ExternalLoad?.Watts??Loss.LoadW;
@@ -325,6 +332,8 @@ public static class BuildingFloor
         plan=plan with {CircuitObjective=objective??loads.Input.CircuitObjective};
         var losses=scoped.Study.Rooms.ToDictionary(r=>r.Input.Id,r=>r.Loss);
         var study=CalculatePlan(plan,true,losses,boundary);
+        var warnings=scoped.Study.Rooms.ToDictionary(r=>r.Input.Id,r=>r.EnvelopeWarning);
+        study=study with { Rooms=study.Rooms.Select(r=>r with {EnvelopeWarning=warnings[r.Input.Id]}).ToArray() };
         return study with {StoreyId=id,DownwardBoundary=boundary??new(plan.GroundC,plan.Ground.Resistance,"Projektansatz Boden gegen Erdreich")};
     }
 

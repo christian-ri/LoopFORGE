@@ -8,6 +8,8 @@ Each implemented ID below also appears in the console test output. Paths without
 
 | ID | Priority | Observable requirement | Module and evidence |
 | --- | --- | --- | --- |
+| LOAD-06 | P0 | Detect incomplete and multiply assigned boundaries before publishing internal room estimates. | EnvelopeReview · missing face, interior room, external target and split panel |
+| CORE-04 | P0 | Share checked loads and explicit storey selection across building entry points. | BuildingCalculation · two-level CLI and service comparison, native host under BIM-02 |
 | CORE-01 | P0 | Preserve stable node and link IDs and parallel paths. Reject missing datum, disconnected or open circuits and unknown endpoints. | Model, Topology, Validation · invalid graph cases |
 | CORE-02 | P0 | Reject unknown, duplicate or missing required JSON properties. Preserve signs and units on round trip. | Cli/Program · interchange tests |
 | HYD-01 | P0 | Return signed Darcy and local losses over three flow regimes, including rest. | Hydraulics · Poiseuille, Colebrook and monotonicity |

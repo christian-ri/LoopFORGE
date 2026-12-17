@@ -196,11 +196,13 @@ public static partial class BuildingExport
         {
             var l=r.Loss;
             html.Append($"<section id='{Escape(r.Input.Id)}'><h3>{Escape(r.Input.Name)} · {r.AreaM2:N1} m²</h3>" +
-                $"<p>Wand {l.WallW:N0} W · Fenster / Türen {l.OpeningsW:N0} W · Dach {l.RoofW:N0} W · " +
-                $"Boden {l.GroundW:N0} W · Nachbarräume {l.AdjacentW:N0} W · Luftwechsel {l.AirW:N0} W</p>" +
+                (r.EstimateAvailable ? $"<p>Wand {l.WallW:N0} W · Fenster / Türen {l.OpeningsW:N0} W · Dach {l.RoofW:N0} W · " +
+                $"Boden {l.GroundW:N0} W · Nachbarräume {l.AdjacentW:N0} W · Luftwechsel {l.AirW:N0} W</p>" : "<p>Interne Schätzung entfällt</p>") +
                 $"<p>{Escape(r.Input.Finish)} · Widerstand {r.Input.FinishM2KW:N3} m²K/W · {r.UnroutedM2:N1} m² vorgesehene Fläche ohne verlegbaren Kreis</p>");
+            if(r.EnvelopeWarning is {} warning)
+                html.Append($"<p class='bad'>Hülle unvollständig · {Escape(warning)}</p>");
             if(r.Input.ExternalLoad is {} load)
-                html.Append($"<p>Abschätzung {l.LoadW:N0} W · Externe Auslegungsheizlast {load.Watts:N0} W · {Escape(load.Reference)}</p>");
+                html.Append($"<p>Externe Auslegungsheizlast {load.Watts:N0} W · {Escape(load.Reference)}</p>");
             if(r.HeatingResult is {} combined)
                 html.Append($"<p>Bodenanteil {combined.FloorTargetW:N0} W · Boden angerechnet {combined.FloorCreditedW:N0} W · " +
                     $"Heizkörperbedarf {combined.RadiatorTargetW:N0} W · Heizkörper verfügbar {combined.RadiatorAvailableW?.ToString("N0")??"–"} W · " +

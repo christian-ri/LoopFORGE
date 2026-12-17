@@ -15,6 +15,4 @@ Preview 0.11 introduces a light project hub and a building workspace inside the 
 
 ## Next actionable task
 
-The [December review](BACKLOG.md#next-acceptance-cases--p0) starts with LOAD-06. Reproduce a room with just one assigned wall through the shared core, desktop, CLI and Revit command. A missing boundary must identify the room and prevent an apparently complete internal estimate. Verify a corrected room and a documented external target. Then consolidate the calculation paths (CORE-04) and the displayed and exported result state (REP-04).
-
-Begin acquiring independent German load cases, floor-system and fluid evidence (UFH-11) and licensed Revit host access in parallel. The current analytical circuit tests cover synthetic inputs. Real-system validation, a common operating point and the editable circuit table remain open.
+Preview 0.13 adds the shared checked building workflow and envelope diagnostics (LOAD-06 and CORE-04). Next, REP-04 should reconcile mixed-emitter coverage and stale results across views. BIM-02 must verify the shared service inside Revit 2027. BIM-08 covers native thermal acquisition. Continue German reference and product evidence acquisition in parallel.

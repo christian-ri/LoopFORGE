@@ -5,6 +5,7 @@
   "rooms": [
     {
       "id": "W",
+      "allowApproximateEnvelope": true,
       "name": "Wohnen / Essen / Küche",
       "outline": [
         {
@@ -247,6 +248,7 @@
     },
     {
       "id": "SZ",
+      "allowApproximateEnvelope": true,
       "name": "Schlafen",
       "outline": [
         {
@@ -327,6 +329,7 @@
     },
     {
       "id": "N",
+      "allowApproximateEnvelope": true,
       "name": "Nebenraum Nord",
       "outline": [
         {
@@ -383,6 +386,7 @@
     },
     {
       "id": "AR",
+      "allowApproximateEnvelope": true,
       "name": "Abstellnische",
       "outline": [
         {
@@ -414,6 +418,7 @@
     },
     {
       "id": "F",
+      "allowApproximateEnvelope": true,
       "name": "Flur / Eingang",
       "outline": [
         {
@@ -494,6 +499,7 @@
     },
     {
       "id": "H",
+      "allowApproximateEnvelope": true,
       "name": "Hauswirtschaft",
       "outline": [
         {
@@ -538,6 +544,7 @@
     },
     {
       "id": "BAD",
+      "allowApproximateEnvelope": true,
       "name": "Bad",
       "outline": [
         {

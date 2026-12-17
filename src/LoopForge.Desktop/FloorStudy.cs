@@ -307,12 +307,12 @@ internal sealed partial class Workspace
             string level=levelId;
             var snapshot=project;
             SetNote(circuits?"Heizkreise für "+ActiveLevel.Name+" werden ausgelegt …":"Gebäudeheizlast wird berechnet …");
-            var loads=heatLoads??await Task.Run(()=>BuildingHeatLoad.Calculate(snapshot));
+            var loads=heatLoads??await Task.Run(()=>BuildingCalculation.Calculate(snapshot));
             if(!ReferenceEquals(snapshot,project))return;
             heatLoads=loads;
             if(circuits)
             {
-                var design=await Task.Run(()=>BuildingFloor.DesignStorey(loads,level));
+                var design=await Task.Run(()=>BuildingCalculation.Design(loads,level));
                 if(!ReferenceEquals(snapshot,project)||level!=levelId)return;
                 storeyDesigns[level]=design;
                 result=design;routed=true;
@@ -327,6 +327,8 @@ internal sealed partial class Workspace
                 result=preserved??loads.Storeys.Single(l=>l.Id==level).Study;
                 note="Heizlastabschätzung aktuell. Unter Heizflächen folgt die Auslegung für das gewählte Geschoss.";
             }
+            if(result?.Rooms.Any(r=>r.EnvelopeWarning!=null)==true)
+                note="Hülle unvollständig · Annahmen oder externe Lasten in den Raumdetails prüfen. "+note;
             Rebuild();
         }
 
@@ -353,7 +355,7 @@ internal sealed partial class Workspace
             string level=levelId;
             if(input.Site==null){SetNote("Standort und Klima zuerst eingeben.",true);return;}
             SetNote("Verlegevarianten werden berechnet …");
-            var loads=heatLoads??await Task.Run(()=>BuildingHeatLoad.Calculate(input));
+            var loads=heatLoads??await Task.Run(()=>BuildingCalculation.Calculate(input));
             var variants=await Task.Run(()=>BuildingCircuitVariants.Compare(loads,level));
             if(!ReferenceEquals(input,project)||level!=levelId)return;
             string Label(CircuitObjective objective)=>objective switch
@@ -451,9 +453,11 @@ internal sealed partial class Workspace
             if(result==null)body.Children.Add(Note("Heizlast und Kreise über die Schaltflächen oben berechnen."));
             else
             {
+                if(value.EnvelopeWarning is {} warning)
+                    body.Children.Add(Note((value.EstimateAvailable?"Vereinfachte Beispielhülle · ":"Interne Schätzung entfällt · ")+warning,"#945017"));
                 var loss=value.Loss;
                 Control Data(string label,double v)=>GridOf("*,84",T(label,12,Muted),T($"{v:N0} W",13,Ink,true));
-                body.Children.Add(Box(Stack(6,T("Heizlast und Deckung",15,Ink,true),Data("Außenwand",loss.WallW),
+                if(value.EstimateAvailable)body.Children.Add(Box(Stack(6,T("Heizlast und Deckung",15,Ink,true),Data("Außenwand",loss.WallW),
                     Data("Fenster und Türen",loss.OpeningsW),Data("Dach / Außenabschluss",loss.RoofW),
                     Data("Boden gegen Erdreich",loss.GroundW),
                     loss.ExposedFloorW!=0?Data("Boden gegen Außenluft",loss.ExposedFloorW):new Panel(),

@@ -1,5 +1,10 @@
 # Change log
 
+## 0.13.0-preview.1 · Building validation
+
+- Review room boundaries and report missing, overlapping and incorrectly assigned wall segments.
+- Share checked room loads and storey design across desktop, CLI and Revit command code. Native Revit acceptance remains open.
+
 ## 0.12.0-preview.1 · Coupled floor circuit design
 
 - Add a sourced floor characteristic, separate upward and downward power, a closing water energy balance and pipe pressure loss.

@@ -10,8 +10,14 @@ public static class BuildingHeatLoad
 {
     const double GeometryTolerance = 1e-8;
 
-    public static BuildingHeatLoadResult Calculate(FloorBuilding project)
+    public static BuildingHeatLoadResult Calculate(FloorBuilding project) => Evaluate(project,false);
+
+    public static BuildingHeatLoadResult CalculateChecked(FloorBuilding project) => Evaluate(project,true);
+
+    static BuildingHeatLoadResult Evaluate(FloorBuilding project,bool review)
     {
+        if (review && project.Site==null)
+            throw new InvalidDataException("Unter Standort und Klima Ort und Quelle der Außentemperatur ergänzen.");
         var layout = project.Layout ?? BuildingLayout.Default();
         layout.Validate();
         if (layout.Roof.Kind != RoofKind.Flat || layout.Roof.Dormers != 0)
@@ -28,6 +34,25 @@ public static class BuildingHeatLoad
                 throw new InvalidDataException($"Kellergeschoss „{level.Level.Name}“ benötigt typisierte Außenwände und Geländehöhen.");
             if (levels.Length > 1 && level.Plan.Rooms.Any(room => room.Outline.Length == 0))
                 throw new InvalidDataException($"Geschoss „{level.Level.Name}“ enthält schräge Raumkanten. Die Deckenüberschneidung benötigt derzeit rechtwinklige Raumflächen.");
+        }
+
+        var warnings=new Dictionary<(string Level,string Room),string>();
+        if (review)
+        {
+            var errors=new List<string>();
+            foreach (var (level,plan) in levels)
+            {
+                foreach (var issue in EnvelopeReview.Inspect(plan))
+                {
+                    var room=plan.Rooms.Single(r=>r.Id==issue.RoomId);
+                    string message=level.Name+" · "+issue.Describe(room);
+                    bool example=room.AllowApproximateEnvelope && room.ModelElement==null &&
+                        room.Contour==null && plan.Partitions.Any(p=>p.A==room.Id || p.B==room.Id);
+                    if (room.ExternalLoad==null && !example) errors.Add(message);
+                    warnings[(level.Id,room.Id)]=message;
+                }
+            }
+            if (errors.Count>0) throw new InvalidDataException(string.Join(Environment.NewLine,errors));
         }
 
         double Overlap(FloorRoom a, FloorRoom b) =>
@@ -63,7 +88,9 @@ public static class BuildingHeatLoad
                 floorArea = Math.Max(0, floorArea);
                 var loss = BuildingFloor.ScreeningLoss(plan,room,level.BaseM,ceilingArea,
                     level.BaseM <= 0 ? floorArea : 0, level.BaseM > 0 ? floorArea : 0, vertical);
-                var row = new RoomFloor(room,loss,[],0);
+                var row = new RoomFloor(room,loss,[],0) {
+                    EnvelopeWarning=warnings.GetValueOrDefault((level.Id,room.Id))
+                };
                 rooms.Add(room.Heating==null?row:row with {HeatingResult=RoomHeatingDesign.Evaluate(plan,row)});
             }
             result.Add(new(level.Id,level.Name,level.BaseM,new(plan,[..rooms],null,null)));

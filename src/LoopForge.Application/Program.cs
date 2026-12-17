@@ -50,7 +50,7 @@ public static partial class Engine
         loopforge manifold <zones.json> <new-network.json>
         loopforge slab <assembly.json> <new-study.json>
         loopforge surface <circuit-case.json> <new-study.json>
-        loopforge building <building.lpfg|building.floor.json> <new-directory>
+        loopforge building <building.lpfg|building.floor.json> <new-directory> [--storey ID]
         loopforge heatload <building.lpfg|building.floor.json> <new-directory>
         loopforge scope <network.json> <scope.json> <new-work.json>
         loopforge length <project.lpfg> <drawing.ifc|dxf> <curve-index> <pipe-id> <new-directory>
@@ -102,15 +102,18 @@ public static partial class Engine
             }
             if (args is ["heatload",var heatInput,var heatOutput])
             {
-                var study=BuildingHeatLoad.Calculate(Parse<FloorBuilding>(Read(heatInput)));
+                var study=BuildingCalculation.Calculate(Parse<FloorBuilding>(Read(heatInput)));
+                PrintEnvelopeWarnings(study);
                 BuildingExport.WriteHeatLoad(study,Path.GetFullPath(heatOutput));
                 Console.WriteLine($"{study.Storeys.Length} storeys · {study.RoomTargetsW:N0} W · screening");
                 return 0;
             }
-            if (args is ["building", var buildingInput, var buildingOutput])
+            if (args is ["building", var buildingInput, var buildingOutput, ..] && (args.Length==3 || args is [_,_,_,"--storey",_]))
             {
-                var study = BuildingFloor.Calculate(Parse<FloorBuilding>(Read(buildingInput)));
-                BuildingExport.Write(study,Path.GetFullPath(buildingOutput));
+                var loads = BuildingCalculation.Calculate(Parse<FloorBuilding>(Read(buildingInput)));
+                PrintEnvelopeWarnings(loads);
+                var study = BuildingCalculation.Design(loads,args.Length==5?args[4]:null);
+                BuildingExport.Write(study,Path.GetFullPath(buildingOutput),loads.Input);
                 Console.WriteLine($"{study.Rooms.Length} rooms · {study.Rooms.Sum(r=>r.Runs.Length)} circuits");
                 return 0;
             }
@@ -219,7 +222,9 @@ public static partial class Engine
                 if (ProjectFormat.ContainsBuilding(document.RootElement))
                 {
                     if (options.Count != 0) throw new ArgumentException("Reopen a building project without analysis options.");
-                    BuildingExport.Write(BuildingFloor.Calculate(Parse<FloorBuilding>(input)), output);
+                    var loads=BuildingCalculation.Calculate(Parse<FloorBuilding>(input));
+                    PrintEnvelopeWarnings(loads);
+                    BuildingExport.Write(BuildingCalculation.Design(loads,null),output,loads.Input);
                     return 0;
                 }
             }
@@ -252,6 +257,12 @@ public static partial class Engine
         {
             return Error(new(Status.INVALID_INPUT, "cli.input", e.Message));
         }
+    }
+
+    private static void PrintEnvelopeWarnings(BuildingHeatLoadResult loads)
+    {
+        foreach (var room in loads.Storeys.SelectMany(l=>l.Study.Rooms).Where(r=>r.EnvelopeWarning!=null))
+            Console.Error.WriteLine($"Incomplete envelope · {room.EnvelopeWarning}");
     }
 
     private static int Error(Diagnostic issue)

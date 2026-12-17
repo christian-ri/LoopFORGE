@@ -39,6 +39,7 @@ internal sealed class HeatingWindow : Window
     readonly FloorBuilding captured;
     FloorBuilding project;
     BuildingFloorResult? result;
+    BuildingHeatLoadResult? loadReport;
     readonly TextBlock notice=new(){TextWrapping=TextWrapping.Wrap,Margin=new(0,10,0,10)};
     readonly DataGrid rooms=new(){AutoGenerateColumns=true,IsReadOnly=true};
     readonly StackPanel actions=new(){Orientation=Orientation.Horizontal};
@@ -80,8 +81,7 @@ internal sealed class HeatingWindow : Window
 
     void ShowProject()
     {
-        bool ready=project.Site is {Country:"Deutschland"} &&
-            project.Rooms.All(r=>r.ExternalLoad!=null||project.Plan?.Walls.Any(w=>w.RoomId==r.Id||w.AdjacentId==r.Id)==true);
+        bool ready=project.Site!=null;
         loads.IsEnabled=emitters.IsEnabled=ready;export.IsEnabled=false;
         rooms.ItemsSource=project.Rooms.Select(r=>new {Raum=r.Name,Fläche_m2=r.Outline.Sum(b=>b.Area),Höhe_m=r.HeightM,
             Eingabe=r.ExternalLoad!=null?"Externe Auslegungsheizlast":project.Plan?.Walls.Any(w=>w.RoomId==r.Id||w.AdjacentId==r.Id)==true?
@@ -104,7 +104,8 @@ internal sealed class HeatingWindow : Window
         if(picker.ShowDialog(this)!=true)return Task.CompletedTask;
         var incoming=Engine.Parse<FloorBuilding>(Engine.Read(picker.FileName));
         BuildingReview.MatchSnapshot(captured,incoming);
-        BuildingFloor.Calculate(incoming,false);
+        if(incoming.Layout?.Levels.Length>1)throw new InvalidDataException("Revit unterstützt eine Geschossauswahl pro Projekt.");
+        BuildingFloor.Preview(incoming);
         project=incoming;result=null;ShowProject();
         return Task.CompletedTask;
     }
@@ -113,9 +114,15 @@ internal sealed class HeatingWindow : Window
     {
         notice.Text="LoopFORGE berechnet das Projekt …";
         var snapshot=project;
-        result=await Task.Run(()=>BuildingFloor.Calculate(snapshot,design));
+        result=null;
+        loadReport=null;
+        export.IsEnabled=false;
+        var loadsResult=await Task.Run(()=>BuildingCalculation.Calculate(snapshot));
+        result=design?await Task.Run(()=>BuildingCalculation.Design(loadsResult,null)):
+            BuildingCalculation.Select(loadsResult,null).Study;
+        if(!design)loadReport=loadsResult;
         export.IsEnabled=true;
-        rooms.ItemsSource=result.Rooms.Select(r=>new { Raum=r.Input.Name,Abschätzung_W=Math.Round(r.Loss.LoadW),
+        rooms.ItemsSource=result.Rooms.Select(r=>new { Raum=r.Input.Name,Abschätzung_W=r.EstimateAvailable?Math.Round(r.Loss.LoadW):(double?)null,Hinweis=r.EnvelopeWarning,
             Auslegung_W=Math.Round(r.DesignLoadW),Kreise=r.Runs.Length,
             Boden_W=design?Math.Round(r.AvailableW):(double?)null,
             Heizkörper_W=design?r.HeatingResult?.RadiatorAvailableW:null,
@@ -129,7 +136,8 @@ internal sealed class HeatingWindow : Window
         var picker=new OpenFolderDialog { Title="Übergeordneten Ordner für den Bericht wählen" };
         if(picker.ShowDialog(this)!=true)return;
         string folder=Path.Combine(picker.FolderName,"LoopFORGE-"+DateTime.Now.ToString("yyyyMMdd-HHmmssfff"));
-        await Task.Run(()=>BuildingExport.Write(calculated,folder));
+        if(loadReport is {} report)await Task.Run(()=>BuildingExport.WriteHeatLoad(report,folder));
+        else await Task.Run(()=>BuildingExport.Write(calculated,folder,project));
         notice.Text=folder;
     }
 }
