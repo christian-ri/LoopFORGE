@@ -310,8 +310,8 @@ internal sealed partial class Workspace
                 toolset.Children.Add(Box(Stack(6,T($"{type.Assembly.Name}   ·   {selected.Id}",14,Ink,true),
                     Note($"{BuildingGeometry.Distance(selected.Start,selected.End):N2} m · {modelPlan.WallDepth(selected)*100:N1} cm dick"),
                     Note(selected.AdjacentId is {} other?$"{room.Name} ↔ {model.Rooms.Single(r=>r.Id==other).Name}":room.Name),
-                    selected.Terrain==null?new Panel():Note(ExposureText(selected,room)),dimensions,
-                    type.Category==WallCategory.Exterior?ButtonFor("Geländekontakt",async()=>await Try(()=>EditTerrain(selected))):new Panel(),
+                    selected.Unheated is {} space?Note($"Unbeheizt · {space.TemperatureC:G} °C"):selected.Terrain==null?new Panel():Note(ExposureText(selected,room)),dimensions,
+                    type.Category==WallCategory.Exterior?ButtonFor("Gelände / unbeheizter Raum",async()=>await Try(()=>EditTerrain(selected))):new Panel(),
                     WrapPanelFor(ButtonFor("Wand bearbeiten",async()=>await Try(()=>EditWall(room,selected.Start,selected.End,selected))),
                         ButtonFor("Öffnungen",async()=>await Try(()=>ManageOpenings(selected))),
                         ButtonFor("Schichtdicken",async()=>await Try(()=>EditAssembly(type.Assembly.Name,type.Assembly,
@@ -363,7 +363,7 @@ internal sealed partial class Workspace
                 WallForm shape=free?WallForm.Partition:shared?(WallForm)form.SelectedIndex:WallForm.Full;
                 var item=new PlanWall(id,picked.Id,room.Id,existing?.AdjacentId,a,b)
                 {
-                    Terrain=existing?.Terrain,FromContour=existing?.FromContour??false,Form=shape,
+                    Unheated=existing?.Unheated,Terrain=existing?.Terrain,FromContour=existing?.FromContour??false,Form=shape,
                     HeightM=heightFields.IsVisible?height():null
                 };
                 activeWall=id;

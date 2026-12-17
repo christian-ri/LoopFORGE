@@ -60,6 +60,8 @@ The P0 recovery checkpoint is tracked under UX-02 below.
 
 - [ ] **CLM-02 · Make automatic German climate lookup available to every installation.** Validate the derived snapshot against independent German cases and confirm access terms for any officially published table values. CLM-03 already works without credentials.
 - [x] **LOAD-07 · Screen explicit room contributions.** Enter sourced outdoor bridge conductance, heating-up power and optional split airflow in the room editor. Compare independent arithmetic and recovery endpoints. See [method](docs/engineering/building-calculation.md#room-load-inputs).
+- [x] **LOAD-08 · Separate the internal building balance from room targets.** Preserve signed external losses, exclude paired transfers and suppress incomplete checked balances.
+- [x] **LOAD-09 · Assign known unheated temperatures.** Support walls with openings and residual ceiling and floor areas. Keep temperature derivation and zone coupling open under LOAD-01.
 - [ ] **LOAD-01 · Validate the German room and building design heat load.** Start from the applicable DIN EN 12831-1 and national supplement editions. Verify transmission, ground, bridges, adjacent spaces, ventilation, any additional heating-up power and building aggregation with independent licensed examples. Keep external room loads usable and report their provenance.
 - [x] **UX-02 · Recover unsaved work.** Save committed edits in an atomic versioned local snapshot. Offer recovery as a new document. Desktop smoke covers new network capture, externally changed building source, simulated interrupted write, restoration and removal. See [recovery behavior](docs/engineering/building-calculation.md#recovery-and-result-validity).
 

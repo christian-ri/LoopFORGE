@@ -492,8 +492,13 @@ internal sealed partial class Workspace
             if(computed!=null)
             {
                 double load=computed.Rooms.Sum(r=>r.DesignLoadW);
-                if(heatLoads is {Storeys.Length:>1} all)
-                    body.Children.Add(Note($"Gebäude {all.RoomTargetsW/1000:N2} kW · Summe der Raumziele · {all.Storeys.Length} Geschosse"));
+                if(heatLoads is {} all)
+                {
+                    body.Children.Add(Note($"Summe der Raumziele {all.RoomTargetsW/1000:N2} kW · {all.Storeys.Length} Geschosse"));
+                    body.Children.Add(Note(all.Balance is {} balance
+                        ? $"Interne Gebäudebilanz {balance.TotalW/1000:N2} kW · Transmission {balance.TransmissionW:N0} W · Luft {balance.AirW:N0} W · Aufheizung {balance.PickupW:N0} W · ohne externe Vorgaben"
+                        : "Gebäudebilanz offen · Raumhüllen prüfen"));
+                }
                 int count=computed.Rooms.Sum(r=>r.Runs.Length);
                 bool circuitScope=!routed;
                 var stats=GridOf("*,*",Stack(3,T($"{load/1000:N2} kW",24,Ink,true),T("Heizlast des Geschosses",12,Muted)),
@@ -550,7 +555,7 @@ internal sealed partial class Workspace
                     Data("Boden gegen Erdreich",loss.GroundW),
                     loss.ExposedFloorW!=0?Data("Boden gegen Außenluft",loss.ExposedFloorW):new Panel(),
                     loss.SoilWallW!=0?Data("Erdberührte Wände",loss.SoilWallW):new Panel(),
-                    Data("Nachbarräume",loss.AdjacentW),Data("Lüftung",loss.AirW),Data("Wärmebrücken",loss.BridgeW),Data("Aufheizung",loss.PickupW),Data("Heizlastabschätzung",loss.LoadW),
+                    Data("Unbeheizte Räume",loss.UnheatedW),Data("Nachbarräume",loss.AdjacentW),Data("Lüftung",loss.AirW),Data("Wärmebrücken",loss.BridgeW),Data("Aufheizung",loss.PickupW),Data("Heizlastabschätzung",loss.LoadW),
                     routed?Note($"Raumziel {value.DesignLoadW:N0} W"):Note("Heizflächen noch offen.")),"#EDF5F8",11,false));
                 if(room.ExternalLoad is {} external)body.Children.Add(Note($"Für die Kreisauslegung sind {external.Watts:N0} W angesetzt · {external.Reference}"));
                 if(routed)

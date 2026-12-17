@@ -144,9 +144,17 @@ internal sealed partial class Workspace
             fields.Children.Add(enabled);
             var start=NumberEntry(fields,"Gelände am Wandanfang · m",wall.Terrain?.StartElevationM??0);
             var end=NumberEntry(fields,"Gelände am Wandende · m",wall.Terrain?.EndElevationM??0);
-            await Form("Geländekontakt",fields,()=>{
+            var buffer=new CheckBox { Content="Ganze Wand zu unbeheiztem Raum statt Außenluft",IsChecked=wall.Unheated!=null };
+            fields.Children.Add(buffer);
+            var temp=Entry(fields,"Nachbarraum · °C",wall.Unheated?.TemperatureC.ToString("G10"));
+            var source=Entry(fields,"Quelle oder Annahme der Temperatur",wall.Unheated?.Reference);
+            await Form("Wandgrenze",fields,()=>{
+                UnheatedBoundary? space=buffer.IsChecked==true
+                    ?new(ParseNumber(temp.Text??"","Nachbarraum"),source.Text?.Trim()??""):null;
+                if(space!=null && enabled.IsChecked==true)
+                    throw new InvalidDataException("Entweder Gelände oder unbeheizten Raum wählen.");
                 var terrain=enabled.IsChecked==true?new WallTerrain(start(),end()):null;
-                var walls=plan.Walls.Select(w=>w.Id==wall.Id?w with {Terrain=terrain}:w).ToArray();
+                var walls=plan.Walls.Select(w=>w.Id==wall.Id?w with {Terrain=terrain,Unheated=space}:w).ToArray();
                 Change(model with {Plan=plan with {Walls=walls}});
                 return Task.FromResult(true);
             });

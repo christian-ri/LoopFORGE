@@ -51,6 +51,8 @@ public static class RoomWalls
             var matched=plan.Walls.Where(w=>w.Form!=WallForm.Partition && prior[w.Id].Covers(edge)).ToArray();
             if(matched.Length>1)throw new InvalidDataException("Mehrere vorhandene Wände liegen auf derselben Raumkante.");
             var former=matched.SingleOrDefault();
+            if(adjacent!=null && former?.Unheated!=null)
+                throw new InvalidDataException("Die Raumkante berührt eine Wand zu einem unbeheizten Raum. Zuordnung zuerst prüfen.");
             if(adjacent!=null && former?.Terrain!=null)
                 throw new InvalidDataException("Die Raumkante berührt eine Wand mit Geländekontakt. Geländezuordnung zuerst prüfen.");
             bool unchanged=former!=null && Edge.Sorted(former.Start,former.End)==edge;
@@ -62,6 +64,7 @@ public static class RoomWalls
                 FromContour=true,
                 Form=adjacent!=null?former?.Form??WallForm.Full:WallForm.Full,
                 HeightM=adjacent!=null?former?.HeightM:null,
+                Unheated=adjacent==null ? former?.Unheated : null,
                 Terrain=adjacent==null && former?.Terrain is {} terrain ? ClipTerrain(former,edge,unchanged,terrain) : null
             };
             walls.Add(wall);

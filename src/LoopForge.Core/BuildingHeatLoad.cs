@@ -1,8 +1,28 @@
 namespace LoopForge.Core;
 
 public record StoreyHeatLoad(string Id, string Name, double BaseM, BuildingFloorResult Study);
+public record BuildingBalance(double TransmissionW, double AirW, double PickupW)
+{
+    public double SteadyW => Math.Max(0,TransmissionW + AirW);
+    public double TotalW => Math.Max(0,TransmissionW + AirW + PickupW);
+}
+
 public record BuildingHeatLoadResult(FloorBuilding Input, StoreyHeatLoad[] Storeys)
 {
+    public BuildingBalance? Balance
+    {
+        get
+        {
+            var rooms=Storeys.SelectMany(s=>s.Study.Rooms).ToArray();
+            if (rooms.Length==0 || rooms.Any(r=>r.EnvelopeWarning!=null)) return null;
+            // Paired room transfers are internal. Clamp only after summing signed boundary terms.
+            var result=new BuildingBalance(rooms.Sum(r=>r.Loss.TransmissionW),
+                rooms.Sum(r=>r.Loss.AirW),rooms.Sum(r=>r.Loss.PickupW));
+            if (!double.IsFinite(result.TotalW)) throw new InvalidDataException("Gebäudebilanz außerhalb des Zahlenbereichs.");
+            return result;
+        }
+    }
+
     public double RoomTargetsW => Storeys.Sum(level => level.Study.Rooms.Sum(room => room.DesignLoadW));
 }
 

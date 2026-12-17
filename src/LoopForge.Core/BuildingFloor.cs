@@ -38,6 +38,10 @@ public record FloorRoom(string Id, string Name, PlanBox[] Outline, PlanBox[] Hea
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public RoomLoadInputs? LoadInputs { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public UnheatedBoundary? Below { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public UnheatedBoundary? Above { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Point[]? Contour { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool InheritStoreyHeight { get; init; }
@@ -98,7 +102,11 @@ public record RoomLoss(double WallW, double OpeningsW, double RoofW, double Grou
     public double BridgeW { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public double PickupW { get; init; }
-    public double LoadW => Math.Max(0, BridgeW + PickupW + WallW + OpeningsW + RoofW + GroundW + AdjacentW + AirW + ExposedFloorW + SoilWallW);
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public double UnheatedW { get; init; }
+    [JsonIgnore]
+    public double TransmissionW => WallW + OpeningsW + RoofW + GroundW + ExposedFloorW + SoilWallW + BridgeW + UnheatedW;
+    public double LoadW => Math.Max(0, TransmissionW + AdjacentW + AirW + PickupW);
 }
 public record FloorRun(string Id, string Room, PlanBox Panel, Circuit Coil, Point[] Supply, Point[] Return,
     double LengthM, double DesignFlowM3S, double PipeDropPa, double UsefulW, double DownW, double SurfaceC)
@@ -184,6 +192,9 @@ public static class BuildingFloor
         foreach (var room in input.Rooms)
         {
             room.LoadInputs?.Validate(room.Name);
+            foreach(var space in new[]{room.Below,room.Above})
+                if(space!=null && (!Temperature(space.TemperatureC) || string.IsNullOrWhiteSpace(space.Reference)))
+                    throw new InvalidDataException($"„{room.Name}“ · Temperatur und Quelle für unbeheizten Nachbarraum ergänzen.");
             RoomHeatingDesign.Validate(room.Heating);
             if (room.SurfaceCharacteristics is {} curves)
             {
@@ -226,8 +237,21 @@ public static class BuildingFloor
     internal static RoomLoss ScreeningLoss(FloorBuilding b,FloorRoom r,double baseM,
         double roofM2,double groundM2,double exposedM2,double verticalW)
     {
-        var (wall,openings,adjacent,soil)=BuildingGeometry.Transmission(b,r,baseM);
+        var (wall,openings,adjacent,soil,unheated)=BuildingGeometry.Transmission(b,r,baseM);
         double outdoor=r.SetpointC-b.OutsideC;
+        // Only residual surfaces remain after inter-storey contact has been removed.
+        if(r.Above is {} above)
+        {
+            if(roofM2<=1e-8) throw new InvalidDataException($"„{r.Name}“ · Keine freie Decke für unbeheizten Nachbarraum.");
+            unheated+=roofM2*(r.SetpointC-above.TemperatureC)/b.Roof.Resistance;
+            roofM2=0;
+        }
+        if(r.Below is {} below)
+        {
+            if(groundM2+exposedM2<=1e-8) throw new InvalidDataException($"„{r.Name}“ · Kein freier Boden für unbeheizten Nachbarraum.");
+            unheated+=(groundM2+exposedM2)*(r.SetpointC-below.TemperatureC)/b.Ground.Resistance;
+            groundM2=exposedM2=0;
+        }
         if(exposedM2>1e-8 && b.ExposedFloorU==null)
             throw new InvalidDataException($"„{r.Name}“ hat {exposedM2:N2} m² Boden gegen Außenluft. Unter Eingaben den U-Wert für diesen Boden ergänzen.");
         var inputs = r.LoadInputs;
@@ -237,7 +261,7 @@ public static class BuildingFloor
             adjacent+verticalW,.34*flow*outdoor)
         {
             BridgeW=(inputs?.BridgeWK ?? 0)*outdoor, PickupW=inputs?.PickupW ?? 0,
-            SoilWallW=soil, ExposedFloorW=exposedM2*(b.ExposedFloorU??0)*outdoor
+            UnheatedW=unheated, SoilWallW=soil, ExposedFloorW=exposedM2*(b.ExposedFloorU??0)*outdoor
         };
         if (!double.IsFinite(loss.LoadW))
             throw new InvalidDataException($"„{r.Name}“ · Heizlast außerhalb des Zahlenbereichs.");
@@ -399,6 +423,8 @@ public static class BuildingFloor
         IReadOnlyDictionary<string,RoomLoss>? screened=null,CircuitDownwardBoundary? boundary=null)
     {
         Check(building);
+        if (route && boundary == null && building.Rooms.Any(r=>r.Below!=null && r.Heating is not { FloorShare:0 }))
+            throw new InvalidDataException("Für Heizflächen über unbeheizten Räumen unter „Einbaubedingungen“ die Randbedingungen der Heizfläche angeben.");
         if (route && boundary == null && building.Rooms.Any(r => r.SurfaceCharacteristics != null && r.Heating is not { FloorShare: 0 }))
             throw new InvalidDataException("Für die Systemkennlinie unter „Einbaubedingungen“ Temperatur, Widerstand ab Heizrohrebene und Quelle erfassen.");
         var rooms = new List<RoomFloor>();

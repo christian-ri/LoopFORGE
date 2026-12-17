@@ -125,6 +125,7 @@ internal static class Program
             RejectPlan(project with { Plan=plan with { Walls=[..plan.Walls,plan.Walls[0] with { Id="duplicate" }] } },"Überlagerte");
             var external=incomplete with { Rooms=[room with { ExternalLoad=new(750,"Documented target") }] };
             var loads=BuildingCalculation.Calculate(external);
+            Check(loads.Balance==null);
             var approved=BuildingCalculation.Design(loads,null).Rooms.Single();
             Check(!approved.EstimateAvailable && approved.PublishedLoss==null && approved.DesignLoadW==750);
             var interior=project with { Rooms=[room,Box("Left",-3,0),Box("Right",3,0),Box("Top",0,-3),Box("Bottom",0,3)] };
@@ -286,6 +287,13 @@ internal static class Program
             Near(lower.GroundW,16*12/project.Ground.Resistance,1e-8);
             Near(top.RoofW,16*32/project.Roof.Resistance,1e-8);
             Near(top.ExposedFloorW,102.4,1e-8);
+            var attic=BuildingHeatLoad.Calculate(project with {
+                Rooms=[ground with {Above=new(10,"Synthetic"),Below=new(5,"Synthetic")}]});
+            var buffered=attic.Storeys[0].Study.Rooms.Single().Loss;
+            Near(buffered.RoofW,0,1e-9);
+            Near(buffered.GroundW,0,1e-9);
+            Near(buffered.AdjacentW,-8,1e-9);
+            Near(buffered.UnheatedW,80/project.Roof.Resistance+240/project.Ground.Resistance,1e-8);
             Near(top.GroundW,0,1e-10);
             foreach(var incomplete in new[]{project with {InterstoreyU=null}, project with {ExposedFloorU=null}})
             {
@@ -728,6 +736,51 @@ internal static class Program
                 throw new Exception("Invalid load input accepted");
             }
         });
+        Test("LOAD-08 Net building balance excludes internal transfer and external targets", () =>
+        {
+            FloorRoom Room(string id,double x,double t)
+            {
+                var box=new PlanBox(x,0,3,3);
+                return new(id,id,[box],[],[],t,2.5,0,"Tile",.01,29,box.Center)
+                    {Contour=RoomContour.Rectangle(box)};
+            }
+            var input=BuildingFloor.Empty("Reference") with { Site=new("Test","","Deutschland","Synthetic",true),
+                Rooms=[Room("A",0,25) with { LoadInputs=new(0,75,"Synthetic") },Room("B",3,15)] };
+            var plan=RoomWalls.Rebuild(input);
+            var project=input with {Plan=plan};
+            var study=BuildingCalculation.Calculate(project);
+            var balance=study.Balance!;
+            var u=1/plan.WallTypes.Single(t=>t.Id==plan.Walls.First(w=>w.AdjacentId==null).TypeId).Assembly.Resistance;
+            var expected=60*(22.5*u+9/input.Roof.Resistance)+24*9/input.Ground.Resistance;
+            Near(balance.SteadyW,expected,1e-8);
+            Near(balance.TotalW,expected+75,1e-8);
+            var overridden=BuildingCalculation.Calculate(project with {
+                Rooms=[input.Rooms[0] with {ExternalLoad=new(8000,"Synthetic")},input.Rooms[1]]});
+            Near(overridden.Balance!.TotalW,expected+75,1e-8);
+            Check(overridden.RoomTargetsW>=8000);
+        });
+
+        Test("LOAD-09 Buffer space replaces outdoor wall and window terms", () =>
+        {
+            var box=new PlanBox(0,0,4,3);
+            var room=new FloorRoom("A","A",[box],[],[],20,2.5,0,"Tile",.01,29,box.Center);
+            var wall=new PlanWall("W","AW","A",null,new(0,0),new(4,0)){Unheated=new(10,"Synthetic")};
+            var model=BuildingFloor.Empty("Reference") with {Rooms=[room],Plan=new(
+                [new("AW",WallCategory.Exterior,new("Exterior",0,[new("Layer",.2,.1)]))],
+                [wall],[new("Window","W",OpeningKind.Window,1,2,1,1.5)],[])};
+            var loss=BuildingFloor.Calculate(model,false).Rooms.Single().Loss;
+            Near(loss.UnheatedW,70,1e-9);
+            Near(loss.WallW,0,1e-9);
+            Near(loss.OpeningsW,0,1e-9);
+            foreach(var invalid in new[]{wall with {Terrain=new(0,0)},wall with {Unheated=new(10," ")},
+                wall with {Unheated=new(double.NaN,"Synthetic")}})
+            {
+                try {BuildingFloor.Calculate(model with {Plan=model.Plan with {Walls=[invalid]}},false);}
+                catch(InvalidDataException){continue;}
+                throw new Exception("Invalid boundary accepted");
+            }
+        });
+
         Test("LOAD-03 Typed walls deduct opening area and conserve interior transfer", () =>
         {
             var input=BuildingFloor.Empty("Reference");

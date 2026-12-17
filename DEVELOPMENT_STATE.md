@@ -2,7 +2,7 @@
 
 ## Current increment
 
-Phase 3 has started with LOAD-07. The shared screening method accepts sourced room contributions. Independent German reference cases, climate validation, volume geometry and rule review remain open. Native Revit 2027 acceptance is deferred.
+Phase 3 includes LOAD-07 through LOAD-09. Reports distinguish the internal building balance from the room target sum and include assigned unheated spaces. The shared screening method accepts sourced room contributions. Independent German reference cases, climate validation, volume geometry and rule review remain open. Native Revit 2027 acceptance is deferred.
 
 UFH-09 and UFH-10 add a sourced floor-system characteristic, forward circuit energy closure, a four-boundary CLI solve and fixed-temperature integration into storey design. The desktop stores the entered data with the room. Detailed exports retain the characteristic, receiving conditions and circuit point.
 

@@ -17,6 +17,8 @@ public enum OpeningKind { Window, Door, Passage }
 public enum WallForm { Full, OpenBoundary, Low, Partition }
 public enum FloorZoneKind { Perimeter, Corridor, Exclusion, Heating }
 public record WallType(string Id, WallCategory Category, AssemblyInput Assembly);
+public record UnheatedBoundary(double TemperatureC, string Reference);
+
 public record PlanWall(string Id,string TypeId,string RoomId,string? AdjacentId,Point Start,Point End)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -27,6 +29,8 @@ public record PlanWall(string Id,string TypeId,string RoomId,string? AdjacentId,
     public double? HeightM { get; init; }
     [System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public WallTerrain? Terrain { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public UnheatedBoundary? Unheated { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ModelHostId { get; init; }
 }
@@ -113,6 +117,11 @@ public static class BuildingGeometry
             !ids(p.WallTypes.Select(t=>t.Id)) || !ids(p.Walls.Select(w=>w.Id)) ||
             !ids(p.Openings.Select(o=>o.Id)) || !ids(p.Zones.Select(z=>z.Id)))
             throw new InvalidDataException("IDs und Anzahl der Bauteile prüfen.");
+        foreach(var wall in p.Walls)
+            if(wall.Unheated is {} space && (wall.Terrain!=null || wall.AdjacentId!=null ||
+                wall.Form!=WallForm.Full || wall.HeightM!=null || string.IsNullOrWhiteSpace(space.Reference) ||
+                !(space.TemperatureC is >= -60 and <= 80)))
+                throw new InvalidDataException($"Wand {wall.Id} · Unbeheizten Nachbarraum nur an einer vollständigen Wand ohne Gelände angeben. Temperatur und Quelle prüfen.");
         if(p.Walls.Any(w=>w.Terrain is {} slope && (w.AdjacentId!=null ||
             slope.StartElevationM is not (>= -100 and <= 200) || slope.EndElevationM is not (>= -100 and <= 200))))
             throw new InvalidDataException("Geländehöhen an der Außenwand prüfen.");
@@ -231,14 +240,14 @@ public static class BuildingGeometry
         return [..pieces];
     }
 
-    internal static (double Wall,double Openings,double Adjacent,double Soil) Transmission(FloorBuilding b,FloorRoom r,double baseM)
+    internal static (double Wall,double Openings,double Adjacent,double Soil,double Unheated) Transmission(FloorBuilding b,FloorRoom r,double baseM)
     {
         double d=b.OutsideC;
         var plan=b.Plan;
         // A typed envelope replaces the legacy exterior list. Legacy partitions remain until their room pair is explicitly modelled.
         double openingW=plan==null?r.Exterior.Sum(f=>f.OpeningAreaM2)*b.OpeningUw*(r.SetpointC-d):0;
         double wallW=plan==null?r.Exterior.Sum(f=>(Distance(f.Start,f.End)*r.HeightM-f.OpeningAreaM2)*(r.SetpointC-d)/b.Wall.Resistance):0;
-        double adjacent=0,soil=0;
+        double adjacent=0,soil=0,unheated=0;
         double Interior(string other,double length)
         {
             var neighbour=b.Rooms.Single(x=>x.Id==other);
@@ -250,7 +259,7 @@ public static class BuildingGeometry
                 w.RoomId==partition.B&&w.AdjacentId==partition.A)==true;
             if(!typed)adjacent+=Interior(partition.A==r.Id?partition.B:partition.A,partition.LengthM);
         }
-        if(plan==null)return (wallW,openingW,adjacent,soil);
+        if(plan==null)return (wallW,openingW,adjacent,soil,unheated);
         foreach(var wall in plan.Walls.Where(w=>w.Form!=WallForm.Partition && (w.RoomId==r.Id||w.AdjacentId==r.Id)))
         {
             var openings=plan.Openings.Where(o=>o.WallId==wall.Id).ToArray();
@@ -275,6 +284,11 @@ public static class BuildingGeometry
                 continue;
             }
 
+            if(wall.Unheated is {} space)
+            {
+                unheated+=((length*height-openingArea)/resistance+heatTransfer)*(r.SetpointC-space.TemperatureC);
+                continue;
+            }
             double buried=0;
             if(wall.Terrain is {} terrain)
             {
@@ -290,6 +304,6 @@ public static class BuildingGeometry
             openingW+=heatTransfer*(r.SetpointC-d);
             soil+=buried/resistance*(r.SetpointC-b.GroundC);
         }
-        return (wallW,openingW,adjacent,soil);
+        return (wallW,openingW,adjacent,soil,unheated);
     }
 }

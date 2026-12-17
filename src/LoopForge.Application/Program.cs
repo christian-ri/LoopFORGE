@@ -105,7 +105,10 @@ public static partial class Engine
                 var study=BuildingCalculation.Calculate(Parse<FloorBuilding>(Read(heatInput)));
                 PrintEnvelopeWarnings(study);
                 BuildingExport.WriteHeatLoad(study,Path.GetFullPath(heatOutput));
-                Console.WriteLine($"{study.Storeys.Length} storeys · {study.RoomTargetsW:N0} W · screening");
+                Console.WriteLine($"{study.Storeys.Length} storeys · room targets {study.RoomTargetsW:N0} W · screening");
+                Console.WriteLine(study.Balance is {} buildingBalance
+                    ? $"Internal building balance {buildingBalance.TotalW:N0} W including pickup {buildingBalance.PickupW:N0} W"
+                    : "Building balance unavailable: incomplete envelope.");
                 return 0;
             }
             if (args is ["building", var buildingInput, var buildingOutput, ..] && (args.Length==3 || args is [_,_,_,"--storey",_]))

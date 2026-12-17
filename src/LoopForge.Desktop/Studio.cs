@@ -144,7 +144,7 @@ internal sealed partial class Workspace
                 Box(geometry,pad:0));
             var advice=Stack(11,T("Planungsstand",17,Ink,true),
                 Note(project.Site is {} site?$"{site.Municipality} · {project.OutsideC:N1} °C\n{ClimateSource(site)}":"Standort und Auslegungstemperatur offen."),
-                Note(heatLoads==null?"Heizlast offen.":$"Heizlastabschätzung · {heatLoads.RoomTargetsW/1000:N2} kW"),
+                Note(heatLoads==null?"Heizlast offen.":$"Summe der Raumziele · {heatLoads.RoomTargetsW/1000:N2} kW"),
                 Note(storeyDesigns.Count==0?"Heizflächen offen.":$"Kreisentwürfe auf {storeyDesigns.Count} Geschossen"),
                 Note($"Vorlauf / Rücklauf · {project.FlowC:N1} / {project.ReturnC:N1} °C"),
                 StudioAction(next,()=>Navigate(target),true));

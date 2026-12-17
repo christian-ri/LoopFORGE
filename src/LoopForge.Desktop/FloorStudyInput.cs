@@ -257,6 +257,16 @@ internal sealed partial class Workspace
                 values.Validate(r.Name);
                 return values;
             }
+            Func<UnheatedBoundary?> Buffer(string label,UnheatedBoundary? current)
+            {
+                var value=Entry(fields,label+" · °C (optional)",current?.TemperatureC.ToString("G10"));
+                var origin=Entry(fields,"Quelle oder Annahme · "+label,current?.Reference);
+                return ()=>string.IsNullOrWhiteSpace(value.Text)&&string.IsNullOrWhiteSpace(origin.Text)
+                    ? null:new UnheatedBoundary(ParseNumber(value.Text??"",label),origin.Text?.Trim()??"");
+            }
+            fields.Children.Add(Note("Unbeheizte Nachbarräume nur für freie Restflächen eintragen. Aufbau von Boden und Dach prüfen. Beide Felder leer lassen für normale Randbedingungen."));
+            var above=Buffer("Unbeheizt über der Decke",r.Above);
+            var below=Buffer("Unbeheizt unter dem Boden",r.Below);
             var mat=Entry(fields,"Bodenbelag",r.Finish);
             var resist=NumberEntry(fields,"Widerstand Belag · m²K/W",r.FinishM2KW);
             var limit=NumberEntry(fields,"Grenze mittlere Bodenoberfläche · °C",r.SurfaceLimitC);
@@ -265,7 +275,7 @@ internal sealed partial class Workspace
             int wallCount=PlanData.Walls.Count(w=>w.RoomId==r.Id||w.AdjacentId==r.Id);
             fields.Children.Add(Note($"{wallCount} Wandsegmente · Öffnungen im Grundriss bearbeiten"));
             await Form("Raumwerte",fields,()=>{
-                ReplaceRoom(r with{Name=name.Text??"",SetpointC=temp(),HeightM=inherited.IsChecked==true?ActiveLevel.HeightM:height(),InheritStoreyHeight=inherited.IsChecked==true,AirChangesPerHour=streams.IsVisible?r.AirChangesPerHour:ach(),LoadInputs=ReadInputs(),
+                ReplaceRoom(r with{Name=name.Text??"",SetpointC=temp(),HeightM=inherited.IsChecked==true?ActiveLevel.HeightM:height(),InheritStoreyHeight=inherited.IsChecked==true,AirChangesPerHour=streams.IsVisible?r.AirChangesPerHour:ach(),LoadInputs=ReadInputs(),Above=above(),Below=below(),
                     Finish=mat.Text??"",FinishM2KW=resist(),SurfaceLimitC=limit(),
                     ExternalLoad=string.IsNullOrWhiteSpace(imported.Text)?null:
                         new(ParseNumber(imported.Text,"Externe Heizlast"),source.Text?.Trim()??"")});
