@@ -13,21 +13,22 @@ public static class PanelLibrary
     static string Hash(byte[] bytes)=>Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
     static readonly Lazy<PanelSource[]> cache=new(Load);
 
-    public static string? Workspace
+    internal static string CatalogPath
     {
         get
         {
-            var dir=new DirectoryInfo(Path.GetDirectoryName(typeof(PanelLibrary).Assembly.Location)!);
-            for(;dir!=null;dir=dir.Parent)
-                if(File.Exists(Path.Combine(dir.FullName,"LoopForge.slnx")))return dir.FullName;
-            return null;
+            if(Environment.GetEnvironmentVariable("LOOPFORGE_PANEL_CATALOG") is {Length:>0} path)
+                return Path.GetFullPath(path);
+            string root=OperatingSystem.IsMacOS()
+                ? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile),"Library","Application Support")
+                : Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData);
+            return Path.Combine(root,"LoopFORGE","artifacts","catalog","panels.json.gz");
         }
     }
 
     static PanelSource[] Load()
     {
-        var path=Environment.GetEnvironmentVariable("LOOPFORGE_PANEL_CATALOG")??
-            Path.Combine(Workspace??AppContext.BaseDirectory,"artifacts","catalog","panels.json.gz");
+        var path=CatalogPath;
         if(!File.Exists(path))return [];
         using var stream=File.OpenRead(path);
         using var gzip=new GZipStream(stream,CompressionMode.Decompress);
@@ -42,13 +43,13 @@ public static class PanelLibrary
         var payload=json.ToArray();
         var index=JsonSerializer.Deserialize<Index>(payload,Engine.Json);
         if(index is not {SchemaVersion:1,Products.Length:>0} ||
-            index.Products.Any(x=>x==null || string.IsNullOrWhiteSpace(x.Id) || x.SourceSha256 is not {Length:64} ||
+            index.Products.Any(x=>x==null || x.Audit!=null || string.IsNullOrWhiteSpace(x.Id) || x.SourceSha256 is not {Length:64} ||
                 x.SourceLine<1 || x.WidthM<=0 || x.HeightM<=0 || x.DepthM<=0 || x.RatedWatts<=0 ||
                 x.RatedExcessK!=50 || x.Exponent<=0 || x.MinimumExcessK!=null || x.MaximumExcessK!=null ||
                 x.ResistancePaS2M6!=null) || index.Products.DistinctBy(x=>x.Id).Count()!=index.Products.Length)
             throw new InvalidDataException("Unbekannter oder beschädigter Produktindex.");
         var file=Path.Combine(Path.GetDirectoryName(Path.GetFullPath(path))!,"panel-audit.json");
-        if(!File.Exists(file))return index.Products;
+        if(!File.Exists(file) || !LocalPanelAuditConverter.Available)return index.Products;
         var bytes=Engine.Read(file);
         if(Hash(bytes)!=AuditHash)return index.Products;
         var audit=JsonSerializer.Deserialize<Review>(bytes,Engine.Json);

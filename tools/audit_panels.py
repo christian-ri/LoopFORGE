@@ -9,12 +9,13 @@ import json
 from pathlib import Path
 import zipfile
 
-HERE = Path(__file__).resolve().parent
-DIR = HERE.parent / "artifacts" / "catalog"
+from catalog_path import catalog_directory
+
+DIR = catalog_directory()
 
 
 def records():
-    sources = json.loads((HERE / "catalog-sources.json").read_text(encoding="utf-8"))
+    sources = json.loads((DIR / "catalog-sources.json").read_text(encoding="utf-8"))
     for entry in sources:
         data = (DIR / "raw" / entry["name"]).read_bytes()
         if hashlib.sha256(data).hexdigest() != entry["sha256"]:
@@ -40,7 +41,9 @@ def audit():
     payload = gzip.decompress((DIR / "panels.json.gz").read_bytes())
     totals = collections.Counter()
     # Independent RAD-001 check at 55/45/20 against ETIM EF015667.
-    ratio = (Decimal(10)/(Decimal(35)/25).ln()) / Decimal("49.83")
+    profiles = json.loads((DIR / "panel-grids.json").read_bytes(), parse_float=Decimal)
+    profile, = (g for g in profiles if g["status"] == "match")
+    ratio = (Decimal(10)/(Decimal(35)/25).ln()) / profile["referenceK"]
     results = []
     for panel in json.loads(payload)["products"]:
         rows = sources[panel["sourceSha256"]]

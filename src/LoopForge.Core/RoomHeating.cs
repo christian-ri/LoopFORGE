@@ -95,16 +95,18 @@ public static class RoomHeatingDesign
     }
 
     // RAD-001: legacy manual arithmetic curves and audited manufacturer conversions are distinct.
-    public static double? Capacity(RadiatorSelection product,double supply,double ret,double setpoint)
+    public static double? Capacity(RadiatorSelection product,double supply,double ret,double setpoint,PanelGrid? local=null)
     {
         if(!(supply>ret && ret>setpoint))return null;
         double excess,reference;
         if(product.Grid is {} grid)
         {
-            if(!PanelConversion.Covers(grid,supply,ret,setpoint))return null;
-            if(supply==75 && ret==65 && setpoint==20)return product.RatedWatts;
+            if(local==null || local.Id!=grid || !Validation.Positive(local.ReferenceK))return null;
+            var point=new PanelPoint(supply,ret,setpoint);
+            if(point==local.Rating)return product.RatedWatts;
+            if(!local.Points.Contains(point))return null;
             excess=SurfaceCircuit.LogMean(supply-setpoint,ret-setpoint);
-            reference=49.83;
+            reference=local.ReferenceK;
         }
         else
         {
@@ -135,7 +137,7 @@ public static class RoomHeatingDesign
         var duties=new List<RadiatorDuty>();
         double total=(plan?.Groups()??[]).Sum(g=>{
             var p=g.Id=="HK"?plan!.Radiator:g.Input.Resolve(plan!.FloorShare).Radiator;
-            return p==null?0:(Capacity(p,building.FlowC,building.ReturnC,room.Input.SetpointC)??0)*g.Input.Count;});
+            return p==null?0:(Capacity(p,building.FlowC,building.ReturnC,room.Input.SetpointC,g.Input.Catalog?.Audit?.LocalGrid)??0)*g.Input.Count;});
         foreach(var group in plan?.Groups()??[])
         {
             var input=group.Input;
@@ -146,9 +148,10 @@ public static class RoomHeatingDesign
                 duties.Add(new(group.Id,model,input.Count,null,null,null,"Entwurf · Kennlinie oder Maße ergänzen."));
                 continue;
             }
-            if(Capacity(product,building.FlowC,building.ReturnC,room.Input.SetpointC) is not double watts)
+            if(Capacity(product,building.FlowC,building.ReturnC,room.Input.SetpointC,input.Catalog?.Audit?.LocalGrid) is not double watts)
             {
-                duties.Add(new(group.Id,model,input.Count,null,null,null,product.Grid==null?"Betriebspunkt liegt außerhalb der angegebenen Kennlinie.":"Temperaturkombination nicht im geprüften Herstellerraster."));
+                duties.Add(new(group.Id,model,input.Count,null,null,null,product.Grid==null?"Betriebspunkt liegt außerhalb der angegebenen Kennlinie.":
+                    input.Catalog?.Audit?.LocalGrid==null?"Lokales Herstellerraster fehlt oder wurde verändert.":"Temperaturkombination nicht im geprüften Herstellerraster."));
                 continue;
             }
             // UFH-009, THM-002: at rest there is no water-side duty or defined outlet temperature.

@@ -11,8 +11,9 @@ import re
 import urllib.request
 import zipfile
 
-HERE = Path(__file__).resolve().parent
-OUT = HERE.parent / "artifacts" / "catalog"
+from catalog_path import catalog_directory
+
+OUT = catalog_directory()
 RAW = OUT / "raw"
 
 
@@ -74,7 +75,7 @@ def panels(rows, brand, digest, version):
 def normalize(fetch):
     RAW.mkdir(exist_ok=True, parents=True)
     papers, products = [], []
-    for source in json.loads((HERE / "catalog-sources.json").read_text(encoding="utf-8")):
+    for source in json.loads((OUT / "catalog-sources.json").read_text(encoding="utf-8")):
         with archive(source, fetch) as z:
             for info in z.infolist():
                 name = info.filename
