@@ -175,13 +175,16 @@ internal sealed partial class Workspace
         async Task EditCircuitBoundary()
         {
             var existing=ActiveLevel.CircuitBoundary;
-            var fields=Stack(8,Note("Für den Verlust nach unten gilt der Widerstand ab Heizrohrebene. Temperatur und Aufbau müssen zum Bereich unter dem gewählten Geschoss passen."));
+            var fields=Stack(8,Note("Widerstand vom Heizwasser bis zum unteren Bereich belegen. Bei beheizten Nachbarräumen gilt deren Solltemperatur."));
             var temperature=Entry(fields,"Temperatur unter der Heizfläche · °C",existing?.TemperatureC.ToString("G10"));
-            var resistance=Entry(fields,"Wärmewiderstand ab Heizrohrebene · m²K/W",existing?.ResistanceM2KW.ToString("G10"));
+            var resistance=Entry(fields,"Widerstand ab Heizwasser · m²K/W",existing?.ResistanceM2KW.ToString("G10"));
             var source=Entry(fields,"Quelle oder dokumentierte Annahme",existing?.Source);
+            var confirmed=new CheckBox { Content="Bezug Heizwasser bestätigt · Leitungs- und Seitenverluste vernachlässigbar",
+                IsChecked=existing?.WaterReferencedWithInsulatedLeads==true };
+            fields.Children.Add(confirmed);
             await Form("Einbaubedingungen für "+ActiveLevel.Name,fields,()=>{
                 var boundary=new CircuitDownwardBoundary(ParseNumber(temperature.Text,"Temperatur"),
-                    ParseNumber(resistance.Text,"Wärmewiderstand"),source.Text?.Trim()??"");
+                    ParseNumber(resistance.Text,"Wärmewiderstand"),source.Text?.Trim()??""){WaterReferencedWithInsulatedLeads=confirmed.IsChecked==true};
                 var layout=Layout with {Levels=Layout.Levels.Select(l=>l.Id==levelId?l with {CircuitBoundary=boundary}:l).ToArray()};
                 Change(model with {Layout=layout});
                 return Task.FromResult(true);
@@ -200,6 +203,14 @@ internal sealed partial class Workspace
             var exponent = Entry(fields, "Exponent", existing?.Exponent.ToString("G10"));
             var min = Entry(fields, "Kleinste gültige Übertemperatur · K", existing?.MinExcessK.ToString("G10"));
             var max = Entry(fields, "Größte gültige Übertemperatur · K", existing?.MaxExcessK.ToString("G10"));
+            fields.Children.Add(Note("Oberfläche · gilt für alle Kennlinien dieses Raums. Ohne feste Rücklauftemperatur folgt jeder Kreis seinem Anteil am Wärmebedarf."));
+            var exchange=room.Exchange;
+            var coefficient=Entry(fields,"Konvektion · W/(m² K)",exchange?.ConvectionWM2K.ToString("G10"));
+            var emissivity=Entry(fields,"Emissionsgrad · 0 bis 1",exchange?.Emissivity.ToString("G10"));
+            var radiant=Entry(fields,"Effektive Strahlungstemperatur · °C",(exchange?.RadiantK-273.15)?.ToString("G10"));
+            var evidence=Entry(fields,"Quelle der Oberflächenwerte",exchange?.Source);
+            var fixedReturn=new CheckBox{Content="Kapazität bei festem Projektrücklauf untersuchen",IsChecked=exchange?.FixedReturn==true};
+            fields.Children.Add(fixedReturn);
             var remove = new CheckBox { Content = "Diese Kennlinie entfernen" };
             if (existing != null) fields.Children.Add(remove);
             await Form("Systemkennlinie · " + room.Name, fields, () =>
@@ -211,7 +222,10 @@ internal sealed partial class Workspace
                         ParseNumber(reference.Text, "Referenz-Übertemperatur"), ParseNumber(flux.Text, "Wärmestromdichte"),
                         ParseNumber(exponent.Text, "Exponent"), ParseNumber(min.Text, "Kleinste gültige Übertemperatur"),
                         ParseNumber(max.Text, "Größte gültige Übertemperatur")));
-                ReplaceRoom(room with { SurfaceCharacteristics = other.Count == 0 ? null : other.OrderBy(c => c.PitchM).ToArray() });
+                var transfer=remove.IsChecked==true?exchange:new FloorExchange(evidence.Text?.Trim()??"",
+                    ParseNumber(coefficient.Text,"Konvektion"),ParseNumber(emissivity.Text,"Emissionsgrad"),
+                    ParseNumber(radiant.Text,"Strahlungstemperatur")+273.15,fixedReturn.IsChecked==true);
+                ReplaceRoom(room with { Exchange=transfer,SurfaceCharacteristics = other.Count == 0 ? null : other.OrderBy(c => c.PitchM).ToArray() });
                 return Task.FromResult(true);
             });
         }

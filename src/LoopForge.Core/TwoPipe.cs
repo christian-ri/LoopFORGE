@@ -23,7 +23,8 @@ public static class TwoPipe
         foreach(var room in design.Rooms)
         {
             foreach(var run in room.Runs)
-                items.Add(new(run.Id,room.Input.Id,"FBH",run.UsefulW+run.DownW,run,null,null));
+                items.Add(new(run.Id,room.Input.Id,"FBH",run.UsefulW+run.DownW,run,null,null)
+                    {ReturnC=run.SurfaceCalculation?.Point.Water.ReturnK-273.15});
             if(room.RadiatorTargetW<=0)continue;
             foreach(var group in room.Input.Heating?.Groups()??[])
             {

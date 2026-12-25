@@ -2,6 +2,7 @@
 
 ## Product goal and delivery order
 
+- [x] **UFH-17/18 · Demand-driven floor baseline.** Use the supplied characteristic, water-referenced path, mean exchange and explicit operating mode. Trace slab overlap and transferred heat. Product qualification, local peak checks and actual network delivery remain separate.
 - [x] **RAD-06 · Mixed emitter positions.** Size against routed upward output, show residual, preserve room-specific allowances and retain separate radiator characteristics and connections.
 - [ ] **RAD-07 · Temperature optimization.** Compare feasible flow/return pairs using qualified product envelopes, controls, plant efficiency and pump demand. Validate with independent cases before any efficiency recommendation.
 

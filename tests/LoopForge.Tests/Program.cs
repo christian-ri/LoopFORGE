@@ -37,6 +37,18 @@ internal static class Program
 
         var two = Read<Network>("two-pipe");
         var one = Read<Network>("one-pipe");
+        // Existing UFH-10 synthetic characteristic. Ideal black enclosure for UFH-006.
+        static FloorRoom PanelRoom(FloorRoom room,bool fixedReturn=true,double pitch=.15)=>room with {
+            Exchange=new("Synthetic black enclosure",0,1,room.SetpointC+273.15,fixedReturn),
+            SurfaceCharacteristics=[new("Synthetic UFH-10","Fixture",pitch,.012,.016,room.FinishM2KW,10,40,1,1,40)]};
+        static CircuitDownwardBoundary PathBelow(double temperature=8,double resistance=1)=>
+            new(temperature,resistance,"Synthetic water path"){WaterReferencedWithInsulatedLeads=true};
+        static FloorBuilding PanelStudy(FloorBuilding building,bool fixedReturn=true,double pitch=.15)
+        {
+            var layout=BuildingLayout.Default();
+            return building with { Rooms=building.Rooms.Select(r=>PanelRoom(r,fixedReturn,pitch)).ToArray(),
+                Layout=layout with {Levels=[layout.Levels[0] with {CircuitBoundary=PathBelow()}]}};
+        }
         var water = new Fluid(1000, .001, 4000);
         var pipe = new Pipe("tube", "a", "b", 10, .02, 0, 0);
         var loop = new Network(1, "Analytic", "Synthetic", water, "a", [new("a", 0), new("b", 0)],
@@ -149,7 +161,7 @@ internal static class Program
             var lower=layout.Levels[0];
             var upper=new BuildingStorey("U","Upper",StoreyKind.Upper,lower.HeightM,2.5)
             {
-                CircuitBoundary=new(20,1,"Synthetic"),
+                CircuitBoundary=PathBelow(20),
                 Draft=new(reference.Rooms,reference.Partitions,reference.Plan,reference.Manifold,null)
             };
             var building=reference with { Layout=layout with { Levels=[lower,upper] }, InterstoreyU=.5 };
@@ -224,6 +236,65 @@ internal static class Program
             Near(nearIsothermal.Water.ExcessK, 19.999995, 1e-10);
         });
 
+        Test("UFH-17 Target useful heat determines per-loop return, flow and radiation", () =>
+        {
+            // UFH-001..006, THM-001/002. 40/30/20 gives 10/ln(2) K excess.
+            var box=new PlanBox(0,0,4,3);
+            double upward=48*10/Math.Log(2);
+            var room=new FloorRoom("R","Room",[box],[new(0,0,2,3),new(2,0,2,3)],[],20,2.5,0,"Tile",.01,33,box.Center)
+                {ExternalLoad=new(upward,"Synthetic")};
+            var input=PanelStudy(BuildingFloor.Empty("Synthetic") with {Rooms=[room],Fluid=water,FlowC=40,ReturnC=34},false);
+            var result=BuildingFloor.Calculate(input);
+            var runs=result.Rooms.Single().Runs;
+            Check(runs.Length==2);
+            foreach(var run in runs)
+            {
+                double down=6*10/Math.Log(32d/22);
+                var report=run.SurfaceCalculation!;
+                Check(report.Case.Mode==SurfaceCircuitMode.TargetUsefulPower);
+                Near(report.Point.Water.ReturnK,303.15,1e-6);
+                Near(run.UsefulW,upward/2,1e-5);
+                Near(run.DownW,down,1e-5);
+                Near(run.DesignFlowM3S,(upward/2+down)/40000000,1e-11);
+                Near(report.Point.Water.EnergyResidualW,0,1e-9);
+                Near(run.SurfaceC,Math.Pow(Math.Pow(293.15,4)+upward/12/5.670374419e-8,.25)-273.15,1e-6);
+            }
+            Check(TwoPipe.Branches(result).All(branch=>Math.Abs(branch.ReturnC!.Value-30)<1e-6));
+            var exchange=new FloorExchange("Synthetic convection test",4,0,293.15);
+            Near(exchange.MeanSurfaceK(20,293.15,300)!.Value,298.15,1e-9);
+            Check(exchange.MeanSurfaceK(20,293.15,298)==null);
+            var missing=BuildingFloor.Calculate(input with {Rooms=[room]}).Rooms.Single();
+            Check(missing.Runs.Length==0 && missing.RoutingIssue!=null);
+            var impossible=input.Rooms[0] with {ExternalLoad=new(2000,"Synthetic")};
+            Check(BuildingFloor.Calculate(input with {Rooms=[impossible]}).Rooms.Single().Runs.Length==0);
+        });
+
+        Test("UFH-18 Replace only heated slab overlap and transfer downward heat exactly once", () =>
+        {
+            // 6 of 12 m² heated over a room 4 K colder, U=0.5. Replace 12 W on each side.
+            var box=new PlanBox(0,0,4,3);
+            var lower=new FloorRoom("L","Lower",[box],[],[],18,2.5,1,"Tile",.01,29,box.Center){Heating=new(0,null)};
+            var upper=PanelRoom(lower with {Id="U",Name="Upper",Heating=null,SetpointC=22,
+                HeatingAreas=[new(0,0,2,3)]});
+            var layout=BuildingLayout.Default();
+            var top=new BuildingStorey("T","Top",StoreyKind.Upper,2.5,2.5) {
+                CircuitBoundary=PathBelow(18,2),Draft=new([upper],[],null,box.Center,null)};
+            var project=BuildingFloor.Empty("Synthetic") with {Rooms=[lower],InterstoreyU=.5,
+                Layout=layout with {Levels=[..layout.Levels,top]}};
+            var loads=BuildingHeatLoad.Calculate(project);
+            var upstairs=BuildingFloor.DesignStorey(loads,"T").Rooms.Single();
+            var downstairs=BuildingFloor.DesignStorey(loads,BuildingLayout.GroundId).Rooms.Single();
+            Near(upstairs.Loss.AdjacentW,24,1e-9);
+            Near(upstairs.FloorLossCreditW,12,1e-9);
+            Near(upstairs.RoomDemandW,upstairs.DesignLoadW-12,1e-9);
+            var incoming=downstairs.FromAbove.Single();
+            Near(incoming.AreaM2,6,1e-9);
+            Near(incoming.DownwardW,15/Math.Log(17d/12),1e-8);
+            Near(downstairs.RoomDemandW,downstairs.DesignLoadW+12-incoming.DownwardW,1e-8);
+            Near(upstairs.RoomDemandW+downstairs.RoomDemandW+incoming.DownwardW,
+                upstairs.DesignLoadW+downstairs.DesignLoadW,1e-8);
+        });
+
         Test("UFH-10 Building persists characteristic and rejects a mismatched cover without fallback", () =>
         {
             var baseline = Read<FloorBuilding>("bungalow.floor");
@@ -231,9 +302,9 @@ internal static class Program
             var curve = new SurfaceCharacteristic("Synthetic regression", "Test assembly", .15, .012, .016,
                 room.FinishM2KW, 10, 40, 1, 1, 40);
             var layout = BuildingLayout.Default();
-            layout = layout with { Levels = [layout.Levels[0] with { CircuitBoundary = new(8, 1, "Synthetic downward path") }] };
+            layout = layout with { Levels = [layout.Levels[0] with { CircuitBoundary = PathBelow() }] };
             var building = baseline with { Layout = layout, Rooms = baseline.Rooms.Select(r =>
-                r.Id == room.Id ? r with { SurfaceCharacteristics = [curve] } : r).ToArray() };
+                r.Id == room.Id ? PanelRoom(r) with { SurfaceCharacteristics = [curve] } : r).ToArray() };
             var before = EntryPoint.Parse<FloorBuilding>(JsonSerializer.SerializeToUtf8Bytes(building, EntryPoint.Json));
             var design = BuildingFloor.DesignStorey(BuildingHeatLoad.Calculate(before), BuildingLayout.GroundId);
             var runs = design.Rooms.Single(r => r.Input.Id == room.Id).Runs;
@@ -347,12 +418,15 @@ internal static class Program
             var top=new BuildingStorey("U","Upper",StoreyKind.Upper,2.5,2.5){Draft=new([room],[],null,new(0,2),null)};
             // UFH-009: the lower room has only ground loss before ventilation.
             // Full planned coverage leaves zero useful target, so no loop can be credited.
-            var project=BuildingFloor.Empty("Separate manifolds") with {Rooms=[room],Layout=seed with {Levels=[..seed.Levels,top]}};
+            var project=BuildingFloor.Empty("Separate manifolds") with {Rooms=[PanelRoom(room)],Layout=seed with {
+                Levels=[seed.Levels[0] with {CircuitBoundary=PathBelow()},top]}};
+            seed=project.Layout! with {Levels=[project.Layout!.Levels[0]]};
+            top=top with {Draft=top.Draft! with {Rooms=[PanelRoom(room)]}};
             var idle=BuildingFloor.DesignStorey(BuildingHeatLoad.Calculate(project),BuildingLayout.GroundId);
             Check(idle.Network==null && idle.Rooms.Single().Runs.Length==0);
             Near(idle.Rooms.Single().FloorLossCreditW,0,1e-8);
             // Give the lower storey a separate synthetic 40 m³ × 0.5/h × 30 K air load.
-            project=project with {Rooms=[room with {AirChangesPerHour=.5}]};
+            project=project with {Rooms=[PanelRoom(room with {AirChangesPerHour=.5})]};
             var loads=BuildingHeatLoad.Calculate(project);
             var lowest=BuildingFloor.DesignStorey(loads,BuildingLayout.GroundId);
             Check(lowest.Network!=null && lowest.StoreyId==BuildingLayout.GroundId);
@@ -363,14 +437,14 @@ internal static class Program
                 throw new Exception("Upper circuit reused the ground boundary.");
             }
             catch(InvalidDataException e) {Check(e.Message.Contains("Einbaubedingungen",StringComparison.Ordinal));}
-            var boundary=new CircuitDownwardBoundary(20,2,"Supplied fixture");
+            var boundary=PathBelow(20,2);
             project=project with {Layout=seed with {Levels=[..seed.Levels,top with {CircuitBoundary=boundary}]}};
             loads=BuildingHeatLoad.Calculate(project);
             var upper=BuildingFloor.DesignStorey(loads,"U");
             var calculated=upper.Rooms.Single();
             Check(upper.StoreyId=="U" && upper.DownwardBoundary==boundary && upper.Network!=null);
             Near(calculated.DesignLoadW,16*30/project.Roof.Resistance,1e-8);
-            Near(calculated.Runs.Sum(run=>run.DownW),16*(32.5-20)/2,1e-8);
+            Near(calculated.Runs.Sum(run=>run.DownW),16*5/Math.Log(1.5)/2,1e-8);
             Near(calculated.Runs.Sum(run=>run.DesignFlowM3S),
                 calculated.Runs.Sum(run=>run.UsefulW+run.DownW)/(project.Fluid.DensityKgM3*project.Fluid.HeatCapacityJKgK*5),1e-12);
             var export=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
@@ -407,7 +481,7 @@ internal static class Program
                 throw new Exception("Overlapping zones were accepted.");
             }
             catch(InvalidDataException e) {Check(e.Message.Contains("überlappen"));}
-            var variants=BuildingCircuitVariants.Compare(draft);
+            var variants=BuildingCircuitVariants.Compare(PanelStudy(draft));
             Check(variants.Length==3 && variants.Select(v=>v.Objective).Distinct().Count()==3);
             Check(variants.All(v=>v.TotalPipeM>0 && v.PeakPipeDropPa<=draft.MaxDropKPa*1000));
             Check(variants.SelectMany(v=>v.Study.Rooms.SelectMany(r=>r.Runs)).All(run=>run.LengthM<=draft.MaxLengthM));
@@ -648,7 +722,7 @@ internal static class Program
             var area=new PlanBox(0,0,4,3);
             var room=new FloorRoom("R","Room",[area],[area],[],20,2.5,.5,"Tile",.01,20,area.Center);
             var input=BuildingFloor.Empty("Synthetic") with {Rooms=[room]};
-            var failed=BuildingFloor.Calculate(input).Rooms.Single();
+            var failed=BuildingFloor.Calculate(PanelStudy(input)).Rooms.Single();
             Near(failed.UnroutedM2,12,1e-8);
             Near(failed.FloorLossCreditW,0,1e-8);
             Near(failed.RoomDemandW,failed.DesignLoadW,1e-8);
@@ -771,7 +845,7 @@ internal static class Program
             };
             var input=BuildingFloor.Empty("Synthetic") with {Rooms=[room],Fluid=water,
                 Distribution=new("Synthetic",16000,1e10,1e10,2000,.1,.02,0,0,0,1e10,[new("A",1)],[new("B",1)])};
-            var design=BuildingFloor.Calculate(input);
+            var design=BuildingFloor.Calculate(PanelStudy(input,false));
             var branches=TwoPipe.Branches(design);
             Check(branches.Any(b=>b.Header=="FBH") && branches.Any(b=>b.Header==null && b.Radiator!=null));
             var lengths=branches.ToDictionary(b=>b.Id,b=>new LeadPair(1,1));
@@ -932,7 +1006,7 @@ internal static class Program
             var box=new PlanBox(0,0,3,2);
             var room=new FloorRoom("R","Room",[box],[box],[],20,3,.5,"Tile",.01,29,box.Center)
                 {ExternalLoad=new(1200,"Synthetic"),Heating=new(.7,new("Panel","Synthetic",1000,50,1,1,60))};
-            var input=BuildingFloor.Empty("Synthetic") with {Rooms=[room],PitchM=[.2]};
+            var input=PanelStudy(BuildingFloor.Empty("Synthetic") with {Rooms=[room],PitchM=[.2]},true,.2);
             RoomFloor Study(double supply,double ret)=>BuildingFloor.Calculate(input with {FlowC=supply,ReturnC=ret}).Rooms.Single();
             var initial=Study(35,30);
             var lowerSupply=Study(33,30);
@@ -942,7 +1016,8 @@ internal static class Program
             foreach(var item in new[]{lowerSupply,lowerReturn})
             {
                 Near(item.HeatingResult!.RadiatorAvailableW!.Value,230,1e-8);
-                Near(item.AvailableW/initial.AvailableW,11.5/12.5,1e-8);
+                double lm=item==lowerSupply?3/Math.Log(13d/10):7/Math.Log(15d/8);
+                Near(item.AvailableW/initial.AvailableW,lm/(5/Math.Log(1.5)),1e-8);
                 Check(item.RadiatorTargetW>initial.RadiatorTargetW);
             }
             Check(lowerSupply.Runs.Sum(x=>x.DesignFlowM3S)>lowerReturn.Runs.Sum(x=>x.DesignFlowM3S));
@@ -1158,7 +1233,7 @@ internal static class Program
             var room=new FloorRoom("R","Room",[panel],[panel],[],20,2.5,.5,"Tile",.01,29,new(2,1));
             var plan=new BuildingPlan([],[],[],[new("Z1",FloorZoneKind.Corridor,new(0,.1,2.55,.9)),
                 new("Z2",FloorZoneKind.Perimeter,new(5,0,1,3),"R",.12)]);
-            var model=empty with {Rooms=[room],Plan=plan,Manifold=new(.24,.48),MaxLengthM=40,MaxDropKPa=5};
+            var model=PanelStudy(empty with {Rooms=[room],Plan=plan,Manifold=new(.24,.48),MaxLengthM=40,MaxDropKPa=5},true,.12);
             var pieces=BuildingGeometry.HeatingPieces(model,room);
             Near(pieces.Sum(p=>p.Area.Area),12-.55*.9,1e-8);
             Near(pieces.Where(p=>p.MaxPitchM!=null).Sum(p=>p.Area.Area),3,1e-8);

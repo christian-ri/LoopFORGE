@@ -132,9 +132,9 @@ internal sealed partial class Workspace
             if(result!=null || CanExport)throw new InvalidDataException("Building results were not invalidated.");
             var thermalLayout=Layout;
             Change(model with { Layout=thermalLayout with { Levels=thermalLayout.Levels.Select(l=>l.Id==levelId
-                ?l with { CircuitBoundary=new(8,1,"Synthetic smoke boundary") }:l).ToArray() } });
+                ?l with { CircuitBoundary=new(8,1,"Synthetic smoke boundary"){WaterReferencedWithInsulatedLeads=true} }:l).ToArray() } });
             var thermalRoom=Room!;
-            ReplaceRoom(thermalRoom with { SurfaceCharacteristics=
+            ReplaceRoom(thermalRoom with { Exchange=thermalRoom.Exchange! with {FixedReturn=true},SurfaceCharacteristics=
                 [new("Synthetic smoke characteristic","Reference panel",.15,.012,.016,thermalRoom.FinishM2KW,10,40,1,1,40)] });
             await Calculate(true);
             if(result?.Rooms.Single(r=>r.Input.Id==thermalRoom.Id).Runs.Any(r=>r.SurfaceCalculation!=null)!=true)
@@ -168,7 +168,7 @@ internal sealed partial class Workspace
             page.Save(png);
             var buildingLayout=BuildingLayout.Default();
             Change(model with { Layout=buildingLayout with {
-                Levels=[..buildingLayout.Levels,new("UG","Keller",StoreyKind.Basement,-2.5,2.5)] } });
+                Levels=[..buildingLayout.Levels,new("UG","Keller",StoreyKind.Basement,-2.5,2.5){CircuitBoundary=new(8,1,"Synthetic"){WaterReferencedWithInsulatedLeads=true}}] } });
             SwitchLevel("UG");
             if(model.Rooms.Length!=0)throw new InvalidDataException("Level projection mixed the room plans.");
             Change(model with { Underlay=new("synthetic.pdf",2,new string('0',64),new(0,0),300,150,.02,true){Image=png.ToArray()} });
@@ -203,7 +203,9 @@ internal sealed partial class Workspace
             if(model.Plan?.Zones.Single().Contour?.Length!=4)
                 throw new InvalidDataException("Polygon heating zone was not retained.");
             var basementPlan=model.Plan!;
-            Change(model with {InterstoreyU=.6,Plan=basementPlan with {Walls=basementPlan.Walls.Select(w=>
+            Change(model with {InterstoreyU=.6,Rooms=model.Rooms.Select(r=>r with {
+                Exchange=new("Synthetic black enclosure",0,1,r.SetpointC+273.15,true),
+                SurfaceCharacteristics=[new("Synthetic","Fixture",.15,.012,.016,r.FinishM2KW,10,40,1,1,40)]}).ToArray(),Plan=basementPlan with {Walls=basementPlan.Walls.Select(w=>
                 w.AdjacentId==null?w with {Terrain=new(-2.6,-2.6)}:w).ToArray()}});
             await Calculate(false);
             if(heatLoads?.Storeys.Length!=2 || result?.Rooms.Length!=2)
@@ -604,6 +606,7 @@ internal sealed partial class Workspace
                     string coverage=value.CoverageFraction?.ToString("P1")??"–";
                     body.Children.Add(Box(Stack(6,T("Gemeinsame Deckung · "+coverage,15,Ink,true),
                         Data("Ziel inkl. Zuschlag",value.EmitterTargetW),
+                        Data("Korrektur aus oberem Geschoss",value.IncomingAdjustmentW),
                         Data("Bodenziel",value.FloorTargetW),Data("Bodenleistung",value.AvailableW),
                         Data("Boden angerechnet",value.FloorCreditedW),
                         Data("Rest für Heizkörper",value.RadiatorTargetW),
@@ -614,8 +617,9 @@ internal sealed partial class Workspace
                             $"{heating.RadiatorFlowM3S*3600000:N1} l/h "+(heating.RadiatorDropPa is double drop?$"· {drop/1000:N2} kPa ":"")+heating.Issue));
                 }
                 if(value.UnroutedM2>0)body.Children.Add(Note($"{value.UnroutedM2:N1} m² ohne zulässigen Kreis. "+
-                    (room.SurfaceCharacteristics!=null?"Kennlinie, Verlegeabstand, Bodenbelag, Temperaturen und Kreisgrenzen prüfen.":
-                    value.RoutingIssue!=null?"Breite und Lage der Zuleitungszone, Türen und Kreisgrenzen prüfen.":"Fläche oder Auslegungsgrenzen prüfen."),"#A63D20"));
+                    (room.SurfaceCharacteristics==null || room.Exchange==null?"Systemkennlinie und Oberflächenwerte im Raum ergänzen.":
+                    ActiveLevel.CircuitBoundary?.WaterReferencedWithInsulatedLeads!=true?"Einbaubedingungen ab Heizwasser prüfen und bestätigen.":
+                    "Wärmebedarf, Kennlinie, Oberflächengrenze, Temperatur und Leitungsweg prüfen."),"#A63D20"));
                 foreach(var loop in value.Runs)
                 {
                     double flow=loop.DesignFlowM3S*3600000;
@@ -624,9 +628,9 @@ internal sealed partial class Workspace
                         $"Heizfläche {loop.Coil.LengthM:N1} m · Anbindung {loop.LengthM-loop.Coil.LengthM:N1} m\n" +
                         $"{loop.UsefulW:N0} W nach oben · {loop.DownW:N0} W nach unten · Bodenmittel (Schätzung) {loop.SurfaceC:N1} °C"),
                         loop.SurfaceCalculation is {} thermal
-                            ?Note($"Systemkennlinie · {thermal.Case.Input.Characteristic.Assembly}\n{thermal.Case.Input.Characteristic.Source}\n"+
+                            ?Note($"{(thermal.Case.Mode==SurfaceCircuitMode.TargetUsefulPower?"Raumbedarf":"Fester Rücklauf")} · {thermal.Case.Input.Characteristic.Assembly}\n{thermal.Case.Input.Characteristic.Source}\n"+
                                 $"Log. Übertemperatur {thermal.Point.Water.ExcessK:N2} K · Rücklauf {thermal.Point.Water.ReturnK-273.15:N1} °C")
-                            :Note("Vereinfachte Leistungsabschätzung")),pad:11));
+                            :Note("Kein Betriebspunkt belegt")),pad:11));
                 }
             }
             return body;

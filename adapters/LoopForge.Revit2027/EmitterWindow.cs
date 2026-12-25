@@ -140,7 +140,7 @@ internal sealed class EmitterWindow:Window
             var snapshot=Project;
             study=await Task.Run(()=>BuildingCalculation.Design(BuildingCalculation.Calculate(snapshot),null));
             notice.Foreground=petrol;
-            notice.Text=BuildingCalculation.StatusLabel(study)+" · Vorplanung. Ohne Systemkennlinie ist die Bodenleistung eine Schätzung.";
+            notice.Text=BuildingCalculation.StatusLabel(study)+" · Vorplanung. Ohne Systemkennlinie bleibt die Bodenleistung offen.";
         }
         catch(Exception ex){notice.Foreground=Brushes.SaddleBrown;notice.Text=ex.Message+" Ohne Auslegung keine Leistungsprognose.";}
         ShowRoom();
@@ -226,7 +226,10 @@ internal sealed class EmitterWindow:Window
             Metric("FBH angerechnet",value.FloorCreditedW);Metric("Rest für Heizkörper",value.RadiatorTargetW);
             results.Children.Add(stats);
             results.Children.Add(Text($"FBH · Ziel {value.FloorTargetW:N0} W   /   verfügbar {value.AvailableW:N0} W   /   {value.Runs.Length} Kreise",14,true));
-            if(value.UnroutedM2>0)results.Children.Add(Text($"{value.UnroutedM2:N1} m² ohne zulässigen Kreis · Verlegung und Temperaturgrenzen prüfen."));
+            if(value.UnroutedM2>0)results.Children.Add(Text($"{value.UnroutedM2:N1} m² ohne zulässigen Kreis · "+
+                (Current.Exchange==null || Current.SurfaceCharacteristics==null
+                    ?"In Desktop Systemkennlinie, Oberflächenwerte und Einbaubedingungen ergänzen."
+                    :"Einbaubedingungen, Verlegung und Temperaturgrenzen prüfen.")));
             var balance=Text($"Nach Heizkörpern offen: {value.DeficitW:N0} W    ·    Kapazität über Ziel: {Math.Max(0,value.CombinedReserveW):N0} W",15,true);
             balance.Foreground=value.DeficitW>0?Brushes.Firebrick:petrol;results.Children.Add(balance);
         }
@@ -252,7 +255,7 @@ internal sealed class EmitterWindow:Window
             results.Children.Add(new Border{Child=box,Margin=new(0,5,8,0),Padding=new(9),BorderThickness=new(1),BorderBrush=Brushes.LightGray});
         }
         foreach(var loop in value?.Runs??[])
-            results.Children.Add(Text($"Kreis {loop.Id.Split('-').Last()}   ·   {loop.UsefulW:N0} W   ·   {loop.LengthM:N1} m   ·   {loop.DesignFlowM3S*3600000:N1} l/h   ·   {loop.PipeDropPa/1000:N2} kPa"));
+            results.Children.Add(Text($"Kreis {loop.Id.Split('-').Last()}   ·   {loop.UsefulW:N0} W   ·   Rücklauf {loop.SurfaceCalculation?.Point.Water.ReturnK-273.15:N1} °C   ·   {loop.LengthM:N1} m   ·   {loop.DesignFlowM3S*3600000:N1} l/h   ·   {loop.PipeDropPa/1000:N2} kPa"));
     }
 
     void Replace(RadiatorGroup[] groups)

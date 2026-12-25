@@ -204,22 +204,26 @@ public static partial class BuildingExport
             if(r.Input.ExternalLoad is {} load)
                 html.Append($"<p>Externe Auslegungsheizlast {load.Watts:N0} W · {Escape(load.Reference)}</p>");
             if(s.DesignAttempted)
-                html.Append($"<p>Bodenverlust angerechnet {r.FloorLossCreditW:N0} W · Raumbedarf {r.RoomDemandW:N0} W · Auslegungsziel {r.EmitterTargetW:N0} W · Zuschlag {r.Input.Heating?.ReserveFraction??0:P1} · Bodenziel {r.FloorTargetW:N0} W · Bodenleistung {r.AvailableW:N0} W · Heizkörperbeitrag {r.RadiatorContributionW:N0} W · Fehlleistung {r.DeficitW:N0} W</p>");
+                html.Append($"<p>Bodenverlust angerechnet {r.FloorLossCreditW:N0} W · Korrektur von oben {r.IncomingAdjustmentW:N0} W · Raumbedarf {r.RoomDemandW:N0} W · Auslegungsziel {r.EmitterTargetW:N0} W · Zuschlag {r.Input.Heating?.ReserveFraction??0:P1} · Bodenziel {r.FloorTargetW:N0} W · Bodenleistung {r.AvailableW:N0} W · Heizkörperbeitrag {r.RadiatorContributionW:N0} W · Fehlleistung {r.DeficitW:N0} W</p>");
             if(r.HeatingResult is {} combined)
                 html.Append($"<p>Bodenanteil {combined.FloorTargetW:N0} W · Boden angerechnet {combined.FloorCreditedW:N0} W · " +
                     $"Heizkörperbedarf {combined.RadiatorTargetW:N0} W · Heizkörper verfügbar {combined.RadiatorAvailableW?.ToString("N0")??"–"} W · " +
                     $"Fehlleistung {combined.UnmetW:N0} W · {Escape(combined.Issue??"")}</p>");
             foreach(var duty in r.HeatingResult?.Duties??[])
                 html.Append($"<p>{duty.Count} × {Escape(duty.Model)} · Kapazität {duty.CapacityW?.ToString("N0")??"–"} W · Auslegung {duty.LoadW?.ToString("N0")??"–"} W · Rücklauf {duty.ReturnC?.ToString("N1")??"–"} °C · {Escape(duty.Issue??"")}</p>");
+            if(r.Input.Exchange is {} exchange)
+                html.Append($"<p>UFH-006 · {Escape(exchange.Source)} · Konvektion {exchange.ConvectionWM2K:G} W/(m² K) · ε {exchange.Emissivity:G} · Strahlung {exchange.RadiantK-273.15:N1} °C</p>");
+            foreach(var gain in r.FromAbove)
+                html.Append($"<p>UFH-003 · {Escape(gain.FromStorey)} / {Escape(gain.Circuit)} · {gain.AreaM2:N2} m² · {gain.DownwardW:N1} W statt {gain.ReplacedW:N1} W</p>");
             if(r.RoutingIssue!=null)
-                html.Append(r.Input.SurfaceCharacteristics==null
-                    ? "<p class='bad'>Für Teile der vorgesehenen Fläche fehlt ein Kreispaar innerhalb der Trassen-, Längen- oder Druckgrenzen.</p>"
+                html.Append(r.Input.SurfaceCharacteristics==null || r.Input.Exchange==null
+                    ? "<p class='bad'>Systemkennlinie und Oberflächenwerte fehlen oder sind unvollständig.</p>"
                     : "<p class='bad'>Kennlinien, Verlegeabstände, Belagswiderstände, Temperaturen und Kreisgrenzen für unverlegte Teilflächen prüfen.</p>");
             html.Append("<div class='frame'><table><tr><th>Kreis</th><th>Abstand mm</th><th>Länge m</th><th>l/h</th><th>Rohrverlust kPa</th><th>Abgabe W</th><th>Nach unten W</th><th>Bodenmittel °C (Schätzung)</th><th>Leistungsmodell</th></tr>");
             foreach(var c in r.Runs)
             {
                 string method = c.SurfaceCalculation is {} thermal
-                    ? $"{Escape(thermal.Case.Input.Characteristic.Assembly)} · {Escape(thermal.Case.Input.Characteristic.Source)} · ΔT log {thermal.Point.Water.ExcessK:N2} K"
+                    ? $"{Escape(thermal.Case.Input.Characteristic.Assembly)} · {Escape(thermal.Case.Input.Characteristic.Source)} · Rücklauf {thermal.Point.Water.ReturnK-273.15:N2} °C · ΔT log {thermal.Point.Water.ExcessK:N2} K · {(thermal.Case.Mode==SurfaceCircuitMode.TargetUsefulPower?"Raumbedarf":"Fester Rücklauf")} · UFH-005 / UFH-006"
                     : "Vereinfachte Abschätzung";
                 html.Append($"<tr><th>{c.Id}</th><td>{c.Coil.SpacingM*1000:N0}</td><td>{c.LengthM:N1}</td><td>{c.DesignFlowM3S*3600000:N1}</td><td>{c.PipeDropPa/1000:N2}</td>" +
                     $"<td>{c.UsefulW:N0}</td><td>{c.DownW:N0}</td><td>{c.SurfaceC:N1}</td><td>{method}</td></tr>");
