@@ -9,3 +9,16 @@
 TestResults/
 
 /output/
+
+# Private supplier inputs, generated catalogs and project snapshots
+catalog-sources.json
+panel-grids.json
+panel-audit.json
+panels.json.gz
+records-*.jsonl.gz
+*.lpfg
+*.loopforge
+[Pp][Aa][Rr][Tt]*_*.zip
+[Pp]urmo*.zip
+*ETIM*.zip
+*VDI3805*.zip

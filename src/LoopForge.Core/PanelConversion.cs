@@ -5,6 +5,8 @@ namespace LoopForge.Core;
 // PRD-05. A published conversion grid is not a continuous manufacturer operating envelope.
 public sealed record PanelAudit(string Status,string Article)
 {
+    // Bound by the application from a local sidecar. Never embed grids in a project.
+    [JsonIgnore] public PanelGrid? LocalGrid { get; init; }
     [JsonIgnore] public string Note=>Status switch
     {
         "VDI"=>"VDI geprüft · KERMI Technik S. 162–163",
@@ -17,6 +19,10 @@ public sealed record PanelAudit(string Status,string Article)
         _=>"Abgleich fehlt"
     };
 }
+
+// RAD-001. Only explicitly listed points of the matching local revision are in scope.
+public readonly record struct PanelPoint(double SupplyC,double ReturnC,double RoomC);
+public sealed record PanelGrid(string Id,string Status,double ReferenceK,PanelPoint Rating,System.Collections.Immutable.ImmutableArray<PanelPoint> Points);
 
 public static class PanelConversion
 {
@@ -33,17 +39,6 @@ public static class PanelConversion
                 !string.IsNullOrWhiteSpace(panel.Audit.Article)=>Purmo,
         _=>null
     };
-
-    // RAD-001. Subset of explicit temperature triples in both conversion tables.
-    // No interpolation across unlisted supply, return or room temperatures.
-    public static bool Covers(string grid,double supply,double ret,double room)
-    {
-        if(grid is not (Kermi or Purmo))return false;
-        if(supply==75 && ret==65 && room==20)return true;
-        return room is 12 or 15 or 18 or 20 or 22 or 24 &&
-            (supply is 40 or 45 or 50 or 55 or 60 || grid==Purmo && supply==35) &&
-            ret is 30 or 35 or 40 or 45 or 50 or 55 && ret<supply;
-    }
 
     internal static bool Matches(PanelSource c,string? model,double? watts,double? excess,double? exponent,
         double? width,double? height,double? depth)=>c.Model==model && c.RatedWatts==watts &&

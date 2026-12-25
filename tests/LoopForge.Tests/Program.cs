@@ -805,19 +805,31 @@ internal static class Program
             Check(second.HeatingResult!.RadiatorDropPa==null);
         });
 
-        Test("PRD-05 RAD-001 Audited logarithmic points, reference factors and out-of-grid rejection", () =>
+        Test("PRD-05 RAD-001 Synthetic exact grid, local-only evidence and out-of-grid rejection", () =>
         {
-            // Independent rounded table checks at n=1.30, KERMI Technik p.163 and Purmo p.63.
             var example=new RadiatorSelection("Synthetic","Chart formula fixture",1000,50,1.30,null,null);
-            var x=example with {Grid=PanelConversion.Kermi};
-            var y=example with {Grid=PanelConversion.Purmo};
-            Near(1000/RoomHeatingDesign.Capacity(x,45,30,20)!.Value,4.25,.005);
-            Near(1000/RoomHeatingDesign.Capacity(x,45,30,24)!.Value,6.38,.005);
-            Near(1000/RoomHeatingDesign.Capacity(y,35,30,20)!.Value,6.14,.005);
-            Near(RoomHeatingDesign.Capacity(x,75,65,20)!.Value,1000,1e-10);
-            Check(RoomHeatingDesign.Capacity(x,35,30,20)==null);
-            Check(RoomHeatingDesign.Capacity(y,45,30,21)==null);
-            Check(RoomHeatingDesign.Capacity(x,30,45,20)==null && RoomHeatingDesign.Capacity(y,45,30,30)==null);
+            var grid=new PanelGrid("Synthetic","test",50,new(76,64,20),[new(52,36,20),new(54,36,20)]);
+            var x=example with {Grid=grid.Id};
+            // 32 and 16 K terminal differences give 16 / ln(2) K independently.
+            Near(RoomHeatingDesign.Capacity(x,52,36,20,grid)!.Value,
+                1000*Math.Pow(16/Math.Log(2)/50,1.30),1e-10);
+            Near(RoomHeatingDesign.Capacity(x,76,64,20,grid)!.Value,1000,1e-10);
+            Check(RoomHeatingDesign.Capacity(x,52,36,20)==null);
+            Check(RoomHeatingDesign.Capacity(x,52,36,20,grid with {Id="Other"})==null);
+            Check(RoomHeatingDesign.Capacity(x,53,36,20,grid)==null);
+            Check(RoomHeatingDesign.Capacity(x,52,36,21,grid)==null);
+            Check(RoomHeatingDesign.Capacity(x,36,52,20,grid)==null);
+            var audit=new PanelAudit("test","synthetic"){LocalGrid=grid};
+            var json=JsonSerializer.SerializeToUtf8Bytes(audit,EntryPoint.Json);
+            var fields=JsonDocument.Parse(json).RootElement;
+            Check(fields.EnumerateObject().Count()==2 && fields.GetProperty("article").GetString()=="synthetic");
+            Check(EntryPoint.Parse<PanelAudit>(json).LocalGrid==null);
+            try
+            {
+                EntryPoint.Parse<PanelAudit>(Encoding.UTF8.GetBytes("""{"status":"test","article":"x","localGrid":{}}"""));
+                throw new Exception("Embedded operating grid accepted");
+            }
+            catch(JsonException){}
             var manual=example with {MinimumExcessK=5,MaximumExcessK=60,Exponent=1};
             Near(RoomHeatingDesign.Capacity(manual,45,30,20)!.Value,350,1e-10);
             var suspect=new PanelSource("test","Purmo","Compact","Synthetic",1,.6,.1,1000,50,1.3,

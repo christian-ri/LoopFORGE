@@ -30,12 +30,12 @@ public static class RadiatorChoices
                 if(matchesOnly && PanelConversion.Grid(p)==null)continue;
                 var input=p.Select(count,false);
                 var curve=input.Resolve(0).Radiator;
-                yield return Make(input,curve,p.Label+" bei 75/65/20 °C");
+                yield return Make(input,curve,p.Label+" (Nennleistung)");
             }
         }
         Choice Make(EmitterInput input,RadiatorSelection? curve,string label)
         {
-            double? watts=curve==null?null:RoomHeatingDesign.Capacity(curve,project.FlowC,project.ReturnC,room.SetpointC)*count;
+            double? watts=curve==null?null:RoomHeatingDesign.Capacity(curve,project.FlowC,project.ReturnC,room.SetpointC,input.Catalog?.Audit?.LocalGrid)*count;
             return new(input with {Count=count},watts,(watts is double w?$"{w:N0} W gesamt":curve==null?input.Catalog?.Audit?.Note??"Bereich fehlt":"Betriebspunkt offen")+"   ·   "+label);
         }
         var options=Enumerate();

@@ -64,7 +64,7 @@ public static partial class Engine
     public static readonly JsonSerializerOptions Json = new()
     {
         PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
-        Converters = { new TimestampConverter(), new JsonStringEnumConverter(allowIntegerValues: false) },
+        Converters = { new LocalPanelAuditConverter(), new TimestampConverter(), new JsonStringEnumConverter(allowIntegerValues: false) },
         WriteIndented = true,
         UnmappedMemberHandling = JsonUnmappedMemberHandling.Disallow,
         AllowDuplicateProperties = false,

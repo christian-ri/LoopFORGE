@@ -7,9 +7,7 @@ namespace LoopForge.Application;
 // Search positional source records without loading the complete interchange archive into memory.
 public static class CatalogDocuments
 {
-    static string DirectoryPath=>Path.GetDirectoryName(Path.GetFullPath(
-        Environment.GetEnvironmentVariable("LOOPFORGE_PANEL_CATALOG")??
-        Path.Combine(PanelLibrary.Workspace??AppContext.BaseDirectory,"artifacts","catalog","panels.json.gz")))!;
+    static string DirectoryPath=>Path.GetDirectoryName(Path.GetFullPath(PanelLibrary.CatalogPath))!;
     public record Document(string Title,string File);
     public static Document[] List()
     {
