@@ -345,10 +345,18 @@ internal static class Program
             var room=new FloorRoom("R","Room",[outline],[outline],[],20,2.5,0,"Tile",.01,29,new(0,2));
             var seed=BuildingLayout.Default();
             var top=new BuildingStorey("U","Upper",StoreyKind.Upper,2.5,2.5){Draft=new([room],[],null,new(0,2),null)};
+            // UFH-009: the lower room has only ground loss before ventilation.
+            // Full planned coverage leaves zero useful target, so no loop can be credited.
             var project=BuildingFloor.Empty("Separate manifolds") with {Rooms=[room],Layout=seed with {Levels=[..seed.Levels,top]}};
+            var idle=BuildingFloor.DesignStorey(BuildingHeatLoad.Calculate(project),BuildingLayout.GroundId);
+            Check(idle.Network==null && idle.Rooms.Single().Runs.Length==0);
+            Near(idle.Rooms.Single().FloorLossCreditW,0,1e-8);
+            // Give the lower storey a separate synthetic 40 m³ × 0.5/h × 30 K air load.
+            project=project with {Rooms=[room with {AirChangesPerHour=.5}]};
             var loads=BuildingHeatLoad.Calculate(project);
             var lowest=BuildingFloor.DesignStorey(loads,BuildingLayout.GroundId);
             Check(lowest.Network!=null && lowest.StoreyId==BuildingLayout.GroundId);
+            Near(lowest.Rooms.Single().RoomDemandW,204,1e-8);
             try
             {
                 BuildingFloor.DesignStorey(loads,"U");
@@ -635,6 +643,33 @@ internal static class Program
             Near(design.RoomDemandW,design.DesignLoadW-design.Loss.GroundW,1e-8);
         });
 
+        Test("UFH-009 Unrouted floor area retains its transmission loss", () =>
+        {
+            var area=new PlanBox(0,0,4,3);
+            var room=new FloorRoom("R","Room",[area],[area],[],20,2.5,.5,"Tile",.01,20,area.Center);
+            var input=BuildingFloor.Empty("Synthetic") with {Rooms=[room]};
+            var failed=BuildingFloor.Calculate(input).Rooms.Single();
+            Near(failed.UnroutedM2,12,1e-8);
+            Near(failed.FloorLossCreditW,0,1e-8);
+            Near(failed.RoomDemandW,failed.DesignLoadW,1e-8);
+        });
+
+        Test("UFH-009 THM-002 Zero demand disables emitters without discarding installed capacity", () =>
+        {
+            var area=new PlanBox(0,0,4,3);
+            var room=new FloorRoom("R","Room",[area],[area],[],20,2.5,.5,"Tile",.01,29,area.Center)
+            {
+                ExternalLoad=new(0,"Synthetic"),
+                Heating=new(.5,new("Demo","Synthetic",500,50,1,5,60,1e12)){Layout=new(1,false,1,.6,.1)}
+            };
+            var design=BuildingFloor.Calculate(BuildingFloor.Empty("Synthetic") with {Rooms=[room],FlowC=45,ReturnC=35});
+            var row=design.Rooms.Single();
+            Check(row.CoverageFraction==null && row.Runs.Length==0 && design.Network==null);
+            var duty=row.HeatingResult!.Duties.Single();
+            Near(duty.CapacityW!.Value,200,1e-8);
+            Check(duty.LoadW==0 && duty.FlowM3S==0 && duty.DropPa==0 && duty.ReturnC==null);
+        });
+
         Test("THM-002 Oversized radiator flow follows the room demand", () =>
         {
             var area=new PlanBox(0,0,4,3);
@@ -654,6 +689,14 @@ internal static class Program
             Near(duty.ReturnC!.Value,25,1e-8);
             Near(duty.LoadW!.Value,150,1e-8);
             Near(duty.FlowM3S!.Value,150/(input.Fluid.DensityKgM3*input.Fluid.HeatCapacityJKgK*20),1e-12);
+            var project=input with {Rooms=[room],Fluid=water,
+                Distribution=new("Synthetic",2000,0,1e12,500,.001,.02,0,0,0,0,[new("A",.09)],[])};
+            var network=TwoPipe.Compile(BuildingFloor.Calculate(project),
+                new Dictionary<string,LeadPair>{{"R-HK01",new(1,1)}});
+            var demand=network.Links.OfType<Emitter>().Single().Design!;
+            Near(demand.LoadW,150,1e-8);
+            Near(demand.DeltaK,20,1e-8);
+            Near(Hydraulics.DesignFlow(water,demand),1.875e-6,1e-12);
         });
 
         Test("BIM-10 LOAD-001 BIM import retains evidence and proposes one unambiguous glazed wall", () =>
@@ -842,7 +885,15 @@ internal static class Program
             Near(result.RadiatorContributionW,450,1e-8);
             Near(result.CombinedReserveW,150,1e-8);
             Near(result.HeatingResult!.RadiatorAvailableW!.Value,600,1e-8);
-            Near(result.HeatingResult.RadiatorFlowM3S!.Value,600d/40000000,1e-12);
+            // RAD-002, THM-002: 450 W split 1:2. Both linear curves need 15 K mean
+            // excess, hence 25 °C return and 20 K spread at 45 °C supply.
+            Near(result.HeatingResult.RadiatorFlowM3S!.Value,5.625e-6,1e-12);
+            var duties=result.HeatingResult.Duties;
+            Near(duties[0].LoadW!.Value,150,1e-8);
+            Near(duties[1].LoadW!.Value,300,1e-8);
+            Near(duties[0].FlowM3S!.Value,1.875e-6,1e-12);
+            Near(duties[1].FlowM3S!.Value,3.75e-6,1e-12);
+            Near(duties[1].DropPa!.Value,14.0625,1e-8);
             Near(RadiatorChoices.Required(result,extra.Id),250,1e-8);
             var options=RadiatorChoices.Options(copy,room,"Synthetic",1,250,true).ToArray();
             Check(options.Length==1 && options[0].Input.Product=="Synthetic B");
@@ -850,7 +901,8 @@ internal static class Program
             Check(branches.Single(b=>b.Id=="R-HK01").Header=="HK");
             var b=branches.Single(b=>b.Id=="R-"+extra.Id+"01");
             Check(b.Header==null && b.Layout!.WidthM==2);
-            Near(b.Watts,400,1e-8);
+            Near(b.Watts,300,1e-8);
+            Near(b.ReturnC!.Value,25,1e-8);
             var lower=RoomHeatingDesign.Evaluate(copy with {FlowC=35,ReturnC=25},row);
             Near(lower.RadiatorAvailableW!.Value,300,1e-8);
             Near(lower.UnmetW,150,1e-8);

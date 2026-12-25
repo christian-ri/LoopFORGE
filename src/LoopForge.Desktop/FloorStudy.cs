@@ -579,7 +579,7 @@ internal sealed partial class Workspace
             {
                 var duty=routed?value.HeatingResult?.Duties.SingleOrDefault(x=>x.Id==group.Id):null;
                 body.Children.Add(Box(Stack(4,T($"{group.Input.Count} × {group.Input.Product??"Heizkörper"}",13,Ink,true),
-                    Note((group.Input.ViaHeader?"Verteiler":"Direkt")+" · "+(duty?.CapacityW is double watts?$"{watts:N0} W":"Leistung offen")),
+                    Note((group.Input.ViaHeader?"Verteiler":"Direkt")+" · "+(duty?.CapacityW is double watts?$"Kapazität {watts:N0} W · Auslegung {duty.LoadW:N0} W · Rücklauf {duty.ReturnC?.ToString("N1")??"–"} °C":"Leistung offen")),
                     ButtonFor("Position bearbeiten",async()=>await Try(()=>EditRoomHeating(group)))),pad:9));
             }
             body.Children.Add(ButtonFor("+ Heizkörper hinzufügen",async()=>await Try(()=>EditRoomHeating(null))));
@@ -597,7 +597,7 @@ internal sealed partial class Workspace
                     loss.ExposedFloorW!=0?Data("Boden gegen Außenluft",loss.ExposedFloorW):new Panel(),
                     loss.SoilWallW!=0?Data("Erdberührte Wände",loss.SoilWallW):new Panel(),
                     Data("Unbeheizte Räume",loss.UnheatedW),Data("Nachbarräume",loss.AdjacentW),Data("Lüftung",loss.AirW),Data("Wärmebrücken",loss.BridgeW),Data("Aufheizung",loss.PickupW),Data("Heizlastabschätzung",loss.LoadW),
-                    routed?Note($"Raumziel {value.DesignLoadW:N0} W"):Note("Heizflächen noch offen.")),"#EDF5F8",11,false));
+                    routed?Note($"Bodenverlust angerechnet {value.FloorLossCreditW:N0} W · Raumbedarf {value.RoomDemandW:N0} W"):Note("Heizflächen noch offen.")),"#EDF5F8",11,false));
                 if(room.ExternalLoad is {} external)body.Children.Add(Note($"Für die Kreisauslegung sind {external.Watts:N0} W angesetzt · {external.Reference}"));
                 if(routed)
                 {

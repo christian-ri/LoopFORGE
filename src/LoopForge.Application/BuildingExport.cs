@@ -175,12 +175,12 @@ public static partial class BuildingExport
         html.Append($"<h2>Schnellübersicht · {BuildingCalculation.StatusLabel(s)}</h2><p>{s.Rooms.Sum(r=>r.AreaM2):N1} m² · {s.Rooms.Sum(r=>r.DesignLoadW):N0} W Heizlast · " +
             $"{s.Rooms.Sum(r=>r.Runs.Length)} Kreise · {s.Rooms.Sum(r=>r.Runs.Sum(c=>c.LengthM)):N1} m Rohr · " +
             $"{s.Rooms.Count(r=>r.CombinedReserveW<0)} Räume mit Unterdeckung</p>");
-        html.Append("<div class='frame'><table><thead><tr><th>Raum</th><th>Soll °C</th><th>Heizlast W</th><th>Gesamtleistung W</th><th>Reserve W</th><th>Deckung</th><th>Kreise</th></tr></thead><tbody>");
+        html.Append("<div class='frame'><table><thead><tr><th>Raum</th><th>Soll °C</th><th>Heizlast W</th><th>Raumbedarf W</th><th>Kapazität W</th><th>Reserve W</th><th>Deckung</th><th>Kreise</th></tr></thead><tbody>");
         foreach (var r in s.Rooms)
         {
             double coverage=r.CoverageFraction??0;
-            string bar=r.DesignLoadW<=0?"–":$"<meter min='0' max='1' value='{N(Math.Min(1,coverage))}' aria-label='Deckung'></meter> {coverage:P0}";
-            html.Append($"<tr><th><a href='#{Escape(r.Input.Id)}'>{Escape(r.Input.Name)}</a></th><td>{r.Input.SetpointC:N1}</td><td>{r.DesignLoadW:N0}</td><td>{r.CombinedCapacityW:N0}</td>" +
+            string bar=r.CoverageFraction==null?"–":$"<meter min='0' max='1' value='{N(Math.Min(1,coverage))}' aria-label='Deckung'></meter> {coverage:P0}";
+            html.Append($"<tr><th><a href='#{Escape(r.Input.Id)}'>{Escape(r.Input.Name)}</a></th><td>{r.Input.SetpointC:N1}</td><td>{r.DesignLoadW:N0}</td><td>{r.RoomDemandW:N0}</td><td>{r.CombinedCapacityW:N0}</td>" +
                 $"<td class='{(r.CombinedReserveW<0?"bad":"")}'>{r.CombinedReserveW:+0;-0;0}</td><td>{bar}</td><td>{r.Runs.Length}</td></tr>");
         }
         html.Append("</tbody></table></div><h2>Grundriss</h2>").Append(PlanSvg(s,drawing));
@@ -204,13 +204,13 @@ public static partial class BuildingExport
             if(r.Input.ExternalLoad is {} load)
                 html.Append($"<p>Externe Auslegungsheizlast {load.Watts:N0} W · {Escape(load.Reference)}</p>");
             if(s.DesignAttempted)
-                html.Append($"<p>Auslegungsziel {r.EmitterTargetW:N0} W · Zuschlag {r.Input.Heating?.ReserveFraction??0:P1} · Bodenziel {r.FloorTargetW:N0} W · Bodenleistung {r.AvailableW:N0} W · Heizkörperbeitrag {r.RadiatorContributionW:N0} W · Fehlleistung {r.DeficitW:N0} W</p>");
+                html.Append($"<p>Bodenverlust angerechnet {r.FloorLossCreditW:N0} W · Raumbedarf {r.RoomDemandW:N0} W · Auslegungsziel {r.EmitterTargetW:N0} W · Zuschlag {r.Input.Heating?.ReserveFraction??0:P1} · Bodenziel {r.FloorTargetW:N0} W · Bodenleistung {r.AvailableW:N0} W · Heizkörperbeitrag {r.RadiatorContributionW:N0} W · Fehlleistung {r.DeficitW:N0} W</p>");
             if(r.HeatingResult is {} combined)
                 html.Append($"<p>Bodenanteil {combined.FloorTargetW:N0} W · Boden angerechnet {combined.FloorCreditedW:N0} W · " +
                     $"Heizkörperbedarf {combined.RadiatorTargetW:N0} W · Heizkörper verfügbar {combined.RadiatorAvailableW?.ToString("N0")??"–"} W · " +
                     $"Fehlleistung {combined.UnmetW:N0} W · {Escape(combined.Issue??"")}</p>");
             foreach(var duty in r.HeatingResult?.Duties??[])
-                html.Append($"<p>{duty.Count} × {Escape(duty.Model)} · {duty.CapacityW?.ToString("N0")??"–"} W · {Escape(duty.Issue??"")}</p>");
+                html.Append($"<p>{duty.Count} × {Escape(duty.Model)} · Kapazität {duty.CapacityW?.ToString("N0")??"–"} W · Auslegung {duty.LoadW?.ToString("N0")??"–"} W · Rücklauf {duty.ReturnC?.ToString("N1")??"–"} °C · {Escape(duty.Issue??"")}</p>");
             if(r.RoutingIssue!=null)
                 html.Append(r.Input.SurfaceCharacteristics==null
                     ? "<p class='bad'>Für Teile der vorgesehenen Fläche fehlt ein Kreispaar innerhalb der Trassen-, Längen- oder Druckgrenzen.</p>"

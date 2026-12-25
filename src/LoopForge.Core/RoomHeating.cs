@@ -151,6 +151,13 @@ public static class RoomHeatingDesign
                 duties.Add(new(group.Id,model,input.Count,null,null,null,product.Grid==null?"Betriebspunkt liegt außerhalb der angegebenen Kennlinie.":"Temperaturkombination nicht im geprüften Herstellerraster."));
                 continue;
             }
+            // UFH-009, THM-002: at rest there is no water-side duty or defined outlet temperature.
+            if(remaining==0)
+            {
+                duties.Add(new(group.Id,model,input.Count,watts*input.Count,0,
+                    product.ResistancePaS2M6.HasValue?0:null,null){LoadW=0});
+                continue;
+            }
             // THM-002, HYD-009: flow follows the share of the room demand, not the installed capacity.
             double unit=total>0?watts*Math.Min(1,remaining/total):0;
             double? ret=ReturnFor(product,building.FlowC,room.Input.SetpointC,unit);
