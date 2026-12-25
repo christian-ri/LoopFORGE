@@ -57,6 +57,8 @@ public record FloorRoom(string Id, string Name, PlanBox[] Outline, PlanBox[] Hea
     public RoomHeating? Heating { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SurfaceCharacteristic[]? SurfaceCharacteristics { get; init; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public FloorExchange? Exchange {get;init;}
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool AllowApproximateEnvelope { get; init; }
 }
@@ -109,6 +111,8 @@ public record RoomLoss(double WallW, double OpeningsW, double RoofW, double Grou
     public double PickupW { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public double UnheatedW { get; init; }
+    public double FreeFloorWM2 {get;init;}
+    public LowerContact[] LowerContacts {get;init;}=[];
     [JsonIgnore]
     public double TransmissionW => WallW + OpeningsW + RoofW + GroundW + ExposedFloorW + SoilWallW + BridgeW + UnheatedW;
     public double LoadW => Math.Max(0, TransmissionW + AdjacentW + AirW + PickupW);
@@ -134,9 +138,12 @@ public record RoomFloor(FloorRoom Input, [property:JsonIgnore] RoomLoss Loss, Fl
     // UFH-009: the loss through the heated floor is carried by the circuit's downward heat, not by room output.
     // Supplied external loads have no breakdown and stay unchanged.
     public double HeatedFloorFraction { get; init; }
+    public double? PlannedFloorLossW {get;init;}
+    public FloorTransfer[] FromAbove {get;init;}=[];
+    public double IncomingAdjustmentW=>Input.ExternalLoad!=null?0:FromAbove.Sum(x=>x.DownwardW-x.ReplacedW);
     public double FloorLossCreditW => Input.ExternalLoad!=null || Input.Heating is {FloorShare:0} ? 0 :
-        Math.Max(0,Loss.GroundW+Loss.ExposedFloorW)*HeatedFloorFraction;
-    public double RoomDemandW => Math.Max(0,DesignLoadW-FloorLossCreditW);
+        PlannedFloorLossW??(Math.Max(0,Loss.GroundW+Loss.ExposedFloorW)*HeatedFloorFraction);
+    public double RoomDemandW => Math.Max(0,DesignLoadW-FloorLossCreditW-IncomingAdjustmentW);
     public double EmitterTargetW => RoomHeatingDesign.Target(RoomDemandW,Input.Heating);
     public double RadiatorTargetW => EmitterTargetW-FloorCreditedW;
     public double FloorTargetW => EmitterTargetW*(Input.Heating?.FloorShare??1);
@@ -171,7 +178,7 @@ public static class BuildingFloor
     static bool Temperature(double x) => x is >= -60 and <= 80;
     const double PipeBore = .012, PipeOutside = .016, Roughness = .000007, BendLoss = .45;
     public const double PanelOuterDiameterM = PipeOutside;
-    const double Clearance = .065, BendRadius = .06, Film = .105, LeadK = 3;
+    const double Clearance = .065, BendRadius = .06, LeadK = 3;
 
     public static FloorBuilding Empty(string name) => new(1, name, "Manual geometry and editable study assumptions.", [], [],
         new("Masonry with exterior insulation", .17, [new("Masonry", .20, .60), new("Mineral wool", .12, .036)]),
@@ -209,6 +216,7 @@ public static class BuildingFloor
             foreach(var space in new[]{room.Below,room.Above})
                 if(space!=null && (!Temperature(space.TemperatureC) || string.IsNullOrWhiteSpace(space.Reference)))
                     throw new InvalidDataException($"„{room.Name}“ · Temperatur und Quelle für unbeheizten Nachbarraum ergänzen.");
+            room.Exchange?.Validate();
             RoomHeatingDesign.Validate(room.Heating);
             if (room.SurfaceCharacteristics is {} curves)
             {
@@ -275,6 +283,8 @@ public static class BuildingFloor
             adjacent+verticalW,.34*flow*outdoor)
         {
             BridgeW=(inputs?.BridgeWK ?? 0)*outdoor, PickupW=inputs?.PickupW ?? 0,
+            FreeFloorWM2=r.Below is {} buffer?(r.SetpointC-buffer.TemperatureC)/b.Ground.Resistance:
+                groundM2>0?(r.SetpointC-b.GroundC)/b.Ground.Resistance:exposedM2>0?(b.ExposedFloorU??0)*outdoor:0,
             UnheatedW=unheated, SoilWallW=soil, ExposedFloorW=exposedM2*(b.ExposedFloorU??0)*outdoor
         };
         if (!double.IsFinite(loss.LoadW))
@@ -292,6 +302,7 @@ public static class BuildingFloor
 
     static FloorRun? Pick(FloorBuilding b,FloorRoom r,PlanPiece piece,double requiredW,LeadRouting? routing,CircuitDownwardBoundary? boundary)
     {
+        if(r.Exchange is not {} exchange || boundary is not {WaterReferencedWithInsulatedLeads:true})return null;
         var box=piece.Area;
         var options = new List<(FloorRun Run,Action? Reserve)>();
         var pitches=piece.MaxPitchM is double cap?b.PitchM.Append(cap).Where(p=>p<=cap):b.PitchM;
@@ -302,9 +313,9 @@ public static class BuildingFloor
                 Math.Abs(c.CoverM2KW - r.FinishM2KW) <= 1e-9 &&
                 Math.Abs(c.PipeInsideM - PipeBore) <= 1e-9 && Math.Abs(c.PipeOutsideM - PipeOutside) <= 1e-9);
             double supplyK = b.FlowC + 273.15, returnK = b.ReturnC + 273.15;
-            double roomK = r.SetpointC + 273.15, belowK = (boundary?.TemperatureC ?? b.GroundC) + 273.15;
-            if (r.SurfaceCharacteristics != null &&
-                (curve == null || !SurfaceCircuit.Covers(curve, supplyK, returnK, roomK, belowK))) continue;
+            double roomK = r.SetpointC + 273.15, belowK = boundary.TemperatureC + 273.15;
+            if(curve==null || supplyK<=Math.Max(roomK,belowK))continue;
+            if(exchange.FixedReturn && !SurfaceCircuit.Covers(curve,supplyK,returnK,roomK,belowK))continue;
 
             var panel = new FloorInput(1,r.Id,b.Origin,box.Width,box.Height,Clearance,BendRadius,pitch,pitch,[pitch],
                 PipeBore,PipeOutside,Roughness,BendLoss,1,b.FlowC-b.ReturnC,1e9,b.Fluid);
@@ -337,31 +348,21 @@ public static class BuildingFloor
                 if (length > b.MaxLengthM) continue;
                 double k = LeadMinor(supply,pair!=null)+LeadMinor(ret,pair!=null)+coil.Segments.Count(s=>s.RadiusM>0)*BendLoss;
                 var pipe = new Pipe("trial","a","b",length,PipeBore,Roughness,k);
-                double watts, down, flow, drop;
-                SurfaceCircuitReport? report = null;
-                if (curve != null)
-                {
-                    var input = new SurfaceCircuitInput(curve, box.Area, supplyK, roomK, belowK,
-                        boundary!.ResistanceM2KW, boundary.Source, pipe, b.Fluid);
-                    var point = SurfaceCircuit.Solve(input, SurfaceCircuitMode.ReturnTemperature, returnK);
-                    watts = point.Water.UsefulW;
-                    down = point.Water.DownwardW;
-                    flow = point.SupplyFlowM3S;
-                    drop = point.TotalDropPa;
-                    report = new(new(input, SurfaceCircuitMode.ReturnTemperature, returnK), point);
-                }
-                else
-                {
-                    // Legacy area-average screening resistance with a synthetic spacing factor.
-                    double mean = (b.FlowC + b.ReturnC) / 2;
-                    double resistance = Film + r.FinishM2KW + .065 + .35 * pitch;
-                    watts = Math.Max(0, (mean - r.SetpointC) / resistance) * box.Area;
-                    down = Math.Max(0, mean - (boundary?.TemperatureC ?? b.GroundC)) * box.Area /
-                        (boundary?.ResistanceM2KW ?? b.Ground.Resistance);
-                    flow = Hydraulics.DesignFlow(b.Fluid, new(watts + down, b.FlowC - b.ReturnC));
-                    drop = Hydraulics.PipeLoss(b.Fluid, pipe, flow).DropPa;
-                }
-                double surface = r.SetpointC + watts / box.Area * Film;
+                // UFH-001..006, THM-001/002. The room fixes useful duty unless a
+                // fixed-return capacity study was explicitly requested.
+                var input=new SurfaceCircuitInput(curve,box.Area,supplyK,roomK,belowK,
+                    boundary.ResistanceM2KW,boundary.Source,pipe,b.Fluid);
+                var mode=exchange.FixedReturn?SurfaceCircuitMode.ReturnTemperature:SurfaceCircuitMode.TargetUsefulPower;
+                double target=exchange.FixedReturn?returnK:requiredW;
+                SurfaceCircuitPoint point;
+                try {point=SurfaceCircuit.Solve(input,mode,target);}
+                catch(EngineeringException ex) when(ex.Issue.Status==Status.INFEASIBLE){continue;}
+                var report=new SurfaceCircuitReport(new(input,mode,target),point);
+                double watts=point.Water.UsefulW,down=point.Water.DownwardW;
+                double flow=point.SupplyFlowM3S,drop=point.TotalDropPa;
+                if(exchange.MeanSurfaceK(watts/box.Area,roomK,Math.Min(supplyK,r.SurfaceLimitC+273.15))
+                    is not double surfaceK)continue;
+                double surface=surfaceK-273.15;
                 if (flow > 0 && watts > 0 && surface <= r.SurfaceLimitC && drop <= b.MaxDropKPa * 1000)
                     options.Add((new("",r.Id,box,coil,supply,ret,length,flow,drop,watts,down,surface)
                         { CorridorRouted=pair!=null, SurfaceCalculation=report },pair?.Reserve));
@@ -419,10 +420,17 @@ public static class BuildingFloor
         RequireRouteGeometry(plan);
         plan=plan with {CircuitObjective=objective??loads.Input.CircuitObjective};
         var losses=scoped.Study.Rooms.ToDictionary(r=>r.Input.Id,r=>r.Loss);
-        var study=CalculatePlan(plan,true,losses,boundary);
+        // UFH-003/009: solve contributing floors top down from the same immutable revision.
+        FloorTransfer[] incoming=[];
+        var next=loads.Storeys.ElementAtOrDefault(Array.IndexOf(loads.Storeys,scoped)+1);
+        if(next!=null && next.Study.Rooms.Any(r=>r.Loss.LowerContacts.Length>0 &&
+            r.Input.Exchange!=null && r.Input.SurfaceCharacteristics!=null && r.Input.Heating is not {FloorShare:0}) &&
+            loads.Input.Layout?.Levels.Single(l=>l.Id==next.Id).CircuitBoundary?.WaterReferencedWithInsulatedLeads==true)
+            incoming=FloorAccounting.Transfers(DesignStorey(loads,next.Id)).ToArray();
+        var study=CalculatePlan(plan,true,losses,boundary,incoming);
         var warnings=scoped.Study.Rooms.ToDictionary(r=>r.Input.Id,r=>r.EnvelopeWarning);
         study=study with { Rooms=study.Rooms.Select(r=>r with {EnvelopeWarning=warnings[r.Input.Id]}).ToArray() };
-        return study with {StoreyId=id,DownwardBoundary=boundary??new(plan.GroundC,plan.Ground.Resistance,"Projektansatz Boden gegen Erdreich")};
+        return study with {StoreyId=id,DownwardBoundary=boundary};
     }
 
     public static BuildingFloorResult Preview(FloorBuilding level)
@@ -437,13 +445,14 @@ public static class BuildingFloor
     }
 
     static BuildingFloorResult CalculatePlan(FloorBuilding building,bool route,
-        IReadOnlyDictionary<string,RoomLoss>? screened=null,CircuitDownwardBoundary? boundary=null)
+        IReadOnlyDictionary<string,RoomLoss>? screened=null,CircuitDownwardBoundary? boundary=null,
+        FloorTransfer[]? incoming=null)
     {
         Check(building);
         if (route && boundary == null && building.Rooms.Any(r=>r.Below!=null && r.Heating is not { FloorShare:0 }))
             throw new InvalidDataException("Für Heizflächen über unbeheizten Räumen unter „Einbaubedingungen“ die Randbedingungen der Heizfläche angeben.");
         if (route && boundary == null && building.Rooms.Any(r => r.SurfaceCharacteristics != null && r.Heating is not { FloorShare: 0 }))
-            throw new InvalidDataException("Für die Systemkennlinie unter „Einbaubedingungen“ Temperatur, Widerstand ab Heizrohrebene und Quelle erfassen.");
+            throw new InvalidDataException("Für die Systemkennlinie unter „Einbaubedingungen“ Temperatur, effektiven Widerstand ab Heizwasser und Quelle erfassen.");
         var rooms = new List<RoomFloor>();
         var routing=route&&building.Plan?.Zones.Any(z=>z.Kind==FloorZoneKind.Corridor)==true?new LeadRouting(building):null;
         // Keep the placement order deterministic and give rooms with the longest access route the first lanes.
@@ -457,11 +466,23 @@ public static class BuildingFloor
             var areas=BuildingGeometry.HeatingPieces(building,room);
             double active=areas.Sum(p=>p.Area.Area);
             double heated=HeatedFraction(building,room);
-            double designLoad=new RoomFloor(room,loss,[],0){HeatedFloorFraction=heated}.FloorTargetW;
+            var fromAbove=incoming?.Where(x=>x.ToRoom==room.Id).ToArray()??[];
+            double planned=FloorAccounting.Credit(loss,areas.Select(p=>p.Area));
+            double designLoad=new RoomFloor(room,loss,[],0){PlannedFloorLossW=planned,FromAbove=fromAbove}.FloorTargetW;
+            bool incomplete=room.SurfaceCharacteristics==null || room.Exchange==null ||
+                boundary is not {WaterReferencedWithInsulatedLeads:true};
             void Place(PlanPiece piece,int level)
             {
                 var box=piece.Area;
-                var pick = Pick(building,room,piece,designLoad * box.Area / active,routing,boundary);
+                if(incomplete){unrouted.Add(box);return;}
+                var contacts=loss.LowerContacts.Where(x=>x.Area(box)>0).ToArray();
+                var temperatures=contacts.Select(x=>x.RoomC).Distinct().ToList();
+                if(contacts.Length==0 || box.Area-contacts.Sum(x=>x.Area(box))>1e-8)
+                    temperatures.Add(room.Below?.TemperatureC??boundary!.TemperatureC);
+                // One receiving temperature per panel. Split across a discontinuity or report it.
+                var pick=temperatures.Distinct().Count()==1
+                    ?Pick(building,room,piece,designLoad*box.Area/active,routing,
+                        boundary! with {TemperatureC=temperatures[0]}):null;
                 if (pick != null)
                 {
                     string id = $"{room.Id}-{circuits.Count+1:D2}";
@@ -475,7 +496,7 @@ public static class BuildingFloor
                     return;
                 }
                 if (level == 3 || Math.Max(box.Width,box.Height) < 1.8 ||
-                    (building.FlowC+building.ReturnC)/2 <= room.SetpointC) { unrouted.Add(box); return; }
+                    building.FlowC <= room.SetpointC) { unrouted.Add(box); return; }
                 if (box.Width >= box.Height)
                 {
                     Place(piece with { Area=box with { Width=box.Width/2 } },level+1);
@@ -490,12 +511,13 @@ public static class BuildingFloor
             if(route && designLoad>0)
                 foreach(var area in areas.OrderByDescending(a=>a.Area.Area))Place(area,0);
             var result=new RoomFloor(room,loss,[..circuits],unrouted.Sum(a=>a.Area)) {
+                PlannedFloorLossW=route?FloorAccounting.Credit(loss,circuits.Select(run=>run.Panel)):planned,
+                FromAbove=fromAbove,
                 // UFH-009: only installed panels can carry downward losses after routing.
                 HeatedFloorFraction=route ? Math.Min(1,circuits.Sum(run=>run.Panel.Area)/room.FloorAreaM2) : heated,
-                RoutingIssue=unrouted.Count>0 && room.SurfaceCharacteristics!=null
-                    ? "No route with a matching characteristic and valid temperatures within the configured geometry and circuit limits."
-                    : unrouted.Count>0 && routing!=null
-                    ? "No compliant pair of supply and return lanes or circuit within the configured limits." : null,
+                RoutingIssue=unrouted.Count==0?null:incomplete
+                    ?"UFH-002/003/006: missing characteristic, water boundary or surface exchange data."
+                    :"UFH-005/010: no qualified operating point or route within the configured limits.",
                 UnroutedAreas=[..unrouted]
             };
             rooms.Add(room.Heating==null?result:result with {HeatingResult=RoomHeatingDesign.Evaluate(building,result)});

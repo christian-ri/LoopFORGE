@@ -2,9 +2,55 @@
   "schemaVersion": 1,
   "name": "Bungalow · Fußbodenheizung",
   "origin": "Manuell vektorisierter Maßplan · 13,662 × 10,026 m. Nutzungen und Bauteilwerte teils angenommen.",
+  "layout": {
+    "levels": [
+      {
+        "id": "EG",
+        "name": "Erdgeschoss",
+        "kind": "Ground",
+        "baseM": 0,
+        "heightM": 2.5,
+        "circuitBoundary": {
+          "temperatureC": 8,
+          "resistanceM2KW": 1,
+          "source": "Synthetic UFH-10 effective water path",
+          "waterReferencedWithInsulatedLeads": true
+        }
+      }
+    ],
+    "roof": {
+      "kind": "Flat",
+      "pitchDegrees": 0,
+      "kneeWallM": 0,
+      "dormers": 0
+    },
+    "chainElevations": true
+  },
   "rooms": [
     {
       "id": "W",
+      "exchange": {
+        "source": "Synthetic black surface in an isothermal radiant enclosure, convection omitted",
+        "fixedReturn": true,
+        "convectionWM2K": 0,
+        "emissivity": 1,
+        "radiantK": 294.15
+      },
+      "surfaceCharacteristics": [
+        {
+          "source": "Synthetic UFH-10 regression fixture, no product rating",
+          "assembly": "Reference panel",
+          "pitchM": 0.15,
+          "pipeInsideM": 0.012,
+          "pipeOutsideM": 0.016,
+          "coverM2KW": 0.06,
+          "referenceExcessK": 10,
+          "referenceFluxWM2": 40,
+          "exponent": 1,
+          "minExcessK": 1,
+          "maxExcessK": 40
+        }
+      ],
       "allowApproximateEnvelope": true,
       "name": "Wohnen / Essen / Küche",
       "outline": [
@@ -248,6 +294,27 @@
     },
     {
       "id": "SZ",
+      "exchange": {
+        "source": "Synthetic black surface in an isothermal radiant enclosure, convection omitted",
+        "convectionWM2K": 0,
+        "emissivity": 1,
+        "radiantK": 292.15
+      },
+      "surfaceCharacteristics": [
+        {
+          "source": "Synthetic UFH-10 regression fixture, no product rating",
+          "assembly": "Reference panel",
+          "pitchM": 0.15,
+          "pipeInsideM": 0.012,
+          "pipeOutsideM": 0.016,
+          "coverM2KW": 0.085,
+          "referenceExcessK": 10,
+          "referenceFluxWM2": 40,
+          "exponent": 1,
+          "minExcessK": 1,
+          "maxExcessK": 40
+        }
+      ],
       "allowApproximateEnvelope": true,
       "name": "Schlafen",
       "outline": [
@@ -329,6 +396,27 @@
     },
     {
       "id": "N",
+      "exchange": {
+        "source": "Synthetic black surface in an isothermal radiant enclosure, convection omitted",
+        "convectionWM2K": 0,
+        "emissivity": 1,
+        "radiantK": 293.15
+      },
+      "surfaceCharacteristics": [
+        {
+          "source": "Synthetic UFH-10 regression fixture, no product rating",
+          "assembly": "Reference panel",
+          "pitchM": 0.15,
+          "pipeInsideM": 0.012,
+          "pipeOutsideM": 0.016,
+          "coverM2KW": 0.075,
+          "referenceExcessK": 10,
+          "referenceFluxWM2": 40,
+          "exponent": 1,
+          "minExcessK": 1,
+          "maxExcessK": 40
+        }
+      ],
       "allowApproximateEnvelope": true,
       "name": "Nebenraum Nord",
       "outline": [
@@ -386,6 +474,27 @@
     },
     {
       "id": "AR",
+      "exchange": {
+        "source": "Synthetic black surface in an isothermal radiant enclosure, convection omitted",
+        "convectionWM2K": 0,
+        "emissivity": 1,
+        "radiantK": 291.15
+      },
+      "surfaceCharacteristics": [
+        {
+          "source": "Synthetic UFH-10 regression fixture, no product rating",
+          "assembly": "Reference panel",
+          "pitchM": 0.15,
+          "pipeInsideM": 0.012,
+          "pipeOutsideM": 0.016,
+          "coverM2KW": 0.02,
+          "referenceExcessK": 10,
+          "referenceFluxWM2": 40,
+          "exponent": 1,
+          "minExcessK": 1,
+          "maxExcessK": 40
+        }
+      ],
       "allowApproximateEnvelope": true,
       "name": "Abstellnische",
       "outline": [
@@ -418,6 +527,28 @@
     },
     {
       "id": "F",
+      "exchange": {
+        "source": "Synthetic black surface in an isothermal radiant enclosure, convection omitted",
+        "fixedReturn": true,
+        "convectionWM2K": 0,
+        "emissivity": 1,
+        "radiantK": 293.15
+      },
+      "surfaceCharacteristics": [
+        {
+          "source": "Synthetic UFH-10 regression fixture, no product rating",
+          "assembly": "Reference panel",
+          "pitchM": 0.15,
+          "pipeInsideM": 0.012,
+          "pipeOutsideM": 0.016,
+          "coverM2KW": 0.015,
+          "referenceExcessK": 10,
+          "referenceFluxWM2": 40,
+          "exponent": 1,
+          "minExcessK": 1,
+          "maxExcessK": 40
+        }
+      ],
       "allowApproximateEnvelope": true,
       "name": "Flur / Eingang",
       "outline": [
@@ -499,6 +630,27 @@
     },
     {
       "id": "H",
+      "exchange": {
+        "source": "Synthetic black surface in an isothermal radiant enclosure, convection omitted",
+        "convectionWM2K": 0,
+        "emissivity": 1,
+        "radiantK": 291.15
+      },
+      "surfaceCharacteristics": [
+        {
+          "source": "Synthetic UFH-10 regression fixture, no product rating",
+          "assembly": "Reference panel",
+          "pitchM": 0.15,
+          "pipeInsideM": 0.012,
+          "pipeOutsideM": 0.016,
+          "coverM2KW": 0.02,
+          "referenceExcessK": 10,
+          "referenceFluxWM2": 40,
+          "exponent": 1,
+          "minExcessK": 1,
+          "maxExcessK": 40
+        }
+      ],
       "allowApproximateEnvelope": true,
       "name": "Hauswirtschaft",
       "outline": [
@@ -544,6 +696,28 @@
     },
     {
       "id": "BAD",
+      "exchange": {
+        "source": "Synthetic black surface in an isothermal radiant enclosure, convection omitted",
+        "fixedReturn": true,
+        "convectionWM2K": 0,
+        "emissivity": 1,
+        "radiantK": 297.15
+      },
+      "surfaceCharacteristics": [
+        {
+          "source": "Synthetic UFH-10 regression fixture, no product rating",
+          "assembly": "Reference panel",
+          "pitchM": 0.15,
+          "pipeInsideM": 0.012,
+          "pipeOutsideM": 0.016,
+          "coverM2KW": 0.015,
+          "referenceExcessK": 10,
+          "referenceFluxWM2": 40,
+          "exponent": 1,
+          "minExcessK": 1,
+          "maxExcessK": 40
+        }
+      ],
       "allowApproximateEnvelope": true,
       "name": "Bad",
       "outline": [

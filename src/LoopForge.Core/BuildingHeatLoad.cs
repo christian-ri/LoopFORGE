@@ -94,6 +94,7 @@ public static class BuildingHeatLoad
             {
                 double floorArea = room.FloorAreaM2, ceilingArea = floorArea;
                 double vertical = 0;
+                var contacts=new List<LowerContact>();
                 foreach (var (neighbours, upper) in new[] { (below,false), (above,true) })
                 foreach (var neighbour in neighbours)
                 {
@@ -102,6 +103,8 @@ public static class BuildingHeatLoad
                     if (upper) ceilingArea -= shared;
                     else floorArea -= shared;
                     double difference = room.SetpointC - neighbour.SetpointC;
+                    if(!upper)contacts.Add(new(neighbour.Id,neighbour.Outline,neighbour.SetpointC,
+                        difference*(project.InterstoreyU??0)));
                     if (difference == 0) continue;
                     if (project.InterstoreyU is not double u)
                         throw new InvalidDataException($"Zwischen „{room.Name}“ und „{neighbour.Name}“ liegen unterschiedliche Solltemperaturen. Unter Eingaben den U-Wert der Geschossdecke ergänzen.");
@@ -111,7 +114,9 @@ public static class BuildingHeatLoad
                 floorArea = Math.Max(0, floorArea);
                 var loss = BuildingFloor.ScreeningLoss(plan,room,level.BaseM,ceilingArea,
                     level.BaseM <= 0 ? floorArea : 0, level.BaseM > 0 ? floorArea : 0, vertical);
+                loss=loss with {LowerContacts=[..contacts]};
                 var row = new RoomFloor(room,loss,[],0) {
+                    PlannedFloorLossW=FloorAccounting.Credit(loss,BuildingGeometry.HeatingPieces(plan,room).Select(p=>p.Area)),
                     EnvelopeWarning=warnings.GetValueOrDefault((level.Id,room.Id)),
                     HeatedFloorFraction=BuildingFloor.HeatedFraction(plan,room)
                 };

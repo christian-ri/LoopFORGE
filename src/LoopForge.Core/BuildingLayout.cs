@@ -8,7 +8,12 @@ public enum RoofKind { Flat, Gable, Hip }
 public record StoreyDraft(FloorRoom[] Rooms, RoomPartition[] Partitions, BuildingPlan? Plan,
     Point Manifold, PlanUnderlay? Underlay);
 
-public record CircuitDownwardBoundary(double TemperatureC,double ResistanceM2KW,string Source);
+public record CircuitDownwardBoundary(double TemperatureC,double ResistanceM2KW,string Source)
+{
+    // UFH-003/004. Prior records only documented pipe-plane resistance.
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
+    public bool WaterReferencedWithInsulatedLeads {get;init;}
+}
 
 public record BuildingStorey(string Id, string Name, StoreyKind Kind, double BaseM, double HeightM)
 {
