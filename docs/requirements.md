@@ -9,6 +9,7 @@ Each implemented ID below also appears in the console test output. Paths without
 | ID | Priority | Observable requirement | Module and evidence |
 | --- | --- | --- | --- |
 | BIM-10 | P0 | Retain construction evidence and require review of whole U values, layers and uniquely located apertures. Reject changed evidence. | BuildingImport, BuildingReview · [one-level limits](revit-two-pipe.md) |
+| UFH-009, THM-002 | P0 | Credit only placed area after routing. Keep idle loads off and distinguish capacity from demand-based branch duty. | Zero target, rejected panel and RAD-06 linear curves with separate return, flow and pressure checks |
 | RAD-05 | P0 | Select identical parallel radiators per room and account for capacity and individual hydraulic resistance. | RoomHeatingDesign · two-unit analytical test |
 | RAD-06 | P0 | Retain distinct radiator positions per room, base heat loss, sizing allowance, useful floor credit and residual under changed water temperatures. Rank only in-range curves. | Mixed emitter fixture, LPFG replay, individual duties and branch identities |
 | HYD-09 | P0 | Assemble direct and distributed two-pipe branches from actual lead lengths and explicit valve profiles, check conservation and separate numerical results from write approval. | TwoPipe · analytical symmetric header, mixed network, source overload, native gate pending |

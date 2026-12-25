@@ -487,10 +487,11 @@ public static class BuildingFloor
                     Place(piece with { Area=box with { Y=box.Y+box.Height/2,Height=box.Height/2 } },level+1);
                 }
             }
-            if(route && room.Heating is not { FloorShare:0 })
+            if(route && designLoad>0)
                 foreach(var area in areas.OrderByDescending(a=>a.Area.Area))Place(area,0);
             var result=new RoomFloor(room,loss,[..circuits],unrouted.Sum(a=>a.Area)) {
-                HeatedFloorFraction=heated,
+                // UFH-009: only installed panels can carry downward losses after routing.
+                HeatedFloorFraction=route ? Math.Min(1,circuits.Sum(run=>run.Panel.Area)/room.FloorAreaM2) : heated,
                 RoutingIssue=unrouted.Count>0 && room.SurfaceCharacteristics!=null
                     ? "No route with a matching characteristic and valid temperatures within the configured geometry and circuit limits."
                     : unrouted.Count>0 && routing!=null

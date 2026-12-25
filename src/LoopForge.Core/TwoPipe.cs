@@ -24,12 +24,12 @@ public static class TwoPipe
         {
             foreach(var run in room.Runs)
                 items.Add(new(run.Id,room.Input.Id,"FBH",run.UsefulW+run.DownW,run,null,null));
+            if(room.RadiatorTargetW<=0)continue;
             foreach(var group in room.Input.Heating?.Groups()??[])
             {
                 var duty=room.HeatingResult?.Duties.SingleOrDefault(d=>d.Id==group.Id);
                 if(duty?.CapacityW==null || duty.LoadW is not double watts)
                     throw new InvalidDataException(room.Input.Name+" · "+(duty?.Issue??"Heizkörperleistung fehlt."));
-                if(room.RadiatorTargetW<=0)continue;
                 var heating=group.Input.Resolve(room.Input.Heating!.FloorShare);
                 var layout=heating.Layout??throw new InvalidDataException(room.Input.Name+" · Heizkörpermaße fehlen.");
                 for(int i=1;i<=layout.Count;i++)
