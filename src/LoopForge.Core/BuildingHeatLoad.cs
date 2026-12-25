@@ -112,7 +112,8 @@ public static class BuildingHeatLoad
                 var loss = BuildingFloor.ScreeningLoss(plan,room,level.BaseM,ceilingArea,
                     level.BaseM <= 0 ? floorArea : 0, level.BaseM > 0 ? floorArea : 0, vertical);
                 var row = new RoomFloor(room,loss,[],0) {
-                    EnvelopeWarning=warnings.GetValueOrDefault((level.Id,room.Id))
+                    EnvelopeWarning=warnings.GetValueOrDefault((level.Id,room.Id)),
+                    HeatedFloorFraction=BuildingFloor.HeatedFraction(plan,room)
                 };
                 rooms.Add(room.Heating==null?row:row with {HeatingResult=RoomHeatingDesign.Evaluate(plan,row)});
             }

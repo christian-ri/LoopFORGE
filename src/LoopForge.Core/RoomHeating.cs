@@ -3,7 +3,11 @@ using System.Text.Json.Serialization;
 namespace LoopForge.Core;
 
 public record RadiatorGroup(string Id,EmitterInput Input);
-public record RadiatorDuty(string Id,string Model,int Count,double? CapacityW,double? FlowM3S,double? DropPa,string? Issue);
+public record RadiatorDuty(string Id,string Model,int Count,double? CapacityW,double? FlowM3S,double? DropPa,string? Issue)
+{
+    public double? LoadW {get;init;}
+    public double? ReturnC {get;init;}
+}
 
 public record RadiatorSelection(string ProductId,string Evidence,double RatedWatts,double RatedExcessK,double Exponent,
     double? MinimumExcessK,double? MaximumExcessK,double? ResistancePaS2M6=null)
@@ -113,12 +117,25 @@ public static class RoomHeatingDesign
         return double.IsFinite(watts)?watts:throw new InvalidDataException("Heizkörperleistung liegt außerhalb des Zahlenbereichs.");
     }
 
+    // RAD-002: return temperature at which one radiator emits exactly the required output.
+    // Manual arithmetic curves only. Manufacturer grids list discrete temperatures and are not interpolated.
+    public static double? ReturnFor(RadiatorSelection product,double supply,double setpoint,double watts)
+    {
+        if(product.Grid!=null || !(watts>0))return null;
+        double excess=product.RatedExcessK*Math.Pow(watts/product.RatedWatts,1/product.Exponent);
+        double ret=2*(setpoint+excess)-supply;
+        return excess>=product.MinimumExcessK && excess<=product.MaximumExcessK && ret>setpoint && ret<supply?ret:null;
+    }
+
     public static RoomHeatingResult Evaluate(FloorBuilding building,RoomFloor room)
     {
         var plan=room.Input.Heating;
         Validate(plan);
         var remaining=room.RadiatorTargetW;
         var duties=new List<RadiatorDuty>();
+        double total=(plan?.Groups()??[]).Sum(g=>{
+            var p=g.Id=="HK"?plan!.Radiator:g.Input.Resolve(plan!.FloorShare).Radiator;
+            return p==null?0:(Capacity(p,building.FlowC,building.ReturnC,room.Input.SetpointC)??0)*g.Input.Count;});
         foreach(var group in plan?.Groups()??[])
         {
             var input=group.Input;
@@ -134,11 +151,18 @@ public static class RoomHeatingDesign
                 duties.Add(new(group.Id,model,input.Count,null,null,null,product.Grid==null?"Betriebspunkt liegt außerhalb der angegebenen Kennlinie.":"Temperaturkombination nicht im geprüften Herstellerraster."));
                 continue;
             }
-            // RAD-002, HYD-009: fixed inlet/outlet implies full nominal operating-point flow.
-            double flow=Hydraulics.DesignFlow(building.Fluid,new(watts,building.FlowC-building.ReturnC));
+            // THM-002, HYD-009: flow follows the share of the room demand, not the installed capacity.
+            double unit=total>0?watts*Math.Min(1,remaining/total):0;
+            double? ret=ReturnFor(product,building.FlowC,room.Input.SetpointC,unit);
+            bool throttled=ret!=null;
+            double load=throttled?unit:watts, back=ret??building.ReturnC;
+            double flow=Hydraulics.DesignFlow(building.Fluid,new(load,building.FlowC-back));
             double? drop=product.ResistancePaS2M6*flow*flow;
+            var notes=new List<string>();
+            if(!throttled && unit>0 && unit<watts)notes.Add("Volumenstrom nicht auf den Raumbedarf reduziert.");
+            if(drop==null)notes.Add("Heizkörperwiderstand nicht angegeben.");
             duties.Add(new(group.Id,model,input.Count,watts*input.Count,flow*input.Count,drop,
-                drop==null?"Heizkörperwiderstand nicht angegeben.":null));
+                notes.Count==0?null:string.Join(" ",notes)){LoadW=load*input.Count,ReturnC=back});
         }
         var active=duties.Where(x=>x.CapacityW.HasValue).ToArray();
         double? capacity=active.Length==0?null:active.Sum(x=>x.CapacityW);

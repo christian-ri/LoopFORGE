@@ -130,8 +130,14 @@ public record RoomFloor(FloorRoom Input, [property:JsonIgnore] RoomLoss Loss, Fl
     public double AreaM2 => Input.FloorAreaM2;
     public double AvailableW => Runs.Sum(c => c.UsefulW);
     public double DesignLoadW => Input.ExternalLoad?.Watts??Loss.LoadW;
-    public double ReserveW => AvailableW - DesignLoadW;
-    public double EmitterTargetW => RoomHeatingDesign.Target(DesignLoadW,Input.Heating);
+    public double ReserveW => AvailableW - RoomDemandW;
+    // UFH-009: the loss through the heated floor is carried by the circuit's downward heat, not by room output.
+    // Supplied external loads have no breakdown and stay unchanged.
+    public double HeatedFloorFraction { get; init; }
+    public double FloorLossCreditW => Input.ExternalLoad!=null || Input.Heating is {FloorShare:0} ? 0 :
+        Math.Max(0,Loss.GroundW+Loss.ExposedFloorW)*HeatedFloorFraction;
+    public double RoomDemandW => Math.Max(0,DesignLoadW-FloorLossCreditW);
+    public double EmitterTargetW => RoomHeatingDesign.Target(RoomDemandW,Input.Heating);
     public double RadiatorTargetW => EmitterTargetW-FloorCreditedW;
     public double FloorTargetW => EmitterTargetW*(Input.Heating?.FloorShare??1);
     public double FloorCreditedW => Math.Min(FloorTargetW,AvailableW);
@@ -140,7 +146,7 @@ public record RoomFloor(FloorRoom Input, [property:JsonIgnore] RoomLoss Loss, Fl
         +(HeatingResult?.RadiatorAvailableW??0);
     public double CombinedReserveW => CombinedCapacityW-EmitterTargetW;
     public double DeficitW => Math.Max(0,-CombinedReserveW);
-    public double? CoverageFraction => DesignLoadW>0?CombinedCapacityW/DesignLoadW:null;
+    public double? CoverageFraction => RoomDemandW>0?CombinedCapacityW/RoomDemandW:null;
     public string? RoutingIssue { get; init; }
     public PlanBox[] UnroutedAreas { get; init; }=[];
     public RoomHeatingResult? HeatingResult { get; init; }
@@ -372,6 +378,9 @@ public static class BuildingFloor
         return best.Run;
     }
 
+    internal static double HeatedFraction(FloorBuilding b,FloorRoom r) =>
+        r.FloorAreaM2>0?Math.Min(1,BuildingGeometry.HeatingPieces(b,r).Sum(p=>p.Area.Area)/r.FloorAreaM2):0;
+
     static double LeadMinor(Point[] points,bool allocated) =>
         allocated?LeadK/2+Math.Max(0,points.Length-2)*BendLoss:LeadK/2;
 
@@ -443,11 +452,12 @@ public static class BuildingFloor
         foreach (var room in placement)
         {
             var loss = screened?[room.Id]??Loss(building,room);
-            double designLoad=RoomHeatingDesign.Target(room.ExternalLoad?.Watts??loss.LoadW,room.Heating)*(room.Heating?.FloorShare??1);
             var circuits = new List<FloorRun>();
             var unrouted = new List<PlanBox>();
             var areas=BuildingGeometry.HeatingPieces(building,room);
             double active=areas.Sum(p=>p.Area.Area);
+            double heated=HeatedFraction(building,room);
+            double designLoad=new RoomFloor(room,loss,[],0){HeatedFloorFraction=heated}.FloorTargetW;
             void Place(PlanPiece piece,int level)
             {
                 var box=piece.Area;
@@ -480,6 +490,7 @@ public static class BuildingFloor
             if(route && room.Heating is not { FloorShare:0 })
                 foreach(var area in areas.OrderByDescending(a=>a.Area.Area))Place(area,0);
             var result=new RoomFloor(room,loss,[..circuits],unrouted.Sum(a=>a.Area)) {
+                HeatedFloorFraction=heated,
                 RoutingIssue=unrouted.Count>0 && room.SurfaceCharacteristics!=null
                     ? "No route with a matching characteristic and valid temperatures within the configured geometry and circuit limits."
                     : unrouted.Count>0 && routing!=null
