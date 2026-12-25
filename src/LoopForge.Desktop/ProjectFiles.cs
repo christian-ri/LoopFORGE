@@ -86,11 +86,11 @@ internal sealed partial class ProjectFiles(string directory)
         var data=JsonSerializer.SerializeToUtf8Bytes(model,Engine.Json);
         if(data.Length>4_194_304)throw new IOException("Projekt über 4 MiB. Bitte die Referenzgeometrie vereinfachen.");
         CheckRevision(path,original);
-        AtomicWrite(path,data,original!=null);
+        AtomicWrite(path,data,original!=null,original);
         return Fingerprint(data);
     }
 
-    static void AtomicWrite(string path,byte[] data,bool overwrite)
+    static void AtomicWrite(string path,byte[] data,bool overwrite,string? original=null)
     {
         string temp=Path.Combine(Path.GetDirectoryName(path)!, $".loopforge-{Guid.NewGuid():N}.tmp");
         try
@@ -100,7 +100,7 @@ internal sealed partial class ProjectFiles(string directory)
                 file.Write(data);
                 file.Flush(true);
             }
-            File.Move(temp,path,overwrite);
+            LocalFiles.PublishFile(temp,path,overwrite,()=>CheckRevision(path,original));
         }
         finally { if(File.Exists(temp))File.Delete(temp); }
     }

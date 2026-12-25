@@ -8,6 +8,10 @@ Each implemented ID below also appears in the console test output. Paths without
 
 | ID | Priority | Observable requirement | Module and evidence |
 | --- | --- | --- | --- |
+| BIM-10 | P0 | Retain construction evidence and require review of whole U values, layers and uniquely located apertures. Reject changed evidence. | BuildingImport, BuildingReview · [one-level limits](revit-two-pipe.md) |
+| RAD-05 | P0 | Select identical parallel radiators per room and account for capacity and individual hydraulic resistance. | RoomHeatingDesign · two-unit analytical test |
+| RAD-06 | P0 | Retain distinct radiator positions per room, base heat loss, sizing allowance, useful floor credit and residual under changed water temperatures. Rank only in-range curves. | Mixed emitter fixture, LPFG replay, individual duties and branch identities |
+| HYD-09 | P0 | Assemble direct and distributed two-pipe branches from actual lead lengths and explicit valve profiles, check conservation and separate numerical results from write approval. | TwoPipe · analytical symmetric header, mixed network, source overload, native gate pending |
 | LOAD-08 | P0 | Separate internal building balance from external room targets and internal transfers. | BuildingHeatLoad · two rooms, override and incomplete envelope |
 | LOAD-09 | P0 | Replace outdoor or ground losses with sourced unheated boundaries. | BuildingGeometry and BuildingFloor · 70 W wall and partial slab |
 | LOAD-07 | P0 | Replace effective ACH with explicit non-overlapping airflows and add sourced outdoor bridge and pickup terms once. | BuildingFloor · synthetic 30 K case, recovery endpoints and invalid values |
@@ -30,6 +34,7 @@ Each implemented ID below also appears in the console test output. Paths without
 | RAD-04 | P1 | Allocate one room heat demand between floor and radiator output. Respect the declared radiator curve range and preserve missing hydraulic data. | RoomHeatingDesign · independent arithmetic fixture |
 | THM-01 | P1 | Compute mixed inlet temperatures in actual flow direction. Check source power and heat closure. | Thermal · analytical bypass |
 | PRD-01, RAD-01 | P1 | Require origin and rights fields, respect declared excess-temperature range and available space. | Design · synthetic radiator screening |
+| PRD-04 | P0 | Preserve local panel evidence and incomplete selections across LPFG handoff. Withhold radiator output until a complete curve is available. | PRD-04 · synthetic catalog draft round trip |
 | OPT-01 | P1 | Compare candidate diameters, hydraulic power and scoped cost. Explain rejections. | Design · bounded enumeration |
 | UFH-01 | P1 | Reject illegal spacing, bend radius or panel loss. Emit tangent arcs with continuous endpoints. | Floor · rectangular fixture |
 | CLM-01 | P0 | A configured German PLZ lookup preserves source, location, retrieval time and design temperature offline. Reject different postal areas, malformed responses and service failure. | Application/GermanClimate · isolated transport and replay tests |

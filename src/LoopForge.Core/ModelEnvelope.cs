@@ -9,7 +9,14 @@ public record ModelPart(string Id, string Revision, string Category, string Type
 }
 public record ModelEdge(string RoomId, Point Start, Point End, ModelPart? Host, bool Exterior, double? WidthM);
 public record ModelFace(string RoomId, string Side, double AreaM2, ModelPart? Host);
-public record ModelEnvelope(string LevelId, ModelEdge[] Edges, ModelFace[] Faces, ModelPart[] Inserts);
+public record ModelLayer(string MaterialId,string Material,string Revision,double ThicknessM,double? ConductivityWMK);
+public record OpeningSource(OpeningKind Kind,Point Centre,double? WidthM,double? HeightM,double? SillM);
+public record ConstructionSource(string ElementId,string TypeId,string Name,double? UWm2K,ModelLayer[] Layers,OpeningSource? Opening);
+public record ModelEnvelope(string LevelId, ModelEdge[] Edges, ModelFace[] Faces, ModelPart[] Inserts)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public ConstructionSource[]? Constructions { get; init; }
+}
 public record EnvelopeAreas(double ExteriorM2, double SharedM2, double OpeningM2, double TopM2,
     double BottomM2, double UnassignedM2, double ExteriorConductanceWK, int UnresolvedSegments);
 

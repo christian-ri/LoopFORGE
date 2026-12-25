@@ -2,6 +2,9 @@
 
 ## Product goal and delivery order
 
+- [x] **RAD-06 · Mixed emitter positions.** Size against routed upward output, show residual, preserve room-specific allowances and retain separate radiator characteristics and connections.
+- [ ] **RAD-07 · Temperature optimization.** Compare feasible flow/return pairs using qualified product envelopes, controls, plant efficiency and pump demand. Validate with independent cases before any efficiency recommendation.
+
 Review of 28c3b36 · 2026-12-17. The first German workflow starts with Revit 2027 rooms or a standalone building. A planner reviews missing inputs, traces each room load, sizes floor heating and radiators, checks coverage and hydraulics, then exports one reproducible revision. The standalone app must support the same workflow without Revit. [Working state](DEVELOPMENT_STATE.md) · [Calculation methods](docs/engineering/building-calculation.md)
 
 The sequence below governs delivery. P0 includes prerequisites for engineering acceptance. Start independent reference acquisition, host access and UFH-11 in parallel with step 1. The detailed sections retain the existing issue IDs. A checked item covers only its stated scope.
@@ -15,6 +18,15 @@ The sequence below governs delivery. P0 includes prerequisites for engineering a
 | 5 · P0 | Protect and reproduce project work | UX-02, IP-02 and release evidence. Test recovery, ownership of source data and revision integrity before wider distribution. |
 | 6 · P1 | Extend supported geometry, products and distribution | GEO-02, UFH-07, PRD-02, BAL-03, GEN-01 and UX-05. Reuse the same checks for new configurations. |
 | 7 · P2–P3 | Coordinate authoring, exchange and release | BIM-04/05, VIS-02, REP-03, COM-03, OPT-02 and REL-01. Retain the detailed research and commissioning tracks below. |
+
+## One-level Revit workflow · P0
+
+[Implementation, input contract and host checklist](docs/revit-two-pipe.md). Checkboxes denote accepted scope.
+
+- [x] **BIM-10 / RAD-05 / HYD-09 · Portable cases.** Verify U-value and opening mapping, parallel radiator demand, mixed direct and manifold branches, source limits and preset search with synthetic data.
+- [ ] **BIM-02 / UX-06 · P0 steps 1–4.** Verify desktop hand-off, LPFG conflicts, all emitter modes, material, U and opening evidence with native fixtures.
+- [ ] **BIM-05 / UFH-16 · P0 steps 5–8.** Verify generated HK and FBH families, connector classification, geometry, placement preview, direct branches, headers and two-pipe lengths on a disposable copy. Reject double placement.
+- [ ] **BAL-03 / BIM-05 · P0 steps 9–10.** Compare generated system flows, losses, supplied settings, actual supply capacity, cancellation, stale writes and transaction rollback. Check parameter replay after reopening.
 
 ## Next acceptance cases · P0
 
@@ -68,6 +80,7 @@ The P0 recovery checkpoint is tracked under UX-02 below.
 - [x] **BAL-02 · Recover from an infeasible initial setting.** [Finding A](docs/audit.md#a-an-infeasible-starting-point-hides-a-valid-setting). Keep the failed initial state as a diagnostic and continue independent trials. Both starting settings in the [parallel-pump case](tests/cases/parallel-pumps.json) must find high within 10%. Record attempted, rejected and unresolved counts. Test a fully infeasible set and a partially unresolved set.
 - [x] **THM-03 · Separate energy transport from delivered heat.** [Finding B](docs/audit.md#b-an-imposed-load-can-be-mistaken-for-delivered-heat). Report requested, available and unmet watts per room. Missing room or curve data must leave coverage unverified. A passive emitter with supply at room temperature cannot receive a positive coverage verdict. Preserve the analytical bypass test.
 - [x] **REP-02 · Show the overall verdict wherever settings appear.** [Finding D](docs/audit.md#d-failed-studies-still-generate-work-proposals). Carry unresolved inputs, candidate failures and blocking diagnostics into HTML, print, schedules and JSON. For 2,100 W demand and a 1,000 W source, show a 1,100 W shortfall and a blocked work proposal. Preserve the distinction between calculations and field sign-off.
+- [ ] **UX-06 · Verify the native LoopFORGE ribbon.** Check all ten panels in light and dark themes, narrow windows, scaling, keyboard access, disabled explanations, project and family contexts and selection changes. Verify the LPFG shortcuts reject a changed model and keep write-back disabled.
 - [ ] **BIM-02 · Verify the read-only Revit 2027 command.** Run the [Windows host procedure](adapters/LoopForge.Revit2027/README.md) with licensed assemblies. Record the exact build, connector counts, known distances, round-trip IDs, open ports, cancellation and absence of model changes. Keep the fixture and host evidence free of customer data.
 - [ ] **BIM-03 · Compile reviewed ports into a solvable network.** After BIM-02, map physical assemblies, internal paths and multi-port junctions to stable hydraulic IDs. Require explicit losses, source, pump, fluid and pressure datum. Missing facts must produce a per-element list. An enriched fixture equivalent to the two-pipe reference must reproduce its connectivity and flow tolerances.
 - [ ] **VAL-02 · Obtain independent engineering verification.** Have a separate reviewer reproduce the two-pipe, bypass, pressure-datum and failed-pump cases with an independent reference. Record input revisions, tolerance rationale, discrepancies and reviewer decision. The existing Python comparison checks the numerical method only.
@@ -114,6 +127,7 @@ The P0 recovery checkpoint is tracked under UX-02 below.
 - [ ] **ROUTE-01 · Route distribution pipes.** Generate coordinated routes with insulation, access, collision checks and connection restrictions. Preserve fixed segments during partial rerouting. Demonstrate feasible and blocked paths and explain the limiting geometry.
 - [ ] **RAD-03 · Extend emitter types.** Include conventional and low-temperature radiators, assisted convectors and dual-fuel products. Check authorized hydronic, electric, alternating and simultaneous modes. Test forbidden combinations and never assume additive power.
 - [ ] **PRD-03 · Add persistent product import.** Stage authorized VDI 3805, XML, CSV, workbook, API and family inputs. Validate multidimensional curves, interpolation, units and schema migrations. Quarantine invalid rows, preserve provenance and test reproducible import and revocation.
+- [x] **PRD-04 · Share a [local radiator catalog](docs/local-catalog.md).** Keep supplier evidence separate and allow draft handoff without crediting incomplete curves. Other product groups remain searchable for reference only.
 - [ ] **VIS-02 · Synchronize views.** Add pressure and critical-path, temperature, actual flow, energy Sankey, coverage and diagnostic views with common IDs. Replace the connection-list fallback for complex layouts. Verify every rendered path against the solved topology and energy balance.
 - [ ] **CON-02 · Derive a work graph.** Generate tasks from selected assemblies, trades, access, prerequisites, method and schedule constraints. Support parallel tasks, conditional work and inspection holds. Compare against installer-reviewed sequences and flag missing information.
 - [ ] **CON-03 · Generate installation manuals.** Produce reviewed PDF packages with dimensioned layouts, sections, pipe and connection tables, bills of materials, identifiers, lengths, clearances, approved procedures and checklists. Flag absent manufacturer, test and flushing references without inventing instructions.

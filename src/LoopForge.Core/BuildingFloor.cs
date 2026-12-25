@@ -63,7 +63,10 @@ public record FloorRoom(string Id, string Name, PlanBox[] Outline, PlanBox[] Hea
 public record Layer(string Name, double ThicknessM, double ConductivityWMK);
 public record AssemblyInput(string Name, double BoundaryM2KW, Layer[] Layers)
 {
-    public double Resistance => BoundaryM2KW + Layers.Sum(layer => layer.ThicknessM / layer.ConductivityWMK);
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? ReviewedUWm2K { get; init; }
+    // LOAD-001: a reviewed whole-assembly value already includes its boundary resistances.
+    public double Resistance => ReviewedUWm2K is double u ? 1/u : BoundaryM2KW + Layers.Sum(layer => layer.ThicknessM / layer.ConductivityWMK);
 }
 public enum CircuitObjective { Shortest, LowPressure, MaximumOutput }
 public record FloorBuilding(int SchemaVersion, string Name, string Origin, FloorRoom[] Rooms, RoomPartition[] Partitions,
@@ -91,6 +94,8 @@ public record FloorBuilding(int SchemaVersion, string Name, string Origin, Floor
     public ModelEnvelope? EnvelopeSource { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool ReviewedModelAssumptions { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public DistributionProfile? Distribution { get; init; }
 }
 public record RoomLoss(double WallW, double OpeningsW, double RoofW, double GroundW, double AdjacentW, double AirW)
 {
@@ -126,12 +131,14 @@ public record RoomFloor(FloorRoom Input, [property:JsonIgnore] RoomLoss Loss, Fl
     public double AvailableW => Runs.Sum(c => c.UsefulW);
     public double DesignLoadW => Input.ExternalLoad?.Watts??Loss.LoadW;
     public double ReserveW => AvailableW - DesignLoadW;
-    public double FloorTargetW => DesignLoadW*(Input.Heating?.FloorShare??1);
+    public double EmitterTargetW => RoomHeatingDesign.Target(DesignLoadW,Input.Heating);
+    public double RadiatorTargetW => EmitterTargetW-FloorCreditedW;
+    public double FloorTargetW => EmitterTargetW*(Input.Heating?.FloorShare??1);
     public double FloorCreditedW => Math.Min(FloorTargetW,AvailableW);
-    public double RadiatorContributionW => Math.Min(DesignLoadW-FloorCreditedW,HeatingResult?.RadiatorAvailableW??0);
+    public double RadiatorContributionW => Math.Min(RadiatorTargetW,HeatingResult?.RadiatorAvailableW??0);
     public double CombinedCapacityW => (Input.Heating is {FloorShare:<1}?FloorCreditedW:AvailableW)
         +(HeatingResult?.RadiatorAvailableW??0);
-    public double CombinedReserveW => CombinedCapacityW-DesignLoadW;
+    public double CombinedReserveW => CombinedCapacityW-EmitterTargetW;
     public double DeficitW => Math.Max(0,-CombinedReserveW);
     public double? CoverageFraction => DesignLoadW>0?CombinedCapacityW/DesignLoadW:null;
     public string? RoutingIssue { get; init; }
@@ -157,6 +164,7 @@ public static class BuildingFloor
     static bool Finite(double x) => double.IsFinite(x);
     static bool Temperature(double x) => x is >= -60 and <= 80;
     const double PipeBore = .012, PipeOutside = .016, Roughness = .000007, BendLoss = .45;
+    public const double PanelOuterDiameterM = PipeOutside;
     const double Clearance = .065, BendRadius = .06, Film = .105, LeadK = 3;
 
     public static FloorBuilding Empty(string name) => new(1, name, "Manual geometry and editable study assumptions.", [], [],
@@ -435,7 +443,7 @@ public static class BuildingFloor
         foreach (var room in placement)
         {
             var loss = screened?[room.Id]??Loss(building,room);
-            double designLoad=(room.ExternalLoad?.Watts??loss.LoadW)*(room.Heating?.FloorShare??1);
+            double designLoad=RoomHeatingDesign.Target(room.ExternalLoad?.Watts??loss.LoadW,room.Heating)*(room.Heating?.FloorShare??1);
             var circuits = new List<FloorRun>();
             var unrouted = new List<PlanBox>();
             var areas=BuildingGeometry.HeatingPieces(building,room);

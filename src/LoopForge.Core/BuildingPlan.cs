@@ -39,8 +39,11 @@ public record WallOpening(string Id,string WallId,OpeningKind Kind,double Offset
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public double SillM { get; init; }
 }
+public record RegionSource(string ElementId,string Revision,string TypeId,string TypeRevision);
 public record FloorZone(string Id,FloorZoneKind Kind,PlanBox Area,string? RoomId=null,double? PitchM=null)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public RegionSource? Region {get;init;}
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Point[]? Contour { get; init; }
     [JsonIgnore]
@@ -50,6 +53,8 @@ public record FloorZone(string Id,FloorZoneKind Kind,PlanBox Area,string? RoomId
 }
 public record BuildingPlan(WallType[] WallTypes,PlanWall[] Walls,WallOpening[] Openings,FloorZone[] Zones)
 {
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? ZoneViewId {get;init;}
     public double WallDepth(PlanWall wall) => WallTypes.Single(t=>t.Id==wall.TypeId).Assembly.Layers.Sum(l=>l.ThicknessM);
 }
 public record PlanPiece(PlanBox Area, double? MaxPitchM);

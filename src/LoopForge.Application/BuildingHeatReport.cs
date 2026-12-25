@@ -37,7 +37,7 @@ public static partial class BuildingExport
             File.WriteAllBytes(Path.Combine(staging,"heating-load.json"),JsonSerializer.SerializeToUtf8Bytes(report,Engine.Json));
             File.WriteAllBytes(Path.Combine(staging,"building.lpfg"),JsonSerializer.SerializeToUtf8Bytes(study.Input,Engine.Json));
             File.WriteAllText(Path.Combine(staging,"report.html"),HeatLoadHtml(study),Encoding.UTF8);
-            Directory.Move(staging,destination);
+            LocalFiles.PublishDirectory(staging,destination);
         }
         finally { if(Directory.Exists(staging))Directory.Delete(staging,true); }
     }

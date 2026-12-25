@@ -228,6 +228,9 @@ internal sealed partial class Workspace
             catch(InvalidDataException) when(calculationError!=null) { }
             if(CanExport || routed || result!=null)throw new InvalidDataException("Failed design left stale results.");
             var box=new PlanBox(0,0,4,3);
+            var importedHeight=Math.BitIncrement(3d);
+            var heightInput=NumberEntry(Stack(6),"Height",importedHeight);
+            if(heightInput()!=importedHeight)throw new InvalidDataException("Unedited room height changed.");
             var captured=new FloorRoom("R","Revit-Test",[box],[box],[],20,2.5,.5,"Tile",.01,29,box.Center);
             var edges=RoomContour.Edges(RoomContour.Rectangle(box)).Select((edge,index)=>
                 new ModelEdge("R",edge.Start,edge.End,new("wall"+index,"1","Wall","type","1","Synthetic"),true,.2)).ToArray();
@@ -239,6 +242,16 @@ internal sealed partial class Workspace
             Change(model with { ReviewedModelAssumptions=true });
             await Calculate(false);
             if(!CanExport)throw new InvalidDataException("Reviewed capture did not calculate.");
+            var initial=result!.Rooms.Single().DesignLoadW;
+            ReplaceRoom(model.Rooms.Single() with {Name="Bad"});
+            if(CanExport || !model.ReviewedModelAssumptions)throw new InvalidDataException("Rename lost review or retained results.");
+            await Calculate(false);
+            if(result?.Rooms.Single().DesignLoadW!=initial)throw new InvalidDataException("Name affected load.");
+            ReplaceRoom(model.Rooms.Single() with {SetpointC=24});
+            await Calculate(false);
+            if(result==null || result.Rooms.Single().DesignLoadW<=initial)throw new InvalidDataException("Setpoint change failed.");
+            ReplaceRoom(model.Rooms.Single() with {HeightM=3});
+            if(model.ReviewedModelAssumptions)throw new InvalidDataException("Geometry change retained review.");
             dirty=false;
         }
 
@@ -254,10 +267,25 @@ internal sealed partial class Workspace
             catch(Exception e){SetNote(Describe(e),true);}
             finally {busy=false;}
         }
+        static bool SameEnvelopeRooms(FloorRoom[] current,FloorRoom[] next)
+        {
+            if(current.Length!=next.Length)return false;
+            for(int i=0;i<current.Length;i++)
+            {
+                var a=current[i];var b=next[i];
+                if(a.Id!=b.Id || a.ModelElement!=b.ModelElement || a.ModelRevision!=b.ModelRevision ||
+                    a.HeightM!=b.HeightM || a.InheritStoreyHeight!=b.InheritStoreyHeight ||
+                    a.Above!=b.Above || a.Below!=b.Below || !a.Outline.SequenceEqual(b.Outline) ||
+                    !(a.Contour??[]).SequenceEqual(b.Contour??[]) || !a.Exterior.SequenceEqual(b.Exterior))return false;
+            }
+            return true;
+        }
+
         void Change(FloorBuilding next)
         {
             if(model.EnvelopeSource!=null && model.ReviewedModelAssumptions &&
-                (next.Plan!=model.Plan || next.Rooms!=model.Rooms || next.Layout!=model.Layout ||
+                (next.Plan!=model.Plan || !SameEnvelopeRooms(model.Rooms,next.Rooms) || next.Layout!=model.Layout ||
+                 next.EnvelopeSource!=model.EnvelopeSource || next.Partitions!=model.Partitions ||
                  next.Ground!=model.Ground || next.Roof!=model.Roof || next.Wall!=model.Wall))
                 next=next with { ReviewedModelAssumptions=false };
             next.Layout?.Validate();
@@ -383,6 +411,11 @@ internal sealed partial class Workspace
             if(project.Site==null)
             {
                 view=InputView;Rebuild();SetNote("Auslegungs-Außentemperatur unter Standort und Klima erfassen.",true);return;
+            }
+            if(project.EnvelopeSource!=null && !project.ReviewedModelAssumptions && project.Rooms.Any(r=>r.ExternalLoad==null))
+            {
+                view=InputView;Rebuild();
+                SetNote("Vor der Berechnung die Revit-Hülle unter Standort & Klima prüfen und bestätigen.",true);return;
             }
             if(model.Rooms.Length==0 && (project.Layout?.Levels.Length??1)==1)
             {
@@ -541,7 +574,15 @@ internal sealed partial class Workspace
             var body=Pad(Stack(12,T(room.Name,19,Ink,true),
                 T($"{value.AreaM2:N1} m² Raum   ·   {BuildingGeometry.HeatingPieces(model,room).Sum(b=>b.Area.Area):N1} m² Verlegefläche",13,Muted),
                 Row(ButtonFor("Raumwerte",async()=>await Try(EditRoom)),
-                    ButtonFor("Heizflächen",async()=>await Try(EditRoomHeating)))));
+                    ButtonFor("Heizflächen",async()=>await Try(()=>EditRoomHeating(room.Heating?.Groups().FirstOrDefault()))))));
+            foreach(var group in room.Heating?.Groups()??[])
+            {
+                var duty=routed?value.HeatingResult?.Duties.SingleOrDefault(x=>x.Id==group.Id):null;
+                body.Children.Add(Box(Stack(4,T($"{group.Input.Count} × {group.Input.Product??"Heizkörper"}",13,Ink,true),
+                    Note((group.Input.ViaHeader?"Verteiler":"Direkt")+" · "+(duty?.CapacityW is double watts?$"{watts:N0} W":"Leistung offen")),
+                    ButtonFor("Position bearbeiten",async()=>await Try(()=>EditRoomHeating(group)))),pad:9));
+            }
+            body.Children.Add(ButtonFor("+ Heizkörper hinzufügen",async()=>await Try(()=>EditRoomHeating(null))));
             if(room.ModelElement!=null)body.Children.Add(Note("Revit-Raum · Hülle, Fenster und thermische Randbedingungen prüfen."));
             if(result==null)body.Children.Add(Note("Heizlast und Kreise über die Schaltflächen oben berechnen."));
             else
@@ -562,13 +603,15 @@ internal sealed partial class Workspace
                 {
                     string coverage=value.CoverageFraction?.ToString("P1")??"–";
                     body.Children.Add(Box(Stack(6,T("Gemeinsame Deckung · "+coverage,15,Ink,true),
+                        Data("Ziel inkl. Zuschlag",value.EmitterTargetW),
                         Data("Bodenziel",value.FloorTargetW),Data("Bodenleistung",value.AvailableW),
                         Data("Boden angerechnet",value.FloorCreditedW),
+                        Data("Rest für Heizkörper",value.RadiatorTargetW),
                         Data("Heizkörperbeitrag",value.RadiatorContributionW),
                         Data("Gesamtreserve",value.CombinedReserveW),Data("Fehlleistung",value.DeficitW)),pad:10));
                     if(value.HeatingResult is {} heating)
                         body.Children.Add(Note($"Heizkörper verfügbar {heating.RadiatorAvailableW?.ToString("N0")??"–"} W · "+
-                            $"{heating.RadiatorFlowM3S*3600000:N1} l/h · {heating.RadiatorDropPa/1000:N2} kPa "+heating.Issue));
+                            $"{heating.RadiatorFlowM3S*3600000:N1} l/h "+(heating.RadiatorDropPa is double drop?$"· {drop/1000:N2} kPa ":"")+heating.Issue));
                 }
                 if(value.UnroutedM2>0)body.Children.Add(Note($"{value.UnroutedM2:N1} m² ohne zulässigen Kreis. "+
                     (room.SurfaceCharacteristics!=null?"Kennlinie, Verlegeabstand, Bodenbelag, Temperaturen und Kreisgrenzen prüfen.":

@@ -16,7 +16,7 @@ namespace LoopForge.Revit2027;
 public sealed class BuildingCommand : IExternalCommand
 {
     private static double Metres(double value) => UnitUtils.ConvertFromInternalUnits(value, UnitTypeId.Meters);
-    private static LoopForge.Core.Point PlanPoint(XYZ p) => new(Math.Round(Metres(p.X),3),Math.Round(-Metres(p.Y),3));
+    internal static LoopForge.Core.Point PlanPoint(XYZ p) => new(Math.Round(Metres(p.X),3),Math.Round(-Metres(p.Y),3));
 
     static ModelPart? Part(Element? element)
     {
@@ -43,7 +43,7 @@ public sealed class BuildingCommand : IExternalCommand
         if(picked.Select(e=>e.GetType()).Distinct().Count()>1)
             throw new InvalidDataException("Räume und MEP-Räume vorhanden. Eine Raumart auswählen.");
         if(picked.Select(e=>e.LevelId).Distinct().Count()!=1 || picked.Length>30)
-            throw new InvalidDataException("Select at most 30 rooms of one level.");
+            throw new InvalidDataException("Höchstens 30 Räume eines Geschosses auswählen.");
         using var options=new SpatialElementBoundaryOptions { SpatialElementBoundaryLocation=SpatialElementBoundaryLocation.Center };
         using var finish=new SpatialElementBoundaryOptions { SpatialElementBoundaryLocation=SpatialElementBoundaryLocation.Finish };
         using var calculator=new SpatialElementGeometryCalculator(ui.Document,finish);
@@ -56,10 +56,10 @@ public sealed class BuildingCommand : IExternalCommand
         {
             string id="R-"+Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(room.UniqueId)))[..16];
             var perimeter=room.GetBoundarySegments(options);
-            if(perimeter==null || perimeter.Count==0)throw new InvalidDataException("Room has no enclosure: "+room.Name);
+            if(perimeter==null || perimeter.Count==0)throw new InvalidDataException("Raum ist nicht umschlossen · "+room.Name);
             var loops=perimeter.Select(loop=>loop.Select(edge=>
             {
-                if(edge.GetCurve() is not Line line)throw new InvalidDataException("Curved wall in "+room.Name);
+                if(edge.GetCurve() is not Line line)throw new InvalidDataException("Gekrümmte Wand in "+room.Name);
                 var start=PlanPoint(line.GetEndPoint(0));
                 var end=PlanPoint(line.GetEndPoint(1));
                 var host=ui.Document.GetElement(edge.ElementId);
@@ -108,11 +108,12 @@ public sealed class BuildingCommand : IExternalCommand
         var input=BuildingFloor.Empty(ui.Document.Title) with {
             Origin="Revit room boundaries and heights. Review all thermal inputs, exposed walls, windows and heating areas in LoopFORGE.",
             Rooms=[..rooms],Manifold=rooms[0].Access,SourceDocument=ui.Document.ProjectInformation.UniqueId };
-        return ModelEnvelopeAnalysis.Attach(input,new(ui.Document.GetElement(picked[0].LevelId).UniqueId,
+        var source=new ModelEnvelope(ui.Document.GetElement(picked[0].LevelId).UniqueId,
             edges.OrderBy(e=>e.RoomId,StringComparer.Ordinal).ThenBy(e=>e.Start.X).ThenBy(e=>e.Start.Y).ToArray(),
             faces.OrderBy(f=>f.RoomId,StringComparer.Ordinal).ThenBy(f=>f.Side,StringComparer.Ordinal)
                 .ThenBy(f=>f.Host?.Id,StringComparer.Ordinal).ThenBy(f=>f.AreaM2).ToArray(),
-            inserts.Values.OrderBy(i=>i.Id,StringComparer.Ordinal).ToArray()));
+            inserts.Values.OrderBy(i=>i.Id,StringComparer.Ordinal).ToArray());
+        return ModelEnvelopeAnalysis.Attach(input,source with {Constructions=ConstructionReader.Read(ui.Document,source)});
     }
 
     public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)
@@ -122,7 +123,7 @@ public sealed class BuildingCommand : IExternalCommand
         try
         {
             var input=Capture(ui);
-            var save=new SaveFileDialog { Filter="LoopFORGE building|*.lpfg",FileName="rooms.lpfg",
+            var save=new SaveFileDialog { Filter="LoopFORGE-Gebäude|*.lpfg",FileName="rooms.lpfg",
                 DefaultExt=".lpfg",AddExtension=true };
             if(save.ShowDialog()!=true)return Result.Cancelled;
             Engine.WriteNew(save.FileName,JsonSerializer.Serialize(input,Engine.Json));

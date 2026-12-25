@@ -75,23 +75,44 @@ public sealed class ExportCommand : IExternalCommand
             var ids = ui.Selection.GetElementIds();
             if (ids.Count == 0)
             {
-                TaskDialog.Show("LoopFORGE", "Select the piping elements to export first.");
+                TaskDialog.Show("LoopFORGE", "Zuerst Rohre, Formteile oder Geräte auswählen.");
                 return Result.Cancelled;
             }
             var doc = ui.Document;
             var ports = ids.Select(id => doc.GetElement(id)).OfType<Element>().SelectMany(Read)
                 .OrderBy(p => p.Key, StringComparer.Ordinal).ToArray();
+            if (ports.Length == 0)
+            {
+                TaskDialog.Show("LoopFORGE · Netz erfassen",
+                    $"Keine Rohranschlüsse in der Auswahl ({ids.Count} Elemente).\n\n" +
+                    "Im aktiven Modell Rohre, Formteile oder Geräte mit Rohranschlüssen markieren. " +
+                    "Räume, Luftkanäle und ein ausgewählter Modelllink allein liefern keine Rohranschlüsse.");
+                return Result.Cancelled;
+            }
+            if (ports.DistinctBy(p=>p.Key).Count()!=ports.Length)
+            {
+                TaskDialog.Show("LoopFORGE · Netz erfassen","Doppelte Anschlusskennungen. Bitte die betroffenen Rohrbauteile einzeln prüfen.");
+                return Result.Cancelled;
+            }
             var context=ids.Select(id=>doc.GetElement(id)).OfType<Element>().SelectMany(SelectedContext)
                 .OrderBy(o=>o.Link,StringComparer.Ordinal).ThenBy(o=>o.Id,StringComparer.Ordinal).ToArray();
             var snapshot = new Snapshot(1, doc.ProjectInformation.UniqueId, ports,context);
-            var graph = Physical.Compile(snapshot);
-            var save = new SaveFileDialog { Filter = "LoopFORGE snapshot|*.json", FileName = "ports.json" };
+            PhysicalGraph graph;
+            try { graph = Physical.Compile(snapshot); }
+            catch (EngineeringException ex) when (ex.Issue.Code=="bim.snapshot")
+            {
+                TaskDialog.Show("LoopFORGE · Netz erfassen",
+                    $"Die Daten von {ports.Length} Anschlüssen und {context.Length} Modellelementen sind ungültig. " +
+                    "Dokumentkennung, Elementversionen und Koordinaten prüfen. Auswahl ohne Verknüpfungen wiederholen.");
+                return Result.Cancelled;
+            }
+            var save = new SaveFileDialog { Filter = "LoopFORGE-Netz|*.json", FileName = "ports.json" };
             if (save.ShowDialog() != true) return Result.Cancelled;
             using (var output = File.Open(save.FileName, FileMode.CreateNew, FileAccess.Write))
                 JsonSerializer.Serialize(output, snapshot, new JsonSerializerOptions { WriteIndented = true,
                     PropertyNamingPolicy = JsonNamingPolicy.CamelCase });
-            TaskDialog.Show("LoopFORGE", $"{ports.Length} physical piping ports, {graph.Connections.Length} connections. " +
-                "Review external references and missing characteristics in LoopFORGE.");
+            TaskDialog.Show("LoopFORGE", $"{ports.Length} Rohranschlüsse, {graph.Connections.Length} Verbindungen. " +
+                "Externe Verweise und fehlende Kennwerte in LoopFORGE prüfen.");
             return Result.Succeeded;
         }
         catch (Exception ex)
@@ -111,13 +132,13 @@ public sealed class HighlightCommand : IExternalCommand
         if(ui==null || ui.Document.IsFamilyDocument)return Result.Cancelled;
         try
         {
-            var picker=new OpenFileDialog{Filter="LoopFORGE selection|*.json"};
+            var picker=new OpenFileDialog{Filter="LoopFORGE-Auswahl|*.json"};
             if(picker.ShowDialog()!=true)return Result.Cancelled;
             var target=JsonSerializer.Deserialize<Highlight>(File.ReadAllBytes(picker.FileName),
                 new JsonSerializerOptions{PropertyNamingPolicy=JsonNamingPolicy.CamelCase});
             if(target==null || target.Document!=ui.Document.ProjectInformation.UniqueId ||
                 ui.Document.GetElement(target.Element) is not Element e || e.VersionGuid.ToString()!=target.Version)
-                throw new InvalidDataException("Stale selection or wrong document. Export the selection again.");
+                throw new InvalidDataException("Auswahl veraltet oder falsches Dokument. Auswahl erneut exportieren.");
             ui.Selection.SetElementIds(new List<ElementId>{e.Id});
             ui.ShowElements(e.Id);
             return Result.Succeeded;

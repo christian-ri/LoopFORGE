@@ -42,7 +42,7 @@ public static class SurfaceCircuit
                 "Check the assembly, source, dimensions and declared characteristic range.");
     }
 
-    static double LogMean(double warm, double cool)
+    internal static double LogMean(double warm, double cool)
     {
         if (cool == 0) return 0;
         double difference = warm - cool;

@@ -1,35 +1,10 @@
 <?xml version="1.0" encoding="utf-8"?>
 <RevitAddIns>
-  <AddIn Type="Command">
+  <AddIn Type="Application">
+    <Name>LoopFORGE</Name>
     <Assembly>REPLACE_WITH_ABSOLUTE_PATH\LoopForge.Revit2027.dll</Assembly>
-    <AddInId>5ae40044-2f57-4db4-b14f-a7f684f41619</AddInId>
-    <FullClassName>LoopForge.Revit2027.ExportCommand</FullClassName>
-    <Text>LoopFORGE · Export selected ports</Text>
+    <AddInId>83de5c21-a5a2-4c93-bcef-bf8af0628541</AddInId>
+    <FullClassName>LoopForge.Revit2027.RibbonApplication</FullClassName>
     <VendorId>LFGE</VendorId>
-    <VisibilityMode>NotVisibleInFamily</VisibilityMode>
-  </AddIn>
-  <AddIn Type="Command">
-    <Assembly>REPLACE_WITH_ABSOLUTE_PATH\LoopForge.Revit2027.dll</Assembly>
-    <AddInId>7c05c58f-cb8f-43d2-8c29-7c107ffda917</AddInId>
-    <FullClassName>LoopForge.Revit2027.HighlightCommand</FullClassName>
-    <Text>LoopFORGE · Show reviewed component</Text>
-    <VendorId>LFGE</VendorId>
-    <VisibilityMode>NotVisibleInFamily</VisibilityMode>
-  </AddIn>
-  <AddIn Type="Command">
-    <Assembly>REPLACE_WITH_ABSOLUTE_PATH\LoopForge.Revit2027.dll</Assembly>
-    <AddInId>bcfa5b2b-fa04-47ae-8dae-5d2d162b4131</AddInId>
-    <FullClassName>LoopForge.Revit2027.BuildingCommand</FullClassName>
-    <Text>LoopFORGE · Export selected rooms</Text>
-    <VendorId>LFGE</VendorId>
-    <VisibilityMode>NotVisibleInFamily</VisibilityMode>
-  </AddIn>
-  <AddIn Type="Command">
-    <Assembly>REPLACE_WITH_ABSOLUTE_PATH\LoopForge.Revit2027.dll</Assembly>
-    <AddInId>76b92002-abf5-486d-928a-ba3be81a873e</AddInId>
-    <FullClassName>LoopForge.Revit2027.HeatingCommand</FullClassName>
-    <Text>LoopFORGE · Heizlast und Heizflächen</Text>
-    <VendorId>LFGE</VendorId>
-    <VisibilityMode>NotVisibleInFamily</VisibilityMode>
   </AddIn>
 </RevitAddIns>

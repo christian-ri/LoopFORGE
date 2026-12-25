@@ -2,7 +2,7 @@
 
 # LoopFORGE
 
-**LoopFORGE (Flow Optimization, Routing and Graph Engineering)** is a manufacturer-independent C# research prototype for closed hydronic heating networks. A standalone desktop app for macOS on Apple Silicon and Windows x64 shares its calculation and exchange libraries with the CLI. Experimental Revit commands export selected piping ports and support reviewed element selection.
+**LoopFORGE (Flow Optimization, Routing and Graph Engineering)** is a manufacturer-independent C# research prototype for closed hydronic heating networks. A standalone desktop app for macOS on Apple Silicon and Windows x64 shares its calculation and exchange libraries with the CLI. The experimental [Revit 2027 lab](docs/revit-two-pipe.md) also supports emitter planning, generated two-pipe systems and separate proposal writes. Native acceptance remains open. Use disposable model copies.
 
 The example below compares nine settings of two valves, solves pressure and flow for each, mixes return temperatures and shows the selected operating point in a local interactive report. All example data are synthetic. This preview carries no engineering approval, standards certification or authorization for construction.
 

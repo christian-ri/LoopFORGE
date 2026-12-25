@@ -1,12 +1,12 @@
 # German building design in LoopFORGE
 
-The initial target is Germany and Revit 2027 on Windows. The desktop and the Revit command share the building data, calculation and report modules. The Revit adapter remains a read-only host prototype.
+The initial target is Germany and Revit 2027 on Windows. The desktop and the Revit command share the building data, calculation and report modules. The Revit adapter is a host prototype. See the [one-level two-pipe lab](revit-two-pipe.md) for controlled placement and parameter writes.
 
 ## User workflow
 
 - **Neues Projekt** defaults to **Gebäude planen**. Use **Rohrnetz untersuchen** on the home screen for a detached hydraulic study. Building projects start with location and assemblies, then use the plan, room loads and emitter results.
 - In Revit select rooms or MEP spaces from one level, or open a level plan and leave the room selection empty to collect visible enclosed spaces. Choose a single room category if both occur. Run **LoopFORGE · Heizlast und Heizflächen**. Save the captured project, complete the location, enclosure and room values in the standalone app, and reload the project into the Revit command with the same room selection.
-- The command compares the source model, room IDs, revisions, contours and captured heights. It keeps Revit read-only. IFC and DXF exports are reference geometry. Host installation and acceptance still require licensed Revit 2027.
+- The read-only capture command compares the source model, room IDs, revisions, contours and captured heights. It keeps Revit read-only. IFC and DXF exports are reference geometry. Host installation and acceptance still require licensed Revit 2027.
 - In the desktop room details, open **Heizflächen**. Enter the floor share and attach a documented radiator characteristic if needed. The floor design consumes its share of the demand. Its credited output is capped at that share and the radiator targets the remaining demand. An unavailable characteristic leaves a deficit. In mixed rooms the radiator summary is separate from the manifold hydraulic graph.
 
 ## Calculation contract and release gates

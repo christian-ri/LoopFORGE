@@ -158,7 +158,7 @@ public static partial class Engine
             }
             Workbook.Write(run,PathFor("schedule.xlsx"));
             Save("schedule.csv",csv.ToString());
-            Directory.Move(staging,output);
+            LocalFiles.PublishDirectory(staging,output);
         }
         finally { if (Directory.Exists(staging)) Directory.Delete(staging,true); }
     }

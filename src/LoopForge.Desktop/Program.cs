@@ -222,5 +222,25 @@ internal sealed partial class Workspace
         ShowBuilding(Example<FloorBuilding>("bungalow.floor"));
         if(!ReferenceEquals(host.Content,buildingWorkspace))throw new InvalidDataException("Building project left the main shell.");
         await buildingWorkspace!.Verify(folder);
+        // Synthetic Revit hand-off. Exercise the same project writer and revision guard as SaveStudy.
+        var box=new PlanBox(0,0,4,3);
+        var room=new FloorRoom("R","Room",[box],[box],[],20,3,.5,"Tile",.01,29,box.Center)
+            { ModelElement="R",ModelRevision="1",ExternalLoad=new(800,"Synthetic") };
+        var originalStudy=BuildingFloor.Empty("Synthetic") with {SourceDocument="Test",
+            Rooms=[room],EnvelopeSource=new("Level",[],[],[]){Constructions=[]},
+            Distribution=new("Synthetic",16000,1e10,1e10,5000,.1,.02,0,0,0,1e10,[new("A",1)],[new("B",1)])};
+        var exchangePath=Path.Combine(folder,"roundtrip.lpfg");
+        var priorHash=ProjectFiles.Save(exchangePath,originalStudy,null);
+        var fromRevit=Engine.Parse<FloorBuilding>(Engine.Read(exchangePath));
+        var edited=fromRevit with {Rooms=[room with {Heating=new RoomHeating(0,
+            new("HK","Synthetic",1000,50,1,1,60,1e12)){Layout=new(2,true,1,.6,.1)}}]};
+        ProjectFiles.Save(exchangePath,edited,priorHash);
+        var replay=Engine.Parse<FloorBuilding>(Engine.Read(exchangePath));
+        BuildingReview.MatchSnapshot(originalStudy,replay);
+        if(replay.Rooms[0].Heating!=edited.Rooms[0].Heating || replay.Distribution?.RadiatorSettings.Single().Name!="A")
+            throw new InvalidDataException("Revit hand-off lost sizing inputs.");
+        try { ProjectFiles.Save(exchangePath,originalStudy,priorHash); }
+        catch(IOException){return;}
+        throw new InvalidDataException("External edit was overwritten.");
     }
 }

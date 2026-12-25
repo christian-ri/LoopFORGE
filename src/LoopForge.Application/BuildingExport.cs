@@ -116,7 +116,7 @@ public static partial class BuildingExport
                 Engine.WriteNew(PathFor("hydraulics.graphml"),new XElement(ns+"graphml",content).ToString());
             }
             Engine.WriteNew(PathFor("report.html"),Report(study,drawing));
-            Directory.Move(staging,destination);
+            LocalFiles.PublishDirectory(staging,destination);
         }
         finally
         {
@@ -204,11 +204,13 @@ public static partial class BuildingExport
             if(r.Input.ExternalLoad is {} load)
                 html.Append($"<p>Externe Auslegungsheizlast {load.Watts:N0} W · {Escape(load.Reference)}</p>");
             if(s.DesignAttempted)
-                html.Append($"<p>Bodenziel {r.FloorTargetW:N0} W · Bodenleistung {r.AvailableW:N0} W · Heizkörperbeitrag {r.RadiatorContributionW:N0} W · Fehlleistung {r.DeficitW:N0} W</p>");
+                html.Append($"<p>Auslegungsziel {r.EmitterTargetW:N0} W · Zuschlag {r.Input.Heating?.ReserveFraction??0:P1} · Bodenziel {r.FloorTargetW:N0} W · Bodenleistung {r.AvailableW:N0} W · Heizkörperbeitrag {r.RadiatorContributionW:N0} W · Fehlleistung {r.DeficitW:N0} W</p>");
             if(r.HeatingResult is {} combined)
                 html.Append($"<p>Bodenanteil {combined.FloorTargetW:N0} W · Boden angerechnet {combined.FloorCreditedW:N0} W · " +
                     $"Heizkörperbedarf {combined.RadiatorTargetW:N0} W · Heizkörper verfügbar {combined.RadiatorAvailableW?.ToString("N0")??"–"} W · " +
                     $"Fehlleistung {combined.UnmetW:N0} W · {Escape(combined.Issue??"")}</p>");
+            foreach(var duty in r.HeatingResult?.Duties??[])
+                html.Append($"<p>{duty.Count} × {Escape(duty.Model)} · {duty.CapacityW?.ToString("N0")??"–"} W · {Escape(duty.Issue??"")}</p>");
             if(r.RoutingIssue!=null)
                 html.Append(r.Input.SurfaceCharacteristics==null
                     ? "<p class='bad'>Für Teile der vorgesehenen Fläche fehlt ein Kreispaar innerhalb der Trassen-, Längen- oder Druckgrenzen.</p>"

@@ -621,6 +621,234 @@ internal static class Program
             Check((partial with {UnroutedM2=1}).DeficitW==partial.DeficitW);
         });
 
+        Test("BIM-10 LOAD-001 BIM import retains evidence and proposes one unambiguous glazed wall", () =>
+        {
+            var box=new PlanBox(0,0,4,3);
+            var room=new FloorRoom("R","Room",[box],[box],[],20,3,.5,"Tile",.01,29,box.Center);
+            var part=new ModelPart("wall","a","Wall","t","b","Synthetic");
+            var wall=new ModelEdge("R",new(0,0),new(4,0),part,true,.2);
+            var inventory=new ModelEnvelope("L",[wall],[],[new ModelPart("window","c","Window","w","d","Window"){ParentWallId="wall"}])
+            {
+                Constructions=[new("wall","t","Synthetic",.25,[new("m","Layer","r",.2,.05)],null),
+                    new("window","w","Window",1.3,[],new(OpeningKind.Window,new(2,0),2,1,1))]
+            };
+            var input=ModelEnvelopeAnalysis.Attach(BuildingFloor.Empty("Synthetic") with {Rooms=[room],SourceDocument="model"},inventory);
+            var proposed=BuildingImport.Propose(input).Candidate;
+            Check(input.Plan!.Openings.Length==0 && proposed.Plan!.Openings.Single().OffsetM==1);
+            Near(ModelEnvelopeAnalysis.Analyze(proposed)["R"].ExteriorConductanceWK,10*.25+2*1.3,1e-8);
+            var saved=EntryPoint.Parse<FloorBuilding>(JsonSerializer.SerializeToUtf8Bytes(proposed,EntryPoint.Json));
+            BuildingReview.MatchSnapshot(input,saved);
+            var prior=saved with {ReviewedModelAssumptions=true,EnvelopeSource=inventory with {Constructions=null}};
+            var upgraded=BuildingReview.UpgradeEvidence(input,prior);
+            Check(!upgraded.ReviewedModelAssumptions && upgraded.EnvelopeSource!.Constructions!.Length==2);
+            BuildingReview.MatchSnapshot(input,upgraded);
+            try {BuildingReview.MatchSnapshot(input,saved with {EnvelopeSource=inventory with {Constructions=[]}});}
+            catch(InvalidDataException){return;}
+            throw new Exception("Stale layer evidence accepted.");
+        });
+
+        Test("HYD-09 RAD-05 symmetric two-pipe header has analytical flow, pressure and energy", () =>
+        {
+            // Synthetic constant fluid, 2 x 200 W, 10 K. All pipes laminar, 1 m per leg.
+            var box=new PlanBox(0,0,4,3);
+            var room=new FloorRoom("R","Room",[box],[box],[],20,3,.5,"Tile",.01,29,box.Center)
+            {
+                Heating=new(0,new("Demo","Synthetic",500,50,1,10,60,1e12)){Layout=new(2,true,1,.6,.1)},
+                ExternalLoad=new(400,"Synthetic")
+            };
+            const double flow=5e-6;
+            double laminar=128*.001/(Math.PI*Math.Pow(.02,4));
+            double head=1e12*1e-10 + 2*laminar*(2*flow+flow) + 1e12*flow*flow + 1000;
+            var input=BuildingFloor.Empty("Synthetic") with {Rooms=[room],FlowC=45,ReturnC=35,Fluid=water,
+                Distribution=new("Synthetic",head,0,1e12,500,.001,.02,0,0,0,0,[new("A",.09),new("B",.18)],[])};
+            var copy=EntryPoint.Parse<FloorBuilding>(JsonSerializer.SerializeToUtf8Bytes(input,EntryPoint.Json));
+            var design=BuildingFloor.Calculate(copy);
+            Near(design.Rooms.Single().HeatingResult!.RadiatorDropPa!.Value,25,1e-8);
+            var pairs=TwoPipe.Branches(design).ToDictionary(b=>b.Id,b=>new LeadPair(1,1));
+            try{TwoPipe.Compile(design,pairs);throw new Exception("Missing header accepted");}
+            catch(InvalidDataException){}
+            pairs.Add("HK",new(1,1));
+            var network=TwoPipe.Compile(design,pairs);
+            var solved=TwoPipe.Solve(network);
+            Check(solved.Exhaustive && solved.Balance.Status==Status.FEASIBLE && solved.Heat.Status==Status.FEASIBLE);
+            foreach(var valve in solved.Network.Links.OfType<Valve>())Check(valve.Selected=="B");
+            Near(solved.Balance.Result.Links.Single(l=>l.Id=="HK-in").FlowM3S,2*flow,1e-12);
+            Near(solved.Heat.Links.Single(l=>l.Id=="plant").HeatAddedW,400,1e-6);
+            Check(solved.Balance.Result.MaxMassResidualKgS<=NetworkSolver.MassToleranceKgS);
+            var large=network with {Links=network.Links.Select(l=>l is Valve v?v with {
+                Settings=[..v.Settings,..Enumerable.Range(1,64).Select(i=>new Setting("C"+i,.01+i*.001))]}:l).ToArray()};
+            var local=TwoPipe.Solve(large);
+            Check(!local.Exhaustive && local.Balance.Status==Status.FEASIBLE);
+            var insufficient=network with {Links=network.Links.Select(l=>l is Source s?s with {CapacityW=300}:l).ToArray()};
+            Check(TwoPipe.Solve(insufficient).Heat.Status==Status.INFEASIBLE);
+        });
+
+        Test("HYD-09 Direct radiator and FBH header retain distinct demands, branches and source limits", () =>
+        {
+            var box=new PlanBox(0,0,4,3);
+            var room=new FloorRoom("R","Room",[box],[box],[],20,3,.5,"Tile",.01,29,box.Center)
+            {
+                Heating=new(.5,new("Demo","Synthetic",3000,50,1,1,60,1e12)){Layout=new(1,false,1,.6,.1)},
+                ExternalLoad=new(1200,"Synthetic")
+            };
+            var input=BuildingFloor.Empty("Synthetic") with {Rooms=[room],Fluid=water,
+                Distribution=new("Synthetic",16000,1e10,1e10,2000,.1,.02,0,0,0,1e10,[new("A",1)],[new("B",1)])};
+            var design=BuildingFloor.Calculate(input);
+            var branches=TwoPipe.Branches(design);
+            Check(branches.Any(b=>b.Header=="FBH") && branches.Any(b=>b.Header==null && b.Radiator!=null));
+            var lengths=branches.ToDictionary(b=>b.Id,b=>new LeadPair(1,1));
+            lengths.Add("FBH",new(2,2));
+            var network=TwoPipe.Compile(design,lengths);
+            var solved=TwoPipe.Solve(network);
+            var flows=solved.Balance.Result.Links.ToDictionary(f=>f.Id);
+            Near(flows["plant"].FlowM3S,flows["FBH-in"].FlowM3S+flows["R-HK01-load"].FlowM3S,1e-12);
+            Near(flows["FBH-in"].FlowM3S,flows["FBH-out"].FlowM3S,1e-12);
+            foreach(var branch in branches.Where(b=>b.Circuit!=null))
+                Near(flows[branch.Id+"-load"].TargetM3S!.Value,branch.Circuit!.DesignFlowM3S,1e-12);
+            Check(solved.Balance.Status==Status.INFEASIBLE);
+        });
+
+        Test("PRD-04 A catalog draft survives LPFG, only a complete curve contributes", () =>
+        {
+            var source=new PanelSource("test-1","Synthetic","Test","22",1,.6,.1,1000,50,1,null,null,null,new string('0',64),1,"v1");
+            var box=new PlanBox(0,0,4,3);
+            var input=BuildingFloor.Empty("Synthetic") with {FlowC=45,ReturnC=35};
+            var draft=source.Select(2,true);
+            var room=new FloorRoom("R","Room",[box],[box],[],20,3,.5,"Tile",.01,29,box.Center)
+                {ExternalLoad=new(900,"Synthetic"),Heating=draft.Resolve(0)};
+            var saved=EntryPoint.Parse<FloorBuilding>(JsonSerializer.SerializeToUtf8Bytes(input with {Rooms=[room]},EntryPoint.Json));
+            var first=BuildingFloor.Calculate(saved).Rooms.Single();
+            Check(first.Input.Heating!.Draft==draft && first.RadiatorContributionW==0 && first.DeficitW==900);
+            Check(first.HeatingResult!.RadiatorAvailableW==null);
+            var reviewed=(draft with {Minimum=15,Maximum=55}).Resolve(0);
+            Check(reviewed.Catalog==source && reviewed.Layout!.ViaHeader && reviewed.Draft==null);
+            var second=BuildingFloor.Calculate(saved with {Rooms=[room with {Heating=reviewed}]}).Rooms.Single();
+            Near(second.RadiatorContributionW,800,1e-8);
+            Check(second.HeatingResult!.RadiatorDropPa==null);
+        });
+
+        Test("PRD-05 RAD-001 Audited logarithmic points, reference factors and out-of-grid rejection", () =>
+        {
+            // Independent rounded table checks at n=1.30, KERMI Technik p.163 and Purmo p.63.
+            var example=new RadiatorSelection("Synthetic","Chart formula fixture",1000,50,1.30,null,null);
+            var x=example with {Grid=PanelConversion.Kermi};
+            var y=example with {Grid=PanelConversion.Purmo};
+            Near(1000/RoomHeatingDesign.Capacity(x,45,30,20)!.Value,4.25,.005);
+            Near(1000/RoomHeatingDesign.Capacity(x,45,30,24)!.Value,6.38,.005);
+            Near(1000/RoomHeatingDesign.Capacity(y,35,30,20)!.Value,6.14,.005);
+            Near(RoomHeatingDesign.Capacity(x,75,65,20)!.Value,1000,1e-10);
+            Check(RoomHeatingDesign.Capacity(x,35,30,20)==null);
+            Check(RoomHeatingDesign.Capacity(y,45,30,21)==null);
+            Check(RoomHeatingDesign.Capacity(x,30,45,20)==null && RoomHeatingDesign.Capacity(y,45,30,30)==null);
+            var manual=example with {MinimumExcessK=5,MaximumExcessK=60,Exponent=1};
+            Near(RoomHeatingDesign.Capacity(manual,45,30,20)!.Value,350,1e-10);
+            var suspect=new PanelSource("test","Purmo","Compact","Synthetic",1,.6,.1,1000,50,1.3,
+                null,null,null,new string('0',64),1,"20260623"){Audit=new("match","synthetic")};
+            Check(suspect.Select(1,false).Resolve(0).Draft!=null);
+            try {RoomHeatingDesign.Validate(new(0,x));throw new Exception("Unbound manufacturer grid accepted.");}
+            catch(InvalidDataException){}
+        });
+
+        Test("BIM-11 Plan region replay, pitch, area allocation and conflict rejection", () =>
+        {
+            var box=new PlanBox(0,0,6,4);
+            var room=new FloorRoom("R","Room",[box],[box],[],20,3,.5,"Tile",.01,29,box.Center);
+            var input=ModelEnvelopeAnalysis.Attach(BuildingFloor.Empty("Synthetic") with {Rooms=[room],SourceDocument="doc"},
+                new("L",[],[],[]));
+            PlanRegion Region(string id,string name,double x,double width)=>
+                new(new(id,"rev",id+"-type","1"),name,RoomContour.Rectangle(new(x,0,width,4)));
+            var floor=Region("a","LF-Heizfläche",0,3);
+            var edge=Region("b","LF-Randzone-150",3,1);
+            var corridor=Region("c","LF-Zuleitung",4,1);
+            var blocked=Region("d","LF-Blindfläche",5,1);
+            var view=new ZoneSnapshot("View","L",[floor,edge,corridor,blocked]);
+            var planned=ZoneTransfer.Propose(input,view);
+            var saved=EntryPoint.Parse<FloorBuilding>(JsonSerializer.SerializeToUtf8Bytes(planned,EntryPoint.Json));
+            Check(ZoneTransfer.Current(saved,view) && saved.Plan!.Zones.Length==4);
+            var pieces=BuildingGeometry.HeatingPieces(saved,room);
+            Near(pieces.Sum(p=>p.Area.Area),16,1e-9);
+            Near(pieces.Where(p=>p.MaxPitchM==.15).Sum(p=>p.Area.Area),4,1e-9);
+            Check(!ZoneTransfer.Current(saved,view with {Regions=[floor,edge,corridor]}));
+            var moved=floor with {Source=floor.Source with {Revision="v2"}};
+            Check(!ZoneTransfer.Current(saved,view with {Regions=[moved,edge,corridor,blocked]}));
+            void RejectZone(ZoneSnapshot proposed)
+            {
+                try {ZoneTransfer.Propose(saved,proposed);}
+                catch(InvalidDataException){return;}
+                throw new Exception("Invalid region accepted.");
+            }
+            RejectZone(view with {ViewId="other"});
+            RejectZone(view with {Regions=[floor,Region("e","LF-Blindfläche",2,1)]});
+            RejectZone(view with {Regions=[Region("e","LF-Heizfläche",5,2)]});
+            RejectZone(view with {Regions=[Region("e","LF-Randzone-90",2,1)]});
+            Check(input.Plan!.Zones.Length==0);
+        });
+
+        Test("RAD-06 Two radiator models, retained identities, temperature and residual after limited floor output", () =>
+        {
+            // UFH-009 / RAD-001..003: synthetic linear characteristics at 20 K, two unequal branches.
+            var box=new PlanBox(0,0,4,3);
+            var first=new EmitterInput("Synthetic A","Lab",500,50,1,10,60,1e12,1,true,1,.6,.1,null);
+            var second=first with {Product="Synthetic B",Watts=1000,ViaHeader=false,WidthM=2};
+            var extra=new RadiatorGroup("G00000000000000000000000000000001",second);
+            var heating=RoomHeating.Compose(.7,.1,[new("HK",first),extra]);
+            var room=new FloorRoom("R","Room",[box],[box],[],20,3,.5,"Tile",.01,29,box.Center)
+                {ExternalLoad=new(1000,"Synthetic"),Heating=heating};
+            var input=BuildingFloor.Empty("Synthetic") with {Rooms=[room],FlowC=45,ReturnC=35,Fluid=water};
+            var copy=EntryPoint.Parse<FloorBuilding>(JsonSerializer.SerializeToUtf8Bytes(input,EntryPoint.Json));
+            var run=new FloorRun("R-01","R",box,new("horizontal",.15,80,0,0,[]),[],[],80,0,0,650,0,25);
+            var row=new RoomFloor(copy.Rooms.Single(),new(0,0,0,0,0,0),[run],0);
+            var result=row with {HeatingResult=RoomHeatingDesign.Evaluate(copy,row)};
+            Near(result.DesignLoadW,1000,1e-8);
+            Near(result.EmitterTargetW,1100,1e-8);
+            Near(result.FloorTargetW,770,1e-8);
+            Near(result.FloorCreditedW,650,1e-8);
+            Near(result.RadiatorTargetW,450,1e-8);
+            Near(result.RadiatorContributionW,450,1e-8);
+            Near(result.CombinedReserveW,150,1e-8);
+            Near(result.HeatingResult!.RadiatorAvailableW!.Value,600,1e-8);
+            Near(result.HeatingResult.RadiatorFlowM3S!.Value,600d/40000000,1e-12);
+            Near(RadiatorChoices.Required(result,extra.Id),250,1e-8);
+            var options=RadiatorChoices.Options(copy,room,"Synthetic",1,250,true).ToArray();
+            Check(options.Length==1 && options[0].Input.Product=="Synthetic B");
+            var branches=TwoPipe.Branches(new(copy,[result],null,null){DesignAttempted=true});
+            Check(branches.Single(b=>b.Id=="R-HK01").Header=="HK");
+            var b=branches.Single(b=>b.Id=="R-"+extra.Id+"01");
+            Check(b.Header==null && b.Layout!.WidthM==2);
+            Near(b.Watts,400,1e-8);
+            var lower=RoomHeatingDesign.Evaluate(copy with {FlowC=35,ReturnC=25},row);
+            Near(lower.RadiatorAvailableW!.Value,300,1e-8);
+            Near(lower.UnmetW,150,1e-8);
+            var partial=RoomHeating.Compose(.7,.15,[extra with {Input=second with {Minimum=null}},new("HK",first)]);
+            var draft=RoomHeatingDesign.Evaluate(copy,row with {Input=room with {Heating=partial}});
+            Near(draft.RadiatorAvailableW!.Value,200,1e-8);
+            Near(draft.UnmetW,300,1e-8);
+            Check(draft.Duties.Length==2 && draft.Duties[1].CapacityW==null);
+            try {RoomHeating.Compose(.7,.1,[extra,extra]);throw new Exception("Duplicate ID accepted.");}
+            catch(InvalidDataException){}
+        });
+
+        Test("RAD-06 Supply and return each affect floor and radiator screening at fixed pitch", () =>
+        {
+            var box=new PlanBox(0,0,3,2);
+            var room=new FloorRoom("R","Room",[box],[box],[],20,3,.5,"Tile",.01,29,box.Center)
+                {ExternalLoad=new(1200,"Synthetic"),Heating=new(.7,new("Panel","Synthetic",1000,50,1,1,60))};
+            var input=BuildingFloor.Empty("Synthetic") with {Rooms=[room],PitchM=[.2]};
+            RoomFloor Study(double supply,double ret)=>BuildingFloor.Calculate(input with {FlowC=supply,ReturnC=ret}).Rooms.Single();
+            var initial=Study(35,30);
+            var lowerSupply=Study(33,30);
+            var lowerReturn=Study(35,28);
+            Check(initial.AvailableW>0 && lowerReturn.AvailableW>0 && lowerSupply.AvailableW>0);
+            Near(initial.HeatingResult!.RadiatorAvailableW!.Value,250,1e-8);
+            foreach(var item in new[]{lowerSupply,lowerReturn})
+            {
+                Near(item.HeatingResult!.RadiatorAvailableW!.Value,230,1e-8);
+                Near(item.AvailableW/initial.AvailableW,11.5/12.5,1e-8);
+                Check(item.RadiatorTargetW>initial.RadiatorTargetW);
+            }
+            Check(lowerSupply.Runs.Sum(x=>x.DesignFlowM3S)>lowerReturn.Runs.Sum(x=>x.DesignFlowM3S));
+        });
+
         Test("RAD-04 Mixed emission credits each watt of design load once", () =>
         {
             var input=BuildingFloor.Empty("Reference");
@@ -638,6 +866,27 @@ internal static class Program
             Check(result.FloorCreditedW<=400 && result.RadiatorDropPa==null);
             var invalid=BuildingFloor.Calculate(input with {FlowC=30,ReturnC=25},false).Rooms.Single();
             Check(invalid.HeatingResult?.RadiatorAvailableW==null);
+        });
+
+        Test("BIM-07 Preserve desktop room edits across a one-step G10 height round trip", () =>
+        {
+            var sample=Read<FloorBuilding>("bungalow.floor");
+            var room=sample.Rooms[0] with {ModelElement="room",ModelRevision="v1",HeightM=3.0000000000000004};
+            var capture=sample with {Rooms=[room],SourceDocument="fixture"};
+            var edited=room with {Name="Badezimmer 3",SetpointC=24,AirChangesPerHour=1,HeightM=3};
+            BuildingReview.MatchSnapshot(capture,capture with {Rooms=[edited]});
+            void Reject(FloorRoom changed)
+            {
+                try {BuildingReview.MatchSnapshot(capture,capture with {Rooms=[changed]});}
+                catch(InvalidDataException){return;}
+                throw new Exception("Invalid room change accepted.");
+            }
+            Reject(edited with {ModelRevision="v2"});
+            Reject(edited with {ModelElement="other"});
+            Reject(edited with {Outline=[]});
+            Reject(edited with {HeightM=3.001});
+            Reject(edited with {HeightM=Math.BitDecrement(3d)});
+            Reject(edited with {HeightM=Math.BitIncrement(room.HeightM)});
         });
 
         Test("BIM-07 Reject changed room identity, geometry or source model", () =>
