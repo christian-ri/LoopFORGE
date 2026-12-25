@@ -621,6 +621,41 @@ internal static class Program
             Check((partial with {UnroutedM2=1}).DeficitW==partial.DeficitW);
         });
 
+        Test("UFH-009 Loss through the heated floor is not demanded as room output", () =>
+        {
+            var area=new PlanBox(0,0,4,3);
+            var room=new FloorRoom("R","Room",[area],[area],[],20,2.5,.5,"Tile",.01,29,area.Center);
+            var loss=new RoomLoss(500,0,0,100,0,0);
+            var row=new RoomFloor(room,loss,[],0) {HeatedFloorFraction=.5};
+            Near(row.RoomDemandW,550,1e-8);
+            Near((row with {Input=room with {Heating=new(0,null)}}).RoomDemandW,600,1e-8);
+            Near((row with {Input=room with {ExternalLoad=new(600,"Reference")}}).RoomDemandW,600,1e-8);
+            var design=BuildingFloor.Calculate(BuildingFloor.Empty("Credit") with {Rooms=[room]},false).Rooms.Single();
+            Check(design.Loss.GroundW>0);
+            Near(design.RoomDemandW,design.DesignLoadW-design.Loss.GroundW,1e-8);
+        });
+
+        Test("THM-002 Oversized radiator flow follows the room demand", () =>
+        {
+            var area=new PlanBox(0,0,4,3);
+            var room=new FloorRoom("R","Room",[area],[area],[],20,2.5,.5,"Tile",.01,29,area.Center)
+            {
+                ExternalLoad=new(200,"Reference"),
+                Heating=new(0,new("Demo","Synthetic",500,50,1,5,60,1e12)){Layout=new(1,false,1,.6,.1)}
+            };
+            var input=BuildingFloor.Empty("Throttle") with { Rooms=[room],FlowC=45,ReturnC=35 };
+            var row=new RoomFloor(room,new(0,0,0,0,0,0),[],0);
+            var duty=RoomHeatingDesign.Evaluate(input,row).Duties.Single();
+            // 200 W needs 20 K arithmetic excess: (45 + 35) / 2 - 20, so return stays 35.
+            Near(duty.ReturnC!.Value,35,1e-8);
+            room=room with {ExternalLoad=new(150,"Reference")};
+            duty=RoomHeatingDesign.Evaluate(input,row with {Input=room}).Duties.Single();
+            // 150 W needs 15 K excess, return 2*(20+15)-45 = 25.
+            Near(duty.ReturnC!.Value,25,1e-8);
+            Near(duty.LoadW!.Value,150,1e-8);
+            Near(duty.FlowM3S!.Value,150/(input.Fluid.DensityKgM3*input.Fluid.HeatCapacityJKgK*20),1e-12);
+        });
+
         Test("BIM-10 LOAD-001 BIM import retains evidence and proposes one unambiguous glazed wall", () =>
         {
             var box=new PlanBox(0,0,4,3);

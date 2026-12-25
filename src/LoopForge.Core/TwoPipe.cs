@@ -6,7 +6,10 @@ public record DistributionProfile(string Evidence, double ShutoffPa, double Pump
     double FeedBoreM, double FeedRoughnessM, double FeedLocalK, double HeaderLocalK,
     double FloorPortResistancePaS2M6, Setting[] RadiatorSettings, Setting[] FloorSettings);
 public record DistributionBranch(string Id, string RoomId, string? Header, double Watts, FloorRun? Circuit,
-    RadiatorSelection? Radiator, RadiatorLayout? Layout);
+    RadiatorSelection? Radiator, RadiatorLayout? Layout)
+{
+    public double? ReturnC {get;init;}
+}
 public record LeadPair(double SupplyM,double ReturnM);
 public record DistributionResult(Network Network,Study Balance,HeatBalance Heat,bool Exhaustive);
 
@@ -24,14 +27,14 @@ public static class TwoPipe
             foreach(var group in room.Input.Heating?.Groups()??[])
             {
                 var duty=room.HeatingResult?.Duties.SingleOrDefault(d=>d.Id==group.Id);
-                if(duty?.CapacityW is not double watts)
+                if(duty?.CapacityW==null || duty.LoadW is not double watts)
                     throw new InvalidDataException(room.Input.Name+" · "+(duty?.Issue??"Heizkörperleistung fehlt."));
                 if(room.RadiatorTargetW<=0)continue;
                 var heating=group.Input.Resolve(room.Input.Heating!.FloorShare);
                 var layout=heating.Layout??throw new InvalidDataException(room.Input.Name+" · Heizkörpermaße fehlen.");
                 for(int i=1;i<=layout.Count;i++)
                     items.Add(new($"{room.Input.Id}-{group.Id}{i:D2}",room.Input.Id,layout.ViaHeader?"HK":null,
-                        watts/layout.Count,null,heating.Radiator,layout));
+                        watts/layout.Count,null,heating.Radiator,layout){ReturnC=duty.ReturnC});
             }
         }
         if(items.Count==0)throw new InvalidDataException("Keine ausgelegten Verbraucher vorhanden.");
@@ -96,7 +99,7 @@ public static class TwoPipe
             }
             double resistance=item.Circuit!=null?p.FloorPortResistancePaS2M6:
                 item.Radiator?.ResistancePaS2M6??throw new InvalidDataException("Heizkörperwiderstand fehlt · "+id);
-            links.Add(new Emitter(id+"-load",c,d,resistance,new(item.Watts,b.FlowC-b.ReturnC)));
+            links.Add(new Emitter(id+"-load",c,d,resistance,new(item.Watts,b.FlowC-(item.ReturnC??b.ReturnC))));
         }
         var result=new Network(1,b.Name,p.Evidence,b.Fluid,"return",[..nodes],[..links],p.Tolerance);
         Validation.Check(result);
