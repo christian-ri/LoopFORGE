@@ -230,7 +230,19 @@ internal sealed partial class Workspace
             if(Room is not {} r)return;
             var fields=Stack(10);
             var name=Entry(fields,"Raumname",r.Name);
-            var temp=NumberEntry(fields,"Solltemperatur · °C",r.SetpointC);
+            var preset=RoomDefaults.Presets.SingleOrDefault(x=>x.Id==r.RoomTypeId);
+            var choices=RoomDefaults.Presets.ToList();
+            var suggested=preset??RoomDefaults.Suggest(r.Name);
+            var types=new ComboBox{ItemsSource=choices.Select(x=>x.Display).ToArray(),
+                SelectedIndex=suggested==null?-1:choices.IndexOf(suggested),
+                PlaceholderText="Raumtyp auswählen",HorizontalAlignment=HorizontalAlignment.Stretch};
+            var origin=Note(RoomDefaults.Origin(r));
+            fields.Children.Add(origin);
+            fields.Children.Add(types);
+            var presetActions=Stack(6);
+            fields.Children.Add(presetActions);
+            fields.Children.Add(Note("Vorlage aus dem Bungalow · keine Normwerte. Ersetzt Solltemperatur, einfachen Luftwechsel und Bodengrenze. Getrennte Luftströme bleiben erhalten."));
+            var temp=Entry(fields,"Solltemperatur · °C",r.SetpointC.ToString("R"));
             var inherited=new CheckBox { Content="Raumhöhe aus dem Geschoss übernehmen", IsChecked=r.InheritStoreyHeight };
             fields.Children.Add(inherited);
             var customHeight=Stack(6);
@@ -240,7 +252,7 @@ internal sealed partial class Workspace
             fields.Children.Add(customHeight);
             var simple=Stack(6);
             fields.Children.Add(simple);
-            var ach=NumberEntry(simple,"Effektiver Luftwechsel · 1/h",r.AirChangesPerHour);
+            var ach=Entry(simple,"Effektiver Luftwechsel · 1/h",r.AirChangesPerHour.ToString("R"));
             var extra=r.LoadInputs;
             var detailed=new CheckBox { Content="Getrennte Luftströme statt Luftwechsel", IsChecked=extra?.Air!=null };
             var streams=Stack(6);
@@ -256,14 +268,17 @@ internal sealed partial class Workspace
             detailed.IsCheckedChanged+=(_,_)=>UpdateAirMode();
             fields.Children.Add(detailed);
             fields.Children.Add(streams);
-            var bridge=NumberEntry(fields,"Wärmebrücken gegen Außenluft · W/K",extra?.BridgeWK??0);
-            var pickup=NumberEntry(fields,"Zusätzliche Aufheizleistung · W",extra?.PickupW??0);
+            fields.Children.Add(Note("Leer = offen und nicht berücksichtigt. Auch für eine bewusste Null die Quelle oder Begründung angeben.","#945017"));
+            var bridge=Entry(fields,"Wärmebrücken gegen Außenluft · W/K",extra?.BridgeWK?.ToString("R"));
+            var pickup=Entry(fields,"Zusätzliche Aufheizleistung · W",extra?.PickupW?.ToString("R"));
+            bridge.Watermark=pickup.Watermark="Offen";
             var reference=Entry(fields,"Quelle oder Annahme der Zusatzwerte",extra?.Reference);
             RoomLoadInputs? ReadInputs()
             {
                 RoomAirFlows? air=detailed.IsChecked==true?new(direct(),balanced(),recovery()):null;
-                var values=new RoomLoadInputs(bridge(),pickup(),reference.Text?.Trim()??"",air);
-                if (values is { BridgeWK:0, PickupW:0, Air:null, Reference:"" }) return null;
+                double? Optional(TextBox field,string label)=>string.IsNullOrWhiteSpace(field.Text)?null:ParseNumber(field.Text,label);
+                var values=new RoomLoadInputs(Optional(bridge,"Wärmebrücken"),Optional(pickup,"Aufheizleistung"),reference.Text?.Trim()??"",air);
+                if (values is { BridgeWK:null, PickupW:null, Air:null }) return null;
                 values.Validate(r.Name);
                 return values;
             }
@@ -279,14 +294,26 @@ internal sealed partial class Workspace
             var below=Buffer("Unbeheizt unter dem Boden",r.Below);
             var mat=Entry(fields,"Bodenbelag",r.Finish);
             var resist=NumberEntry(fields,"Widerstand Belag · m²K/W",r.FinishM2KW);
-            var limit=NumberEntry(fields,"Grenze mittlere Bodenoberfläche · °C",r.SurfaceLimitC);
+            var limit=Entry(fields,"Grenze mittlere Bodenoberfläche · °C",r.SurfaceLimitC.ToString("R"));
+            var applyPreset=ButtonFor("Beispielwerte übernehmen",()=>{
+                if(types.SelectedIndex<0)return;
+                preset=choices[types.SelectedIndex];
+                var values=preset.Apply(r,streams.IsVisible);
+                temp.Text=values.SetpointC.ToString("R");
+                if(!streams.IsVisible)ach.Text=values.AirChangesPerHour.ToString("R");
+                limit.Text=values.SurfaceLimitC.ToString("R");
+                origin.Text="Beispielannahme übernommen · "+preset.Label;
+            });
+            presetActions.Children.Add(applyPreset);
+            applyPreset.IsEnabled=types.SelectedIndex>=0;
+            types.SelectionChanged+=(_,_)=>applyPreset.IsEnabled=types.SelectedIndex>=0;
             var imported=Entry(fields,"Extern ermittelte Auslegungsheizlast · W (optional)",r.ExternalLoad?.Watts.ToString("G10"));
             var source=Entry(fields,"Quelle der externen Heizlast",r.ExternalLoad?.Reference);
             int wallCount=PlanData.Walls.Count(w=>w.RoomId==r.Id||w.AdjacentId==r.Id);
             fields.Children.Add(Note($"{wallCount} Wandsegmente · Öffnungen im Grundriss bearbeiten"));
             await Form("Raumwerte",fields,()=>{
-                ReplaceRoom(r with{Name=name.Text??"",SetpointC=temp(),HeightM=inherited.IsChecked==true?ActiveLevel.HeightM:height(),InheritStoreyHeight=inherited.IsChecked==true,AirChangesPerHour=streams.IsVisible?r.AirChangesPerHour:ach(),LoadInputs=ReadInputs(),Above=above(),Below=below(),
-                    Finish=mat.Text??"",FinishM2KW=resist(),SurfaceLimitC=limit(),
+                ReplaceRoom(r with{Name=name.Text??"",RoomTypeId=preset?.Id??r.RoomTypeId,SetpointC=ParseNumber(temp.Text,"Solltemperatur"),HeightM=inherited.IsChecked==true?ActiveLevel.HeightM:height(),InheritStoreyHeight=inherited.IsChecked==true,AirChangesPerHour=streams.IsVisible?r.AirChangesPerHour:ParseNumber(ach.Text,"Luftwechsel"),LoadInputs=ReadInputs(),Above=above(),Below=below(),
+                    Finish=mat.Text??"",FinishM2KW=resist(),SurfaceLimitC=ParseNumber(limit.Text,"Oberflächentemperatur"),
                     ExternalLoad=string.IsNullOrWhiteSpace(imported.Text)?null:
                         new(ParseNumber(imported.Text,"Externe Heizlast"),source.Text?.Trim()??"")});
                 return Task.FromResult(true);
@@ -329,7 +356,7 @@ internal sealed partial class Workspace
             var minimum=Number("Kleinste gültige mittlere Übertemperatur · K",old.Minimum);
             var maximum=Number("Größte gültige mittlere Übertemperatur · K",old.Maximum);
             var resistance=Number("Hydraulischer Widerstand · Pa·s²/m⁶ (optional)",old.Resistance);
-            fields.Children.Add(Note("Geprüfte Katalogmodelle werden bei passenden Temperaturen logarithmisch umgerechnet. Min. und Max. nur für manuelle arithmetische Kennlinien eintragen."));
+            fields.Children.Add(Note("Bei gleichem Vorlauf und Raum-Sollwert gilt der kleinste ausreichende belegte Katalogpunkt bis zum Projektrücklauf. Keine Interpolation. Min. und Max. nur für manuelle arithmetische Kennlinien eintragen."));
             fields.Children.Add(ButtonFor("Herstellerdaten durchsuchen",async()=>await Try(async()=>{
                 var docs=CatalogDocuments.List();
                 var list=new ComboBox{ItemsSource=docs.Select(d=>d.Title).ToArray(),SelectedIndex=0,HorizontalAlignment=HorizontalAlignment.Stretch};

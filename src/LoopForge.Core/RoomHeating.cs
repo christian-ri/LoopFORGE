@@ -5,7 +5,10 @@ namespace LoopForge.Core;
 public record RadiatorGroup(string Id,EmitterInput Input);
 public record RadiatorDuty(string Id,string Model,int Count,double? CapacityW,double? FlowM3S,double? DropPa,string? Issue)
 {
+    public double? RequestedW {get;init;}
     public double? LoadW {get;init;}
+    public double? ExcessW=>LoadW is double load && RequestedW is double requested
+        ?Math.Max(0,load-requested):null;
     public double? ReturnC {get;init;}
 }
 
@@ -51,6 +54,8 @@ public record RoomHeatingResult(double FloorTargetW,double FloorCreditedW,double
     double? RadiatorFlowM3S,double? RadiatorDropPa,double UnmetW,string? Issue)
 {
     public RadiatorDuty[] Duties {get;init;}=[];
+    public double? RadiatorDutyW=>Duties.Any(d=>d.LoadW.HasValue)?Duties.Sum(d=>d.LoadW):null;
+    public double? RadiatorExcessW=>RadiatorDutyW is double duty?Math.Max(0,duty-RadiatorTargetW):null;
 }
 
 public static class RoomHeatingDesign
@@ -129,6 +134,24 @@ public static class RoomHeatingDesign
         return excess>=product.MinimumExcessK && excess<=product.MaximumExcessK && ret>setpoint && ret<supply?ret:null;
     }
 
+    // RAD-001/002, THM-002. Discrete design selection, never an interpolation or a solved valve.
+    public static (double LoadW,double ReturnC)? CatalogPoint(RadiatorSelection product,PanelGrid? local,
+        double supplyC,double projectReturnC,double roomC,double requestedW)
+    {
+        if(product.Grid==null || local==null || !Validation.Positive(requestedW) ||
+            Capacity(product,supplyC,projectReturnC,roomC,local) is not double rated)return null;
+        var best=(LoadW:rated,ReturnC:projectReturnC);
+        if(requestedW>=rated)return best;
+        foreach(var point in local.Points.Append(local.Rating))
+        {
+            if(point.SupplyC!=supplyC || point.RoomC!=roomC || point.ReturnC>=projectReturnC)continue;
+            if(Capacity(product,supplyC,point.ReturnC,roomC,local) is double watts &&
+                watts>=requestedW && (watts<best.LoadW || watts==best.LoadW && point.ReturnC<best.ReturnC))
+                best=(watts,point.ReturnC);
+        }
+        return best;
+    }
+
     public static RoomHeatingResult Evaluate(FloorBuilding building,RoomFloor room)
     {
         var plan=room.Input.Heating;
@@ -158,21 +181,25 @@ public static class RoomHeatingDesign
             if(remaining==0)
             {
                 duties.Add(new(group.Id,model,input.Count,watts*input.Count,0,
-                    product.ResistancePaS2M6.HasValue?0:null,null){LoadW=0});
+                    product.ResistancePaS2M6.HasValue?0:null,null){LoadW=0,RequestedW=0});
                 continue;
             }
-            // THM-002, HYD-009: flow follows the share of the room demand, not the installed capacity.
-            double unit=total>0?watts*Math.Min(1,remaining/total):0;
-            double? ret=ReturnFor(product,building.FlowC,room.Input.SetpointC,unit);
-            bool throttled=ret!=null;
-            double load=throttled?unit:watts, back=ret??building.ReturnC;
+            // RAD-002/003, THM-002. Allocate before capping so the shortfall stays visible.
+            double requested=remaining*(watts/total);
+            double unit=Math.Min(watts,requested);
+            var selected=CatalogPoint(product,input.Catalog?.Audit?.LocalGrid,building.FlowC,
+                building.ReturnC,room.Input.SetpointC,unit);
+            double? ret=selected?.ReturnC??ReturnFor(product,building.FlowC,room.Input.SetpointC,unit);
+            double load=selected?.LoadW??(ret.HasValue?unit:watts), back=ret??building.ReturnC;
             double flow=Hydraulics.DesignFlow(building.Fluid,new(load,building.FlowC-back));
             double? drop=product.ResistancePaS2M6*flow*flow;
             var notes=new List<string>();
-            if(!throttled && unit>0 && unit<watts)notes.Add("Volumenstrom nicht auf den Raumbedarf reduziert.");
+            if(selected!=null && load>requested)
+                notes.Add($"Herstellerraster · {back:G} °C Rücklauf · {(load-requested)*input.Count:N1} W über Bedarf. Ventilbetrieb prüfen.");
+            else if(ret==null && unit>0 && unit<watts)notes.Add("Volumenstrom nicht auf den Raumbedarf reduziert.");
             if(drop==null)notes.Add("Heizkörperwiderstand nicht angegeben.");
             duties.Add(new(group.Id,model,input.Count,watts*input.Count,flow*input.Count,drop,
-                notes.Count==0?null:string.Join(" ",notes)){LoadW=load*input.Count,ReturnC=back});
+                notes.Count==0?null:string.Join(" ",notes)){RequestedW=requested*input.Count,LoadW=load*input.Count,ReturnC=back});
         }
         var active=duties.Where(x=>x.CapacityW.HasValue).ToArray();
         double? capacity=active.Length==0?null:active.Sum(x=>x.CapacityW);

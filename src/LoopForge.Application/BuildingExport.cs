@@ -197,7 +197,7 @@ public static partial class BuildingExport
             var l=r.Loss;
             html.Append($"<section id='{Escape(r.Input.Id)}'><h3>{Escape(r.Input.Name)} · {r.AreaM2:N1} m²</h3>" +
                 (r.EstimateAvailable ? $"<p>Wand {l.WallW:N0} W · Fenster / Türen {l.OpeningsW:N0} W · Dach {l.RoofW:N0} W · " +
-                $"Boden {l.GroundW:N0} W · Erdwand {l.SoilWallW:N0} W · Freier Boden {l.ExposedFloorW:N0} W · Unbeheizt inkl. Öffnungen {l.UnheatedW:N0} W · Nachbarräume {l.AdjacentW:N0} W · Luftwechsel {l.AirW:N0} W · Wärmebrücken {l.BridgeW:N0} W · Aufheizung {l.PickupW:N0} W</p><p>{Escape(LoadBasis(r.Input))}</p>" : "<p>Interne Schätzung entfällt</p>") +
+                $"Boden {l.GroundW:N0} W · Erdwand {l.SoilWallW:N0} W · Freier Boden {l.ExposedFloorW:N0} W · Unbeheizt inkl. Öffnungen {l.UnheatedW:N0} W · Nachbarräume {l.AdjacentW:N0} W · Luftwechsel {l.AirW:N0} W · Wärmebrücken {(r.MissingBridge?"offen":$"{l.BridgeW:N0} W")} · Aufheizung {(r.MissingPickup?"offen":$"{l.PickupW:N0} W")}</p><p>{Escape(LoadBasis(r.Input))}</p>" : "<p>Interne Schätzung entfällt</p>") +
                 $"<p>{Escape(r.Input.Finish)} · Widerstand {r.Input.FinishM2KW:N3} m²K/W · {r.UnroutedM2:N1} m² vorgesehene Fläche ohne verlegbaren Kreis</p>");
             if(r.EnvelopeWarning is {} warning)
                 html.Append($"<p class='bad'>Hülle unvollständig · {Escape(warning)}</p>");
@@ -210,7 +210,7 @@ public static partial class BuildingExport
                     $"Heizkörperbedarf {combined.RadiatorTargetW:N0} W · Heizkörper verfügbar {combined.RadiatorAvailableW?.ToString("N0")??"–"} W · " +
                     $"Fehlleistung {combined.UnmetW:N0} W · {Escape(combined.Issue??"")}</p>");
             foreach(var duty in r.HeatingResult?.Duties??[])
-                html.Append($"<p>{duty.Count} × {Escape(duty.Model)} · Kapazität {duty.CapacityW?.ToString("N0")??"–"} W · Auslegung {duty.LoadW?.ToString("N0")??"–"} W · Rücklauf {duty.ReturnC?.ToString("N1")??"–"} °C · {Escape(duty.Issue??"")}</p>");
+                html.Append($"<p>{duty.Count} × {Escape(duty.Model)} · Kapazität {duty.CapacityW?.ToString("N0")??"–"} W · Bedarf {duty.RequestedW?.ToString("N0")??"–"} W · Auslegung {duty.LoadW?.ToString("N0")??"–"} W · Überschuss {duty.ExcessW?.ToString("N1")??"–"} W · Rücklauf {duty.ReturnC?.ToString("N1")??"–"} °C · {Escape(duty.Issue??"")}</p>");
             if(r.Input.Exchange is {} exchange)
                 html.Append($"<p>UFH-006 · {Escape(exchange.Source)} · Konvektion {exchange.ConvectionWM2K:G} W/(m² K) · ε {exchange.Emissivity:G} · Strahlung {exchange.RadiantK-273.15:N1} °C</p>");
             foreach(var gain in r.FromAbove)

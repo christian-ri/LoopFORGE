@@ -264,6 +264,8 @@ public static partial class Engine
 
     private static void PrintEnvelopeWarnings(BuildingHeatLoadResult loads)
     {
+        if(loads.RoomsWithOpenAllowances>0)
+            Console.Error.WriteLine($"Missing thermal bridge or heating-up data in {loads.RoomsWithOpenAllowances} rooms. Unspecified allowances excluded from internal estimates.");
         foreach (var room in loads.Storeys.SelectMany(l=>l.Study.Rooms).Where(r=>r.EnvelopeWarning!=null))
             Console.Error.WriteLine($"Incomplete envelope · {room.EnvelopeWarning}");
     }

@@ -23,6 +23,7 @@ public record BuildingHeatLoadResult(FloorBuilding Input, StoreyHeatLoad[] Store
         }
     }
 
+    public int RoomsWithOpenAllowances=>Storeys.Sum(s=>s.Study.Rooms.Count(r=>r.MissingBridge || r.MissingPickup));
     public double RoomTargetsW => Storeys.Sum(level => level.Study.Rooms.Sum(room => room.DesignLoadW));
 }
 

@@ -530,6 +530,8 @@ internal sealed partial class Workspace
                 if(heatLoads is {} all)
                 {
                     body.Children.Add(Note($"Summe der Raumziele {all.RoomTargetsW/1000:N2} kW · {all.Storeys.Length} Geschosse"));
+                    if(all.RoomsWithOpenAllowances>0)
+                        body.Children.Add(Note($"Räume mit offenen Wärmebrücken oder Aufheizleistungen · {all.RoomsWithOpenAllowances}. Die Schätzung enthält nur eingetragene Werte.","#945017"));
                     body.Children.Add(Note(all.Balance is {} balance
                         ? $"Interne Gebäudebilanz {balance.TotalW/1000:N2} kW · Transmission {balance.TransmissionW:N0} W · Luft {balance.AirW:N0} W · Aufheizung {balance.PickupW:N0} W · ohne externe Vorgaben"
                         : "Gebäudebilanz offen · Raumhüllen prüfen"));
@@ -577,11 +579,14 @@ internal sealed partial class Workspace
                 T($"{value.AreaM2:N1} m² Raum   ·   {BuildingGeometry.HeatingPieces(model,room).Sum(b=>b.Area.Area):N1} m² Verlegefläche",13,Muted),
                 Row(ButtonFor("Raumwerte",async()=>await Try(EditRoom)),
                     ButtonFor("Heizflächen",async()=>await Try(()=>EditRoomHeating(room.Heating?.Groups().FirstOrDefault()))))));
+            body.Children.Add(Note(RoomDefaults.Origin(room)));
+            if(RoomDefaults.Missing(room) is {Length:>0} missing)
+                body.Children.Add(Note(missing+" · unter Raumwerte ergänzen.","#945017"));
             foreach(var group in room.Heating?.Groups()??[])
             {
                 var duty=routed?value.HeatingResult?.Duties.SingleOrDefault(x=>x.Id==group.Id):null;
                 body.Children.Add(Box(Stack(4,T($"{group.Input.Count} × {group.Input.Product??"Heizkörper"}",13,Ink,true),
-                    Note((group.Input.ViaHeader?"Verteiler":"Direkt")+" · "+(duty?.CapacityW is double watts?$"Kapazität {watts:N0} W · Auslegung {duty.LoadW:N0} W · Rücklauf {duty.ReturnC?.ToString("N1")??"–"} °C":"Leistung offen")),
+                    Note((group.Input.ViaHeader?"Verteiler":"Direkt")+" · "+(duty?.CapacityW is double watts?$"Kapazität {watts:N0} W · Bedarf {duty.RequestedW:N0} W · Auslegung {duty.LoadW:N0} W · Rücklauf {duty.ReturnC?.ToString("N1")??"–"} °C":"Leistung offen")),
                     ButtonFor("Position bearbeiten",async()=>await Try(()=>EditRoomHeating(group)))),pad:9));
             }
             body.Children.Add(ButtonFor("+ Heizkörper hinzufügen",async()=>await Try(()=>EditRoomHeating(null))));
@@ -598,7 +603,7 @@ internal sealed partial class Workspace
                     Data("Boden gegen Erdreich",loss.GroundW),
                     loss.ExposedFloorW!=0?Data("Boden gegen Außenluft",loss.ExposedFloorW):new Panel(),
                     loss.SoilWallW!=0?Data("Erdberührte Wände",loss.SoilWallW):new Panel(),
-                    Data("Unbeheizte Räume",loss.UnheatedW),Data("Nachbarräume",loss.AdjacentW),Data("Lüftung",loss.AirW),Data("Wärmebrücken",loss.BridgeW),Data("Aufheizung",loss.PickupW),Data("Heizlastabschätzung",loss.LoadW),
+                    Data("Unbeheizte Räume",loss.UnheatedW),Data("Nachbarräume",loss.AdjacentW),Data("Lüftung",loss.AirW),value.MissingBridge?Note("Wärmebrücken offen"):Data("Wärmebrücken",loss.BridgeW),value.MissingPickup?Note("Aufheizung offen"):Data("Aufheizung",loss.PickupW),Data("Heizlastabschätzung",loss.LoadW),
                     routed?Note($"Bodenverlust angerechnet {value.FloorLossCreditW:N0} W · Raumbedarf {value.RoomDemandW:N0} W"):Note("Heizflächen noch offen.")),"#EDF5F8",11,false));
                 if(room.ExternalLoad is {} external)body.Children.Add(Note($"Für die Kreisauslegung sind {external.Watts:N0} W angesetzt · {external.Reference}"));
                 if(routed)

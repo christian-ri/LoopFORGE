@@ -83,7 +83,7 @@ internal sealed class SiteReviewWindow : Window
         var walls = input.Plan?.WallTypes.Select(t => $"{t.Id} · {Layers(t.Assembly)}") ?? [Layers(input.Wall)];
         details.Content = new TextBlock { TextWrapping = TextWrapping.Wrap, Margin = new(8),
             Text = string.Join("\n", walls.Append($"Dach · {Layers(input.Roof)}").Append($"Boden · {Layers(input.Ground)}")
-                .Concat(input.Rooms.Select(r => $"{r.Name} · {r.SetpointC:G} °C · Luftwechsel {r.AirChangesPerHour:G} 1/h"))) };
+                .Concat(input.Rooms.Select(r => $"{r.Name} · {r.SetpointC:G} °C · Luftwechsel {r.AirChangesPerHour:G} 1/h · {RoomDefaults.Origin(r)} {RoomDefaults.Missing(r)}"))) };
         body.Children.Add(details);
         var review = new CheckBox { Content = "Aufbauten, Öffnungen und Randbedingungen geprüft und für diese Studie passend",
             IsChecked = input.ReviewedModelAssumptions, Margin = new(0,8,0,8) };

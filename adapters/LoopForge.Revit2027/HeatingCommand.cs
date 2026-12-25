@@ -114,7 +114,7 @@ internal sealed class HeatingWindow : Window
                 await Calculate(step==PlanningStep.Design);
                 if(step==PlanningStep.Schedule && result is {} study)
                     rooms.ItemsSource=study.Rooms.Select(r=>new {Raum=r.Input.Name,
-                        Auslegung_W=Math.Round(r.DesignLoadW),Hinweis=r.EnvelopeWarning}).ToArray();
+                        Auslegung_W=Math.Round(r.DesignLoadW),Zuschläge=RoomDefaults.Missing(r.Input),Hinweis=r.EnvelopeWarning}).ToArray();
             });
     }
 
@@ -327,6 +327,8 @@ internal sealed class HeatingWindow : Window
         rooms.ItemsSource=result.Rooms.Select(r=>new { Raum=r.Input.Name,Abschätzung_W=r.EstimateAvailable?Math.Round(r.Loss.LoadW):(double?)null,Hinweis=r.EnvelopeWarning,
             Heizlast_W=Math.Round(r.DesignLoadW),Ziel_W=Math.Round(r.EmitterTargetW),Bedarf_HK_W=design?r.RadiatorTargetW:(double?)null,Kreise=r.Runs.Length,
             Boden_W=design?Math.Round(r.AvailableW):(double?)null,
+            Zuschläge=RoomDefaults.Missing(r.Input),Auslegung_HK_W=design?r.HeatingResult?.RadiatorDutyW:null,
+            Überschuss_HK_W=design?r.HeatingResult?.RadiatorExcessW:null,
             Hinweis_HK=design?r.HeatingResult?.Issue:null,Heizkörper_W=design?r.HeatingResult?.RadiatorAvailableW:null,
             Bodenanteil_W=design?r.FloorCreditedW:(double?)null,
             Heizkörperbeitrag_W=design?r.RadiatorContributionW:(double?)null,
