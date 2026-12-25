@@ -13,12 +13,12 @@ public record PlanBox(double X, double Y, double Width, double Height)
 public record PlanFace(Point Start, Point End, double OpeningAreaM2, string Opening);
 public record RoomPartition(string A, string B, double LengthM);
 public record ReferencedRoomLoad(double Watts,string Reference);
-public record RoomLoadInputs(double BridgeWK, double PickupW, string Reference, RoomAirFlows? Air = null)
+public record RoomLoadInputs(double? BridgeWK=null, double? PickupW=null, string Reference="", RoomAirFlows? Air = null)
 {
     public void Validate(string room)
     {
         static bool Invalid(double x) => !double.IsFinite(x) || x < 0;
-        if (string.IsNullOrWhiteSpace(Reference) || Invalid(BridgeWK) || Invalid(PickupW) ||
+        if (string.IsNullOrWhiteSpace(Reference) || BridgeWK is double bridge && Invalid(bridge) || PickupW is double pickup && Invalid(pickup) ||
             Air is {} a && (Invalid(a.UnrecoveredM3H) || Invalid(a.BalancedM3H) ||
                             Invalid(a.RecoveryPercent) || a.RecoveryPercent > 100))
             throw new InvalidDataException($"„{room}“ · Quelle, nichtnegative Heizlastansätze und Wärmerückgewinnung von 0 bis 100 % prüfen.");
@@ -37,6 +37,8 @@ public record FloorRoom(string Id, string Name, PlanBox[] Outline, PlanBox[] Hea
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public RoomLoadInputs? LoadInputs { get; init; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public string? RoomTypeId {get;init;}
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public UnheatedBoundary? Below { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -130,6 +132,9 @@ public record RoomFloor(FloorRoom Input, [property:JsonIgnore] RoomLoss Loss, Fl
     public string? EnvelopeWarning { get; init; }
     [JsonPropertyName("loss")]
     public RoomLoss? PublishedLoss => EstimateAvailable ? Loss : null;
+    // LOAD-003/008: an omitted term is distinct from a sourced zero.
+    public bool MissingBridge=>Input.LoadInputs?.BridgeWK==null;
+    public bool MissingPickup=>Input.LoadInputs?.PickupW==null;
     public bool EstimateAvailable => EnvelopeWarning==null || Input.ExternalLoad==null;
     public double AreaM2 => Input.FloorAreaM2;
     public double AvailableW => Runs.Sum(c => c.UsefulW);

@@ -4,6 +4,8 @@
 
 - [x] **UFH-17/18 · Demand-driven floor baseline.** Use the supplied characteristic, water-referenced path, mean exchange and explicit operating mode. Trace slab overlap and transferred heat. Product qualification, local peak checks and actual network delivery remain separate.
 - [x] **RAD-06 · Mixed emitter positions.** Size against routed upward output, show residual, preserve room-specific allowances and retain separate radiator characteristics and connections.
+- [x] **RAD-08 · Discrete radiator duty.** Keep the project capacity, select a documented return at fixed supply and room setpoint, show excess duty and use the selected flow. Continuous manufacturer modulation requires separate approval and evidence.
+- [x] **LOAD-10 · Room presets and open allowances.** Offer versioned bungalow examples on explicit selection. Preserve split airflows. Distinguish missing bridge and heating-up inputs from justified zero. Revit host validation remains open.
 - [ ] **RAD-07 · Temperature optimization.** Compare feasible flow/return pairs using qualified product envelopes, controls, plant efficiency and pump demand. Validate with independent cases before any efficiency recommendation.
 
 Review of 28c3b36 · 2026-12-17. The first German workflow starts with Revit 2027 rooms or a standalone building. A planner reviews missing inputs, traces each room load, sizes floor heating and radiators, checks coverage and hydraulics, then exports one reproducible revision. The standalone app must support the same workflow without Revit. [Working state](DEVELOPMENT_STATE.md) · [Calculation methods](docs/engineering/building-calculation.md)

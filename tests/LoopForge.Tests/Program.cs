@@ -913,6 +913,69 @@ internal static class Program
             catch(InvalidDataException){}
         });
 
+        Test("RAD-08 Discrete catalog duty respects exact triplets, lower bound and shortfall", () =>
+        {
+            // Synthetic linear exponent, 20 W/K. Terminal differences are 32 and 8, 16 or 24 K.
+            var grid=new PanelGrid("Synthetic","test",50,new(76,64,20),
+                [new(52,36,20),new(52,28,20),new(52,44,20),new(54,34,20),new(52,34,21)]);
+            var x=new RadiatorSelection("Fixture","Synthetic",1000,50,1,null,null){Grid=grid.Id};
+            (double LoadW,double ReturnC) Select(double watts)=>
+                RoomHeatingDesign.CatalogPoint(x,grid,52,44,20,watts)!.Value;
+            Near(Select(400).ReturnC,36,0);
+            Near(Select(400).LoadW,320/Math.Log(2),1e-10);
+            Near(Select(1).ReturnC,28,0);
+            Near(Select(1).LoadW,480/Math.Log(4),1e-10);
+            Near(Select(800).ReturnC,44,0);
+            Near(Select(800).LoadW,160/Math.Log(4d/3),1e-10);
+            Check(RoomHeatingDesign.CatalogPoint(x,grid,52,43,20,400)==null);
+            Check(RoomHeatingDesign.CatalogPoint(x,grid,53,44,20,400)==null);
+            Check(RoomHeatingDesign.CatalogPoint(x,grid,52,44,21,400)==null);
+            Check(RoomHeatingDesign.CatalogPoint(x,null,52,44,20,400)==null);
+            Check(RoomHeatingDesign.CatalogPoint(x,grid,52,44,20,0)==null);
+        });
+
+        Test("LOAD-10 Example room types are opt-in and preserve geometry and explicit air streams", () =>
+        {
+            var input=Read<FloorBuilding>("bungalow.floor");
+            Check(RoomDefaults.Suggest("Unknown")==null && RoomDefaults.Presets.Count==input.Rooms.Length);
+            foreach(var room in input.Rooms)
+            {
+                var preset=RoomDefaults.Suggest(room.Name)!;
+                Check(preset.Id=="bungalow-v1/"+room.Id && room.RoomTypeId==null);
+                var result=preset.Apply(room with {SetpointC=12,AirChangesPerHour=0,SurfaceLimitC=25});
+                Check(result==(room with {RoomTypeId=preset.Id}));
+                Check(RoomDefaults.Origin(result with {SetpointC=13}).Contains("angepasst"));
+            }
+            var original=input.Rooms[0] with {LoadInputs=new(null,0,"Synthetic",new(5,40,75))};
+            var changed=RoomDefaults.Suggest("Bad")!.Apply(original);
+            Check(changed.LoadInputs==original.LoadInputs && changed.AirChangesPerHour==original.AirChangesPerHour);
+        });
+
+        Test("LOAD-10 Omission, partial allowance and justified zero remain distinguishable", () =>
+        {
+            var project=Read<FloorBuilding>("bungalow.floor");
+            var partial=EntryPoint.Parse<RoomLoadInputs>("""{"pickupW":0,"reference":"Synthetic"}"""u8.ToArray());
+            Check(partial.BridgeWK==null && partial.PickupW==0);
+            var baseline=BuildingCalculation.Calculate(project);
+            var inputs=project.Rooms.Select((r,i)=>r with {LoadInputs=i==0?partial:new(0,0,"Synthetic")}).ToArray();
+            var study=BuildingCalculation.Calculate(project with {Rooms=inputs});
+            Near(study.RoomTargetsW,baseline.RoomTargetsW,1e-9);
+            Check(study.RoomsWithOpenAllowances==1 && baseline.RoomsWithOpenAllowances==inputs.Length);
+            var first=study.Storeys.Single().Study.Rooms.Single(r=>r.Input.Id==inputs[0].Id);
+            Check(first.MissingBridge && !first.MissingPickup);
+            var directory=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+            try
+            {
+                BuildingExport.WriteHeatLoad(study,directory);
+                Check(File.ReadAllText(Path.Combine(directory,"report.html")).Contains("<td>Offen</td><td>0 W</td>"));
+                var reopened=EntryPoint.Parse<FloorBuilding>(File.ReadAllBytes(Path.Combine(directory,"building.lpfg")));
+                Check(BuildingCalculation.Calculate(reopened).RoomsWithOpenAllowances==1);
+            }
+            finally { if(Directory.Exists(directory))Directory.Delete(directory,true); }
+            try {new RoomLoadInputs(0,0).Validate("Demo");throw new Exception("Unjustified zero accepted");}
+            catch(InvalidDataException){}
+        });
+
         Test("BIM-11 Plan region replay, pitch, area allocation and conflict rejection", () =>
         {
             var box=new PlanBox(0,0,6,4);
@@ -992,6 +1055,10 @@ internal static class Program
             var lower=RoomHeatingDesign.Evaluate(copy with {FlowC=35,ReturnC=25},row);
             Near(lower.RadiatorAvailableW!.Value,300,1e-8);
             Near(lower.UnmetW,150,1e-8);
+            Near(lower.Duties[0].RequestedW!.Value,150,1e-8);
+            Near(lower.Duties[1].RequestedW!.Value,300,1e-8);
+            Near(lower.RadiatorDutyW!.Value,300,1e-8);
+            Near(lower.RadiatorExcessW!.Value,0,1e-8);
             var partial=RoomHeating.Compose(.7,.15,[extra with {Input=second with {Minimum=null}},new("HK",first)]);
             var draft=RoomHeatingDesign.Evaluate(copy,row with {Input=room with {Heating=partial}});
             Near(draft.RadiatorAvailableW!.Value,200,1e-8);

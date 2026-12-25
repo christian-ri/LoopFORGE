@@ -14,6 +14,7 @@ internal sealed class EmitterWindow:Window
     readonly StackPanel details=new(){Margin=new(20,0,0,0)};
     readonly TextBlock notice=new(){TextWrapping=TextWrapping.Wrap,Margin=new(0,8,0,8)};
     readonly TextBox flow=new(),ret=new(),share=new(),margin=new();
+    readonly TextBox bridge=new(),pickup=new(),basis=new();
     readonly ComboBox mode=new(){ItemsSource=new[]{"Nur Fußboden","Nur Heizkörper","Gemischt","FBH zuerst · Rest automatisch"},Padding=new(5)};
     readonly Brush petrol=new SolidColorBrush(Color.FromRgb(9,99,117));
     readonly Grid layout=new(){Margin=new(18),Background=Brushes.White};
@@ -77,7 +78,7 @@ internal sealed class EmitterWindow:Window
         footer.Children.Add(new Button{Content="Abbrechen",IsCancel=true,Padding=new(10,6,10,6),Margin=new(0,4,8,4)});
         footer.Children.Add(Action("Übernehmen",()=>{Commit();DialogResult=true;return Task.CompletedTask;},true));
         Add(footer,2,0,2);
-        foreach(var t in new[]{flow,ret,share,margin})t.TextChanged+=(_,_)=>InvalidateStudy();
+        foreach(var t in new[]{flow,ret,share,margin,bridge,pickup,basis})t.TextChanged+=(_,_)=>InvalidateStudy();
         mode.SelectionChanged+=(_,_)=>{
             share.IsEnabled=mode.SelectedIndex==2;
             if(updating)return;
@@ -124,8 +125,16 @@ internal sealed class EmitterWindow:Window
         if(mode.SelectedIndex==0 && groups.Length>0)
             throw new InvalidOperationException("Vor „Nur Fußboden“ Heizkörper entfernen oder „FBH zuerst“ wählen.");
         var plan=RoomHeating.Compose(fraction,Read(margin)/100,groups);
+        double? Optional(TextBox t)=>string.IsNullOrWhiteSpace(t.Text)?null:Read(t);
+        var inputs=new RoomLoadInputs(Optional(bridge),Optional(pickup),basis.Text.Trim(),Current.LoadInputs?.Air);
+        bool empty=inputs is {BridgeWK:null,PickupW:null,Air:null};
+        if(!empty)inputs.Validate(Current.Name);
+        var edited=Current with {
+            Heating=Current.Heating==null && plan==new RoomHeating(1,null)?null:plan,
+            LoadInputs=empty?null:inputs
+        };
         var next=Project with {FlowC=Read(flow),ReturnC=Read(ret),Rooms=Project.Rooms.Select((r,i)=>
-            i!=index || (r.Heating==null && plan==new RoomHeating(1,null))?r:r with {Heating=plan}).ToArray()};
+            i==index?edited:r).ToArray()};
         BuildingFloor.Preview(next);
         Project=next;
     }
@@ -146,6 +155,42 @@ internal sealed class EmitterWindow:Window
         ShowRoom();
     }
 
+    FrameworkElement RoomInputs()
+    {
+        var content=new StackPanel();
+        var choices=RoomDefaults.Presets.ToList();
+        var selected=choices.FindIndex(p=>p.Id==Current.RoomTypeId);
+        if(selected<0 && RoomDefaults.Suggest(Current.Name) is {} suggestion)selected=choices.IndexOf(suggestion);
+        var types=new ComboBox{ItemsSource=choices.Select(p=>p.Display).ToArray(),SelectedIndex=selected};
+        content.Children.Add(Text("Vorlage aus dem Bungalow · keine Normwerte. Ersetzt Solltemperatur, einfachen Luftwechsel und Bodengrenze. Getrennte Luftströme bleiben erhalten.",12));
+        content.Children.Add(types);
+        var apply=Action("Beispielwerte übernehmen",async()=>{
+            Commit();
+            var changed=choices[types.SelectedIndex].Apply(Current);
+            var next=Project with {Rooms=Project.Rooms.Select((r,i)=>i==index?changed:r).ToArray()};
+            BuildingFloor.Preview(next);
+            Project=next;
+            study=null;
+            ShowRoom();
+            await Recalculate();
+        });
+        apply.IsEnabled=selected>=0;
+        types.SelectionChanged+=(_,_)=>apply.IsEnabled=types.SelectedIndex>=0;
+        content.Children.Add(apply);
+        var extras=new WrapPanel();
+        bridge.Text=Current.LoadInputs?.BridgeWK?.ToString("R")??"";
+        pickup.Text=Current.LoadInputs?.PickupW?.ToString("R")??"";
+        basis.Text=Current.LoadInputs?.Reference??"";
+        extras.Children.Add(Field("Wärmebrücken W/K",bridge,135));
+        extras.Children.Add(Field("Aufheizen W",pickup,105));
+        extras.Children.Add(Field("Quelle / Begründung",basis,220));
+        content.Children.Add(extras);
+        content.Children.Add(Text("Leere Felder bleiben offen und gehen nicht in die Schätzung ein. Auch für Null eine Begründung angeben.",12));
+        var missing=RoomDefaults.Missing(Current);
+        return new Expander{Header=Text(RoomDefaults.Origin(Current)+(missing.Length>0?" · "+missing:" · Raumwerte"),13,true),
+            Content=content,IsExpanded=false};
+    }
+
     void ShowRoom()
     {
         updating=true;
@@ -161,6 +206,7 @@ internal sealed class EmitterWindow:Window
         fields.Children.Add(Field("Zuschlag %",margin,100));
         details.Children.Add(fields);
         details.Children.Add(Text("Der Zuschlag erhöht das Auslegungsziel. Der FBH-Anteil begrenzt die Anrechnung der geplanten Kreise.",12));
+        details.Children.Add(RoomInputs());
         details.Children.Add(results);
         BuildTree();ShowResults();
         updating=false;
@@ -243,6 +289,8 @@ internal sealed class EmitterWindow:Window
             box.Children.Add(Text($"{p.Count} × {p.Product??"Heizkörper"}    ·    "+(p.ViaHeader?"Verteiler":"Direkt"),14,true));
             box.Children.Add(Text($"{p.WidthM*1000:0} × {p.HeightM*1000:0} × {p.DepthM*1000:0} mm    ·    "+
                 (duty?.CapacityW is double watts?$"{watts:N0} W gesamt · {duty.FlowM3S*3600000:N1} l/h":"Leistung offen")));
+            if(duty?.LoadW is double load)
+                box.Children.Add(Text($"Bedarf {duty.RequestedW:N1} W · Auslegung {load:N1} W · Rücklauf {duty.ReturnC?.ToString("N1")??"–"} °C",12));
             if(duty?.Issue!=null)box.Children.Add(Text(duty.Issue,12));
             var actions=new WrapPanel();
             actions.Children.Add(Action("Bearbeiten",()=>Edit(group)));

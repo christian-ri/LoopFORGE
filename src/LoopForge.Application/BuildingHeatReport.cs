@@ -15,7 +15,11 @@ public static partial class BuildingExport
             : $"Luftwechsel {room.AirChangesPerHour:G} 1/h";
         if(room.Above is {} above) air+=$" · Über Decke {above.TemperatureC:G} °C ({above.Reference})";
         if(room.Below is {} below) air+=$" · Unter Boden {below.TemperatureC:G} °C ({below.Reference})";
-        return inputs==null ? air : $"{air} · Wärmebrücken {inputs.BridgeWK:G} W/K · Aufheizung {inputs.PickupW:G} W · Ansatz {inputs.Reference}";
+        var basis=air+" · "+RoomDefaults.Origin(room);
+        if(RoomDefaults.Missing(room) is {Length:>0} missing)basis+=" · "+missing;
+        if(inputs?.BridgeWK is double bridge)basis+=$" · Wärmebrücken {bridge:G} W/K";
+        if(inputs?.PickupW is double pickup)basis+=$" · Aufheizung {pickup:G} W";
+        return inputs==null?basis:basis+" · Ansatz "+inputs.Reference;
     }
     public static void WriteHeatLoad(BuildingHeatLoadResult study,string destination)
     {
@@ -30,6 +34,7 @@ public static partial class BuildingExport
                 SchemaVersion=1,
                 Method="steady-state-screening",
                 study.RoomTargetsW,
+                study.RoomsWithOpenAllowances,
                 study.Balance,
                 ModelEnvelope=study.Input.EnvelopeSource==null?null:ModelEnvelopeAnalysis.Analyze(study.Input),
                 Storeys=study.Storeys.Select(level=>new {level.Id,level.Name,level.BaseM,level.Study.Rooms})
@@ -50,6 +55,8 @@ public static partial class BuildingExport
         html.Append($"<h1>{E(study.Input.Name)}</h1><p>Heizlastabschätzung · Summe der Raumziele {study.RoomTargetsW:N0} W · Keine Ausführungsfreigabe</p>");
         if(study.Input.Site is {} site)html.Append($"<p>{E(site.Municipality)} {E(site.PostalCode)} · {study.Input.OutsideC:N1} °C · {E(site.Reference)}" +
             (site.Local is {} local?$" · {E(local.Version)}":"")+(site.Assumed?" · vorläufig":"")+"</p>");
+        if(study.RoomsWithOpenAllowances>0)
+            html.Append($"<p>Räume mit offenen Angaben zu Wärmebrücken oder Aufheizung · {study.RoomsWithOpenAllowances}. Die interne Schätzung enthält nur eingetragene Werte.</p>");
         html.Append(study.Balance is {} balance
             ? $"<p>Interne Gebäudebilanz ohne externe Raumvorgaben · Transmission {balance.TransmissionW:N0} W · Luft {balance.AirW:N0} W · stationär {balance.SteadyW:N0} W · Aufheizung {balance.PickupW:N0} W · gesamt {balance.TotalW:N0} W</p>"
             : "<p>Gebäudebilanz offen · Raumhüllen prüfen</p>");
@@ -67,8 +74,10 @@ public static partial class BuildingExport
                 {
                     html.Append($"<td colspan='11'>Interne Schätzung entfällt</td><td>{room.DesignLoadW:N0} W</td>");
                 }
-                else foreach(double watts in new[]{l.WallW,l.OpeningsW,l.RoofW,l.GroundW+l.SoilWallW,l.ExposedFloorW,l.AdjacentW,l.UnheatedW,l.AirW,l.BridgeW,l.PickupW,l.LoadW,room.DesignLoadW})
-                    html.Append($"<td>{watts:N0} W</td>");
+                else foreach(double? watts in new double?[]{l.WallW,l.OpeningsW,l.RoofW,l.GroundW+l.SoilWallW,
+                    l.ExposedFloorW,l.AdjacentW,l.UnheatedW,l.AirW,room.MissingBridge?null:l.BridgeW,
+                    room.MissingPickup?null:l.PickupW,l.LoadW,room.DesignLoadW})
+                    html.Append(watts.HasValue?$"<td>{watts:N0} W</td>":"<td>Offen</td>");
                 html.Append($"<td>{E(room.Input.ExternalLoad?.Reference??"Interne Abschätzung")} {E(LoadBasis(room.Input))} {E(room.EnvelopeWarning??"")}</td></tr>");
             }
             html.Append("</tbody></table>");
