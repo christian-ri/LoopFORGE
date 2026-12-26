@@ -14,6 +14,8 @@ internal sealed partial class ModelSystem
         var lengths=Lengths();
         var network=TwoPipe.Compile(design,lengths);
         var solved=TwoPipe.Solve(network);
+        solved=solved with {Heat=BuildingDistribution.CheckReceivers(design,solved.Heat)};
+        double ReturnC(string id)=>(solved.Heat.Links.SingleOrDefault(x=>x.Id==id)?.OutletK??double.NaN)-273.15;
         var flows=solved.Balance.Result.Links.ToDictionary(x=>x.Id);
         var changes=new List<(Element Instance,string Field,string Old,string Value)>();
         var report=new List<string>();
@@ -25,11 +27,11 @@ internal sealed partial class ModelSystem
         {
             var host=elements[id];
             foreach(var pair in new Dictionary<string,string>{
-                ["Revision"]=revision,["Vorlauf_C"]=project.FlowC.ToString("G10"),["Ruecklauf_C"]=project.ReturnC.ToString("G10"),
+                ["Revision"]=revision,["Vorlauf_C"]=project.FlowC.ToString("G10"),["Ruecklauf_C"]=(id=="plant"?(solved.Heat.Links.SingleOrDefault(x=>x.Id=="plant")?.InletK??double.NaN)-273.15:ReturnC(id+"-out")).ToString("G10"),
                 ["Volumenstrom_l_h"]=(flows[id=="plant"?"plant":id+"-in"].FlowM3S*3600000).ToString("G10"),
                 ["Status"]="Vorplanung · hydraulischer Vorschlag"})
             {
-                var old=host.LookupParameter("LF_"+pair.Key)?.AsString()??"";
+                var old=Field(host,pair.Key).AsString()??"";
                 if(old!=pair.Value)changes.Add((host,pair.Key,old,pair.Value));
             }
         }
@@ -49,11 +51,11 @@ internal sealed partial class ModelSystem
             var instance=elements[b.Id];
             void Change(string field,string value)
             {
-                var old=instance.LookupParameter("LF_"+field)?.AsString()??"";
+                var old=Field(instance,field).AsString()??"";
                 if(old!=value)changes.Add((instance,field,old,value));
             }
             Change("Vorlauf_C",project.FlowC.ToString("G10"));
-            Change("Ruecklauf_C",project.ReturnC.ToString("G10"));
+            Change("Ruecklauf_C",ReturnC(load.Id).ToString("G10"));
             Change("Leistung_W",b.Watts.ToString("G10"));
             Change("Laenge_m",length.ToString("G10"));
             Change("Volumenstrom_l_h",(load.FlowM3S*3600000).ToString("G10"));
@@ -77,7 +79,7 @@ internal sealed partial class ModelSystem
             {
                 var picker=new Microsoft.Win32.OpenFolderDialog{Title="Zielordner wählen"};
                 if(picker.ShowDialog()!=true)return;
-                check();
+                check();CheckEquipment();
                 var folder=Path.Combine(picker.FolderName,"LoopFORGE-"+Guid.NewGuid().ToString("N")[..12]);
                 Directory.CreateDirectory(folder);
                 Engine.WriteNew(Path.Combine(folder,"Netz.lpfg"),JsonSerializer.Serialize(new Project(solved.Network,false),Engine.Json));
@@ -90,16 +92,16 @@ internal sealed partial class ModelSystem
         }
         if(blockers.Count>0)throw new InvalidDataException("Schreiben gesperrt.\n"+header);
         if(changes.Count==0){TaskDialog.Show("LoopFORGE","Keine Parameteränderungen.");return;}
-        string diff=string.Join("\n",changes.Select(c=>$"{c.Instance.LookupParameter("LF_ID").AsString()} · LF_{c.Field}: {c.Old} → {c.Value}"));
+        WriteField[] ReadPreview(bool original)=>changes.Select(c=>new WriteField(c.Instance.UniqueId,
+            c.Instance.VersionGuid.ToString(),c.Field,original?c.Old:Field(c.Instance,c.Field).AsString()??"",c.Value)).ToArray();
+        var preview=ReadPreview(true);
+        string diff=string.Join("\n",changes.Select(c=>$"{c.Instance.UniqueId} · LF_{c.Field}: {c.Old} → {c.Value}"));
         if(!Confirm($"{changes.Count} Parameteränderungen übernehmen?",header+"\nNur erzeugte LoopFORGE-Bauteile. Keine Ventile am Gebäude einstellen.",details+"\n"+diff))return;
         check();
         Apply("LoopFORGE · Abgleich übernehmen",()=>{
-            foreach(var change in changes)
-            {
-                if((change.Instance.LookupParameter("LF_"+change.Field)?.AsString()??"")!=change.Old)
-                    throw new InvalidDataException("Parameter zwischenzeitlich geändert.");
-                Set(change.Instance,change.Field,change.Value);
-            }
+            CheckEquipment();
+            ModelSync.RequireUnchanged(preview,ReadPreview(false));
+            foreach(var change in changes)Set(change.Instance,change.Field,change.Value);
         });
         TaskDialog.Show("LoopFORGE","Berechnungsvorschläge in LF-Parameter übernommen.");
     }

@@ -8,6 +8,8 @@ Each implemented ID below also appears in the console test output. Paths without
 
 | ID | Priority | Observable requirement | Module and evidence |
 | --- | --- | --- | --- |
+| BIM-12 | P0 | Bind Revit geometry to room and host identities, invalidate dependent studies and preview refreshes into a separate copy. | ModelSync, ModelNotices · changed height, footprint, room identity, revision and independent volume |
+| BIM-13 | P0 | Recheck every target and its prior value against the approved preview before any write. | ModelSync · changed identity, version, value, duplicate or missing target. Native host test pending |
 | BIM-10 | P0 | Retain construction evidence and require review of whole U values, layers and uniquely located apertures. Reject changed evidence. | BuildingImport, BuildingReview · [one-level limits](revit-two-pipe.md) |
 | UFH-009, THM-002 | P0 | Credit only placed area after routing. Keep idle loads off and distinguish capacity from demand-based branch duty. | Zero target, rejected panel and RAD-06 linear curves with separate return, flow and pressure checks |
 | RAD-05 | P0 | Select identical parallel radiators per room and account for capacity and individual hydraulic resistance. | RoomHeatingDesign · two-unit analytical test |

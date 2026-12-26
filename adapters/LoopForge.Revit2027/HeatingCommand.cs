@@ -24,7 +24,7 @@ public sealed class HeatingCommand : IExternalCommand
         try
         {
             var captured=BuildingCommand.Capture(ui);
-            var window=new HeatingWindow(captured,step);
+            var window=new HeatingWindow(captured,step){OnVerified=p=>ModelWatch.Track(ui.Document,p)};
             try {window.Regions=ZoneReader.Read(ui.Document);}
             catch(Exception e){window.RegionError=e.Message;}
             new WindowInteropHelper(window).Owner=commandData.Application.MainWindowHandle;
@@ -41,6 +41,7 @@ public sealed class HeatingCommand : IExternalCommand
 
 internal sealed class HeatingWindow : Window
 {
+    internal Action<FloorBuilding>? OnVerified {get;init;}
     internal ZoneSnapshot? Regions {get;set;}
     internal string? RegionError {get;set;}
     readonly FloorBuilding captured;
@@ -212,7 +213,7 @@ internal sealed class HeatingWindow : Window
         if(MessageBox.Show(this,text,"FBH-Zonen prüfen",MessageBoxButton.YesNo,MessageBoxImage.Question,
             MessageBoxResult.No)==MessageBoxResult.Yes)
         {
-            project=candidate;ShowProject();
+            project=candidate;OnVerified?.Invoke(project);ShowProject();
             notice.Text=$"{linked.Length} Zonen übernommen. Kopie speichern und Heizflächen neu auslegen. "+notice.Text;
         }
         return Task.CompletedTask;
@@ -263,8 +264,17 @@ internal sealed class HeatingWindow : Window
 
     void CheckFile()
     {
-        if(path!=null && !Engine.Read(path).SequenceEqual(lastFile!))
-            throw new InvalidDataException("Datei extern geändert. Erst synchronisieren oder eigenen Stand separat speichern.");
+        try
+        {
+            ModelNotices.Local.Check(project);
+            if(path!=null && !Engine.Read(path).SequenceEqual(lastFile!))
+                throw new InvalidDataException("Datei extern geändert. Erst synchronisieren oder eigenen Stand separat speichern.");
+        }
+        catch
+        {
+            result=null;loadReport=null;export.IsEnabled=false;rooms.ItemsSource=null;
+            throw;
+        }
     }
 
     Task Save()
@@ -293,17 +303,31 @@ internal sealed class HeatingWindow : Window
         else {if(picker.ShowDialog(this)!=true)return false;file=picker.FileName;}
         var bytes=Engine.Read(file);
         var incoming=Engine.Parse<FloorBuilding>(bytes);
-        var upgraded=BuildingReview.UpgradeEvidence(captured,incoming);
-        bool migration=!ReferenceEquals(incoming,upgraded);
-        incoming=upgraded;
-        BuildingReview.MatchSnapshot(captured,incoming);
+        bool migration=false;
+        try {BuildingReview.MatchSnapshot(captured,incoming);}
+        catch(InvalidDataException)
+        {
+            result=null;loadReport=null;export.IsEnabled=false;rooms.ItemsSource=null;
+            notice.Text="Modell geändert · bisherige Ergebnisse veraltet.";
+            var update=ModelSync.Propose(captured,incoming);
+            string prompt="Betroffene Räume · "+string.Join(", ",update.AffectedRooms)+"\n\n"+
+                string.Join("\n",update.Changes)+"\n\nAktuelle Revit-Geometrie als neue Arbeitskopie übernehmen?";
+            if(MessageBox.Show(this,prompt,"Synchronisation prüfen",MessageBoxButton.YesNo,
+                MessageBoxImage.Warning,MessageBoxResult.No)!=MessageBoxResult.Yes)return false;
+            if(!Engine.Read(file).SequenceEqual(bytes))throw new InvalidDataException("Datei während der Vorschau geändert.");
+            incoming=update.Candidate;
+            BuildingReview.MatchSnapshot(captured,incoming);
+            migration=true;
+        }
         if(incoming.Layout?.Levels.Length>1)throw new InvalidDataException("Revit unterstützt eine Geschossauswahl pro Projekt.");
         BuildingFloor.Preview(incoming);
         ModelEnvelopeAnalysis.Analyze(incoming);
         project=incoming;result=null;ShowProject();
-        try {CheckZones();} catch(Exception e){notice.Text=e.Message;notice.Foreground=System.Windows.Media.Brushes.SaddleBrown;}
+        try {CheckZones();OnVerified?.Invoke(project);} catch(Exception e){
+            ModelNotices.Local.Mark(ModelSync.Revision(project),project.Rooms.Select(x=>x.Id));
+            notice.Text=e.Message;notice.Foreground=System.Windows.Media.Brushes.SaddleBrown;}
         path=file;lastInput=migration?"":Snapshot();lastFile=bytes;Title="LoopFORGE · "+Path.GetFileName(path);
-        if(migration)notice.Text="Frühere Projektversion · Schichtdaten ergänzt. Hülle erneut prüfen und als neue Datei speichern.";
+        if(migration)notice.Text="Arbeitskopie mit aktueller Revit-Geometrie · Hülle, Anbindungen und Zonen prüfen. Separat speichern.";
         return true;
     }
 

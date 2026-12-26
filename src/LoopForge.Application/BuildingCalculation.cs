@@ -34,8 +34,12 @@ public static class BuildingCalculation
         return $"{balance} · {heat} · {mode}";
     }
 
-    public static BuildingHeatLoadResult Calculate(FloorBuilding project) =>
-        BuildingHeatLoad.CalculateChecked(project);
+    public static BuildingHeatLoadResult Calculate(FloorBuilding project)
+    {
+        ModelSync.CheckGeometry(project);
+        ModelNotices.Local.Check(project);
+        return BuildingHeatLoad.CalculateChecked(project);
+    }
 
     public static StoreyHeatLoad Select(BuildingHeatLoadResult loads,string? id)
     {
@@ -46,6 +50,7 @@ public static class BuildingCalculation
 
     public static BuildingFloorResult Design(BuildingHeatLoadResult loads,string? id,CircuitObjective? objective=null)
     {
+        ModelNotices.Local.Check(loads.Input);
         var level=Select(loads,id);
         return BuildingFloor.DesignStorey(loads,level.Id,objective);
     }

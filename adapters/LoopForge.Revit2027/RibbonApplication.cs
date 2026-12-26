@@ -69,6 +69,7 @@ public sealed class RibbonApplication : IExternalApplication
 
         RefreshIcons();
         app.ThemeChanged += ThemeChanged;
+        app.ControlledApplication.DocumentChanged+=ModelWatch.Changed;
 #if REVIT_LAB
         if(Environment.GetEnvironmentVariable("LOOPFORGE_REVIT_SMOKE")=="1")app.Idling+=ModelSystem.NativeSmoke;
 #endif
@@ -115,6 +116,7 @@ public sealed class RibbonApplication : IExternalApplication
     public Result OnShutdown(UIControlledApplication app)
     {
         app.ThemeChanged -= ThemeChanged;
+        app.ControlledApplication.DocumentChanged-=ModelWatch.Changed;
         buttons.Clear();
         return Result.Succeeded;
     }

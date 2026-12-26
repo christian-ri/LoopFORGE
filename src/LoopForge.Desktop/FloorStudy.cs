@@ -68,6 +68,13 @@ internal sealed partial class Workspace
         {
             this.owner=owner;geometryMode=owner.studioGeometryMode;
             input.Layout?.Validate();
+            if(input.EnvelopeSource?.Frame!=null)
+            {
+                var timer=new Avalonia.Threading.DispatcherTimer {Interval=TimeSpan.FromSeconds(2)};
+                timer.Tick+=(_,_)=>{if(heatLoads!=null || result!=null)CheckModelRevision();};
+                AttachedToVisualTree+=(_,_)=>timer.Start();
+                DetachedFromVisualTree+=(_,_)=>timer.Stop();
+            }
             model=project=savedModel=input;
             RefreshUnderlay(input.Underlay);roomId=model.Rooms.LastOrDefault()?.Id;
             location=existingPath!=null && ProjectFormat.IsCurrent(existingPath)?existingPath:null;
@@ -313,6 +320,7 @@ internal sealed partial class Workspace
                  next.EnvelopeSource!=model.EnvelopeSource || next.Partitions!=model.Partitions ||
                  next.Ground!=model.Ground || next.Roof!=model.Roof || next.Wall!=model.Wall))
                 next=next with { ReviewedModelAssumptions=false };
+            ModelSync.CheckGeometry(next);
             next.Layout?.Validate();
             var validated=BuildingFloor.Preview(next);
             var updated=next.Layout?.Merge(project,next,levelId)??next;
@@ -400,6 +408,17 @@ internal sealed partial class Workspace
             await RunCalculation(()=>CalculateCurrent(circuits));
         }
 
+        void CheckModelRevision()
+        {
+            try {ModelNotices.Local.Check(project);}
+            catch(Exception e) when(e is IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                heatLoads=null;result=null;storeyDesigns.Clear();stale=true;routed=false;
+                note=calculationError=Describe(e);
+                Rebuild();
+            }
+        }
+
         async Task RunCalculation(Func<Task> calculate)
         {
             var revision=project;
@@ -409,6 +428,7 @@ internal sealed partial class Workspace
                 calculationError=null;
                 ProjectFiles.CheckRevision(location,savedHash);
                 await calculate();
+                CheckModelRevision();
                 if(ReferenceEquals(project,revision) && selectedLevel==levelId && CanExport)stale=false;
             }
             catch(Exception e)
