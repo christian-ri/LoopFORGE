@@ -123,7 +123,7 @@ internal sealed partial class ModelSystem
         if(tx.Commit()!=TransactionStatus.Committed)throw new InvalidDataException("Revit hat die Änderung verworfen.");
     }
 
-    void Apply(string name,Action action)
+    void Apply(string name,Action action,Action? verify=null)
     {
         using var group=new TransactionGroup(doc,name);
         group.Start();
@@ -135,6 +135,7 @@ internal sealed partial class ModelSystem
         {
             tx.Start();Record();Commit(tx);
         }
+        verify?.Invoke();
         if(group.Assimilate()!=TransactionStatus.Committed)throw new InvalidDataException("Modelländerung verworfen.");
     }
 

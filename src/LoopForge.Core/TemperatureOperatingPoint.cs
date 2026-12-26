@@ -68,7 +68,11 @@ public static class TemperatureOperatingPoint
 
     // THM-001..004, RAD-001..003, UFH-006/009. The two-pipe network has fixed fluid properties,
     // a common inlet and temperature-independent losses. Re-evaluate each receiver at its solved flow.
-    public static TemperatureDuty Evaluate(BuildingFloorResult design)
+    public static TemperatureDuty Evaluate(BuildingFloorResult design)=>CheckedDelivery(design).Duty;
+
+    // BIM-13, EVD-02. Use the same operating point for the comparison, the parameter
+    // preview and the worksheet. A feasible imposed-duty solution alone cannot pass.
+    public static OperatingDelivery CheckedDelivery(BuildingFloorResult design)
     {
         var p=design.Input;
         foreach(var room in design.Rooms)
@@ -86,8 +90,8 @@ public static class TemperatureOperatingPoint
         var result=solved.Balance.Result;
         if(solved.Balance.Status!=Status.FEASIBLE || solved.Heat.Status!=Status.FEASIBLE)
             throw new InvalidDataException($"Abgleich {result.MaxRelativeError:P2} Abweichung · Ziel {p.Distribution!.Tolerance:P2} · Wärmebilanz {solved.Heat.Status}.");
-        var point=Resolve(design,result).Duty;
-        foreach(var r in point.Rooms)
+        var point=Resolve(design,result);
+        foreach(var r in point.Duty.Rooms)
             if(r.DeficitW>ClosureW)
                 throw new InvalidDataException($"{r.Id} · Am Betriebspunkt fehlen {r.DeficitW:G5} W.");
         return point;

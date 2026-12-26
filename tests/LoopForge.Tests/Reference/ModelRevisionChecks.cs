@@ -64,6 +64,19 @@ internal static partial class Program
                 throw new Exception("Write conflict escaped preflight");
             }
         });
+        Test("BIM-13 Require full parameter readback after writing and before assimilation",()=>{
+            var a=new WriteField("one","1","LF_Flow","100","90");
+            var b=a with {Name="LF_Power",Proposed="200"};
+            var flow=a with {Previous="90",Revision="2"};
+            var power=b with {Previous="200",Revision="2"};
+            ModelSync.RequireWritten([a,b],[power,flow]);
+            foreach(var observed in new WriteField[][]{[],[flow],[flow,flow],[flow,b],[flow,power with {Element="other"}]})
+            {
+                try{ModelSync.RequireWritten([a,b],observed);}
+                catch(InvalidDataException){continue;}
+                throw new Exception("Partial or divergent readback accepted");
+            }
+        });
         Test("BIM-07 Preserve desktop room edits across a one-step G10 height round trip", () =>
         {
             var sample=Read<FloorBuilding>("bungalow.floor");

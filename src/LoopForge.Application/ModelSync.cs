@@ -96,6 +96,17 @@ public static class ModelSync
             throw new InvalidDataException("Schreibkonflikt · Parameter, Ziel oder Revision seit der Vorschau geändert. Erneut prüfen.");
     }
 
+    // Check parameter readback before assimilating the transaction group. The revision
+    // may advance during the write. Identity, field name and exact value must match.
+    public static void RequireWritten(WriteField[] preview,WriteField[] readback)
+    {
+        var expected=preview.Select(x=>(x.Element,x.Name,x.Proposed)).ToHashSet();
+        if(preview.Length==0 || expected.Count!=preview.Length || readback.Length!=preview.Length ||
+            preview.DistinctBy(x=>(x.Element,x.Name)).Count()!=preview.Length ||
+            !expected.SetEquals(readback.Select(x=>(x.Element,x.Name,x.Previous))))
+            throw new InvalidDataException("Schreibkonflikt · Rücklesewert stimmt nicht mit der Vorschau überein.");
+    }
+
     public static string Revision(FloorBuilding building)=>Convert.ToHexString(SHA256.HashData(
         JsonSerializer.SerializeToUtf8Bytes(new {building.SourceDocument,building.EnvelopeSource,
             building.Plan?.ZoneViewId,Regions=building.Plan?.Zones.Where(x=>x.Region!=null)

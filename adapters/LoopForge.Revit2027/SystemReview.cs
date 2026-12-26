@@ -15,11 +15,18 @@ internal sealed partial class ModelSystem
         var network=TwoPipe.Compile(design,lengths);
         var solved=TwoPipe.Solve(network);
         solved=solved with {Heat=BuildingDistribution.CheckReceivers(design,solved.Heat)};
-        double ReturnC(string id)=>(solved.Heat.Links.SingleOrDefault(x=>x.Id==id)?.OutletK??double.NaN)-273.15;
+        var bound=design with {Network=solved.Network,Hydraulics=solved.Balance.Result,
+            DistributionStudy=solved,DistributionIssue=null};
+        OperatingDelivery? delivery=null;
+        var blockers=new List<string>();
+        try{delivery=TemperatureOperatingPoint.CheckedDelivery(bound);}
+        catch(Exception e) when(e is InvalidDataException or EngineeringException or ArgumentOutOfRangeException)
+        {blockers.Add("Wärmeabgabe offen · "+e.Message);}
+        var heat=delivery?.Heat??solved.Heat;
+        double ReturnC(string id)=>(heat.Links.SingleOrDefault(x=>x.Id==id)?.OutletK??double.NaN)-273.15;
         var flows=solved.Balance.Result.Links.ToDictionary(x=>x.Id);
         var changes=new List<(Element Instance,string Field,string Old,string Value)>();
         var report=new List<string>();
-        var blockers=new List<string>();
         if(solved.Balance.Status!=Status.FEASIBLE)blockers.Add("Volumenstromtoleranz nicht erreicht.");
         if(solved.Heat.Status!=Status.FEASIBLE)blockers.Add("Energie- oder Erzeugerprüfung nicht bestanden.");
         if(design.Rooms.Any(r=>r.DeficitW>0 || r.UnroutedM2>0))blockers.Add("Fehlleistung oder unverlegte Fläche.");
@@ -27,7 +34,7 @@ internal sealed partial class ModelSystem
         {
             var host=elements[id];
             foreach(var pair in new Dictionary<string,string>{
-                ["Revision"]=revision,["Vorlauf_C"]=project.FlowC.ToString("G10"),["Ruecklauf_C"]=(id=="plant"?(solved.Heat.Links.SingleOrDefault(x=>x.Id=="plant")?.InletK??double.NaN)-273.15:ReturnC(id+"-out")).ToString("G10"),
+                ["Revision"]=revision,["Vorlauf_C"]=project.FlowC.ToString("G10"),["Ruecklauf_C"]=(id=="plant"?(heat.Links.SingleOrDefault(x=>x.Id=="plant")?.InletK??double.NaN)-273.15:ReturnC(id+"-out")).ToString("G10"),
                 ["Volumenstrom_l_h"]=(flows[id=="plant"?"plant":id+"-in"].FlowM3S*3600000).ToString("G10"),
                 ["Status"]="Vorplanung · hydraulischer Vorschlag"})
             {
@@ -46,7 +53,7 @@ internal sealed partial class ModelSystem
             double drop=pipes+load.DropPa+valve.DropPa;
             if(b.Circuit!=null && pipes>project.MaxDropKPa*1000)blockers.Add("Rohrdruckverlust überschritten · "+b.Id);
             var room=project.Rooms.Single(r=>r.Id==b.RoomId);
-            if(solved.Heat.Links.SingleOrDefault(x=>x.Id==load.Id) is {} thermal && thermal.OutletK<=room.SetpointC+273.15)
+            if(heat.Links.SingleOrDefault(x=>x.Id==load.Id) is {} thermal && thermal.OutletK<=room.SetpointC+273.15)
                 blockers.Add("Rücklauftemperatur prüfen · "+b.Id);
             var instance=elements[b.Id];
             void Change(string field,string value)
@@ -56,7 +63,8 @@ internal sealed partial class ModelSystem
             }
             Change("Vorlauf_C",project.FlowC.ToString("G10"));
             Change("Ruecklauf_C",ReturnC(load.Id).ToString("G10"));
-            Change("Leistung_W",b.Watts.ToString("G10"));
+            double watts=delivery==null?b.Watts:-heat.Links.Single(x=>x.Id==load.Id).HeatAddedW;
+            Change("Leistung_W",watts.ToString("G10"));
             Change("Laenge_m",length.ToString("G10"));
             Change("Volumenstrom_l_h",(load.FlowM3S*3600000).ToString("G10"));
             Change("Druckverlust_Pa",drop.ToString("G10"));
@@ -67,7 +75,7 @@ internal sealed partial class ModelSystem
         }
         var header=$"{solved.Balance.Status} · {solved.Balance.Candidates} Varianten · "+
             $"{(solved.Exhaustive?"vollständige Suche":"lokale Suche")} · max. Abweichung {solved.Balance.Result.MaxRelativeError:P2}\n"+
-            $"Energiebilanz {solved.Heat.Status} · Vorgabelasten, keine Bestätigung der realen Wärmeabgabe. "+
+            $"Energiebilanz {heat.Status} · "+(delivery==null?"Vorgabelasten. ":"Berechnete Wasserleistung am Betriebspunkt. Keine Messung. ")+
             "Rohrinnendurchmesser und Widerstände gemäß Projekt, Anschlusslängen aus Revit.\n"+string.Join("\n",blockers);
         var details=string.Join("\n",report);
         if(!write)
@@ -83,11 +91,10 @@ internal sealed partial class ModelSystem
                 var folder=Path.Combine(picker.FolderName,"LoopFORGE-"+Guid.NewGuid().ToString("N")[..12]);
                 Directory.CreateDirectory(folder);
                 Engine.WriteNew(Path.Combine(folder,"Netz.lpfg"),JsonSerializer.Serialize(new Project(solved.Network,false),Engine.Json));
-                Engine.WriteNew(Path.Combine(folder,"Abgleich.json"),JsonSerializer.Serialize(new {revision,project,solved,lengths,blockers,
+                Engine.WriteNew(Path.Combine(folder,"Abgleich.json"),JsonSerializer.Serialize(new {revision,project,solved,delivery,lengths,blockers,
                     equipment=elements.ToDictionary(x=>x.Key,x=>Fingerprint(x.Value))},Engine.Json));
                 Engine.WriteNew(Path.Combine(folder,"Pruefbericht.txt"),header+"\n"+details);
-                ProcedureB.Write(folder,project,design with {Network=solved.Network,Hydraulics=solved.Balance.Result,
-                    DistributionStudy=solved,DistributionIssue=null},lengths);
+                ProcedureB.Write(folder,project,bound,lengths);
                 TaskDialog.Show("LoopFORGE",folder);
             }
             return;
@@ -104,7 +111,7 @@ internal sealed partial class ModelSystem
             CheckEquipment();
             ModelSync.RequireUnchanged(preview,ReadPreview(false));
             foreach(var change in changes)Set(change.Instance,change.Field,change.Value);
-        });
+        },()=>ModelSync.RequireWritten(preview,ReadPreview(false)));
         TaskDialog.Show("LoopFORGE","Berechnungsvorschläge in LF-Parameter übernommen.");
     }
 }
