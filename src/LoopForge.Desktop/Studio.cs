@@ -150,7 +150,6 @@ internal sealed partial class Workspace
             return new ScrollViewer{Content=GridOf("*,295",overview,Pad(advice))};
         }
 
-        Control HydraulicWorkspace() => WithInspector(new ScrollViewer{Content=BalanceSchedule()},Details());
 
         async Task EditCircuitBoundary()
         {

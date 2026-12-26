@@ -23,6 +23,7 @@ Each implemented ID below also appears in the console test output. Paths without
 | REP-04 | P0 | Report consistent mixed-emitter coverage and shortfall. | RoomFloor · 600 W floor and 400 W radiator, partial coverage |
 | UX-02 | P0 | Recover committed building and network changes as copies. | Desktop smoke · interrupted temporary file, external revision and discard |
 | REV-01 | P0 | Invalidate stale designs and exports. | Desktop smoke · edit and failed redesign |
+| VIS-07 | P0 | Derive the schematic, plan selection, critical path, pressure, thermal and comparison views from one two-pipe study. Expose engineering rules, inputs and selected results by stable ID. | DistributionPaths, BuildingGraph · unequal parallel loads with independent shared losses and mixing, SVG identity, native hit checks |
 | VIS-06 | P0 | Mark problematic boundaries by room. | EnvelopeReview and desktop smoke · building-diagnostics |
 | LOAD-06 | P0 | Detect incomplete and multiply assigned boundaries before publishing internal room estimates. | EnvelopeReview · missing face, interior room, external target and split panel |
 | CORE-04 | P0 | Share checked loads and explicit storey selection across building entry points. | BuildingCalculation · two-level CLI and service comparison, native host under BIM-02 |

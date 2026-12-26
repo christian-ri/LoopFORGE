@@ -109,6 +109,10 @@ public static partial class BuildingExport
             if (study.Network is {} graph)
             {
                 Engine.WriteNew(PathFor("hydraulics.json"),JsonSerializer.Serialize(graph,Engine.Json));
+                var analysis=new BuildingGraph(study);
+                Engine.WriteNew(PathFor("hydraulics.svg"),new BuildingDiagram(analysis).Svg(analysis.After));
+                Engine.WriteNew(PathFor("paths.json"),JsonSerializer.Serialize(new {
+                    analysis.Budget,After=analysis.After.Details,Before=analysis.Before?.Details},Engine.Json));
                 XNamespace ns = "http://graphml.graphdrawing.org/xmlns";
                 var content = new XElement(ns+"graph",new XAttribute("edgedefault","directed"),
                     graph.Nodes.Select(n=>new XElement(ns+"node",new XAttribute("id",n.Id))),
@@ -193,6 +197,12 @@ public static partial class BuildingExport
             html.Append($"<p>{Escape(BuildingCalculation.DistributionLabel(study))} · {study.Balance.Candidates} Varianten · "+
                 $"max. Abweichung {study.Balance.Baseline?.MaxRelativeError.ToString("P2")??"–"} → {solved.MaxRelativeError:P2}. "+
                 "Vorgegebene Wärmeentnahme · keine Messung oder Freigabe.</p>");
+            var analysis=new BuildingGraph(s);
+            var critical=analysis.Budget.Critical;
+            html.Append($"<p>Maßgebender Strang bei Soll · {Escape(critical.BranchId)} · {critical.RequiredPa/1000:N2} kPa "+
+                $"mit größtem belegtem Kv, ohne zusätzliche Regelreserve. Pumpe bei Gesamt-Soll {analysis.Budget.PumpGainPa/1000:N2} kPa. "+
+                "<a href='hydraulics.svg'>Schema</a> · <a href='paths.json'>Pfade und Rechenwege</a></p>");
+            html.Append("<div class='frame graph'>").Append(new BuildingDiagram(analysis).Svg(analysis.After)).Append("</div>");
             foreach(var warning in study.Heat.Diagnostics)
                 html.Append($"<p>{Escape(BuildingCalculation.HeatWarning(warning,study))}</p>");
             html.Append("<table><tr><th>Strang</th><th>Soll l/h</th><th>Vorher l/h</th><th>Nachher l/h</th><th>Ventil</th><th>Δp Ventil</th></tr>");

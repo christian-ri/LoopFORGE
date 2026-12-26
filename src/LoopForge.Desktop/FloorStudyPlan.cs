@@ -51,6 +51,31 @@ internal sealed class FloorStudyPlan : Control
     public string? Tool { get; init; }
     public string? OpeningHost { get; init; }
     public string? SelectedWall { get; init; }
+    public DistributionPath? HydraulicPath {get;init;}
+    public Dictionary<string,Flow>? HydraulicFlows {get;init;}
+    public string? SelectedComponent {get;init;}
+    public Action<string>? SelectComponent {get;init;}
+
+    string? HydraulicHit(APoint at)
+    {
+        if(HydraulicFlows==null)return null;
+        double nearest=7;
+        string? id=null;
+        foreach(var trace in drawing.Lines.Where(t=>HydraulicFlows.ContainsKey(t.Id)))
+        {
+            for(int i=1;i<trace.Points.Length;i++)
+            {
+                var a=trace.Points[i-1];var b=trace.Points[i];
+                var start=origin+new Vector(scale*a.X,-scale*a.Y);
+                var v=new Vector(scale*(b.X-a.X),scale*(a.Y-b.Y));
+                Vector offset=at-start;
+                double t=Math.Clamp((v.X*offset.X+v.Y*offset.Y)/Math.Max(1e-12,v.X*v.X+v.Y*v.Y),0,1);
+                double distance=(offset-t*v).Length;
+                if(distance<nearest){nearest=distance;id=trace.Id;}
+            }
+        }
+        return id;
+    }
 
     public FloorStudyPlan(BuildingFloorResult study,string? selected,PlanBackdrop? backdrop,bool leads,PlanViewport viewport)
     {
@@ -92,7 +117,8 @@ internal sealed class FloorStudyPlan : Control
                     var hit=FindSnap(world);
                     DrawPoint(hit.Point,hit.Wall);
                 }
-                else if(WallAt(world,false) is {} wall)SelectWall?.Invoke(wall.Wall!);
+                else if(HydraulicHit(ev.GetPosition(this)) is {} key)SelectComponent?.Invoke(key);
+                else if(SelectWall!=null && WallAt(world,false) is {} wall)SelectWall.Invoke(wall.Wall!);
                 else
                 {
                     var room=study.Rooms.FirstOrDefault(r=>r.Input.Contour is {} loop?RoomContour.Contains(loop,world):
@@ -305,7 +331,13 @@ internal sealed class FloorStudyPlan : Control
             string color=opening?trace.Layer.EndsWith("PASSAGE",StringComparison.Ordinal)?"#708798":trace.Layer.EndsWith("DOOR",StringComparison.Ordinal)?"#786448":"#00869B":
                 wall?trace.Layer.Contains("EXTERIOR",StringComparison.Ordinal)?"#263D52":"#708798":coil?emphasized?"#C14617":"#C77949":
                 trace.Layer.StartsWith("LF_SUPPLY",StringComparison.Ordinal)?"#BD5F30":"#276CAA";
-            var pen=new Pen(BrushFor(color),opening?3:emphasized?1.8:1.05,trace.Layer.EndsWith("PASSAGE",StringComparison.Ordinal)||!opening&&!coil?DashStyle.Dash:null);
+            if(HydraulicPath!=null && !opening)
+            {
+                emphasized=HydraulicPath.Edges.Contains(trace.Id);
+                if(!emphasized)color="#96ABB9";
+                else if(coil)color="#00786E";
+            }
+            var pen=new Pen(BrushFor(color),opening?3:trace.Id==SelectedComponent?3.5:emphasized?1.8:1.05,trace.Layer.EndsWith("PASSAGE",StringComparison.Ordinal)||!opening&&!coil?DashStyle.Dash:null);
             var path=new StreamGeometry();
             using(var g=path.Open())
             {
@@ -319,7 +351,23 @@ internal sealed class FloorStudyPlan : Control
         {
             var p=room.Input.Outline.OrderByDescending(r=>r.Area).FirstOrDefault()?.Center??room.Input.Contour![0];
             string label=room.AreaM2*scale*scale > 6000 ? room.Input.Name : room.Input.Id;
-            Label(c,At(p.X,p.Y),label,"#163549");
+            if(HydraulicFlows!=null && HydraulicPath!=null)
+            {
+                var loads=room.HeatingResult?.Duties.Where(x=>x.LoadW>0)??[];
+                double radiator=loads.Sum(g=>Enumerable.Range(1,g.Count).Sum(i=>
+                    HydraulicFlows.GetValueOrDefault($"{room.Input.Id}-{g.Id}{i:D2}-load")?.FlowM3S??0));
+                if(radiator>0)label+=$" · HK {radiator*3600000:N1} l/h";
+                if(room.Runs.Length==0 || radiator>0)Label(c,At(p.X,p.Y),label,"#163549");
+                foreach(var run in room.Runs)
+                {
+                    bool highlighted=HydraulicPath.BranchId==run.Id;
+                    var m=run.Panel.Center;
+                    if(highlighted || run.Panel.Width*scale>88)
+                        Label(c,At(m.X,m.Y),$"{run.Id} · {HydraulicFlows[run.Id+"-load"].FlowM3S*3600000:N1} l/h",
+                            highlighted?"#00786E":"#425D73",highlighted?12:10);
+                }
+            }
+            else Label(c,At(p.X,p.Y),label,"#163549");
             if(ShowHeatingLoad)Label(c,At(p.X,p.Y)+new Vector(0,20),
                 $"{room.DesignLoadW:N0} W · {room.DesignLoadW/Math.Max(.01,room.AreaM2):N0} W/m²","#163549",10);
         }
