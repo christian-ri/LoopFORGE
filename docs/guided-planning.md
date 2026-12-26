@@ -16,6 +16,8 @@ Open or create a building project. Desktop opens the guide on first use and reme
 
 Desktop waits 250 ms after a committed edit in the guide, undo, redo or a change of storey. This interval only groups UI events. A single worker per workspace evaluates the immutable input. Leaving the guide, replacing the project or changing the input cancels publication of older work. An individual solver call can finish in the background. Results are accepted only for the current request, project instance and level, with local file and model checks. Switching guide steps reuses current results. Direct expert workspaces keep their explicit calculation commands. Returning to the guide refreshes missing results. Neither a calculation nor a step change saves or writes back the project.
 
+While a calculated building stays open, Desktop checks the saved file revision and same-user model notices every two seconds in the background. A changed or missing file clears cached designs and disables export. Reload the changed copy or use **Kopie speichern** to keep local inputs in another file. No timer check replaces the write and export guards. A delayed result for a superseded project or saved hash is discarded.
+
 The Revit 2027 planning window has five shortcuts above the existing expert commands. The review entry opens the guide. It uses the captured single level after host preflight, checks project and zone revisions and runs the same use cases on project data. Auto-update occurs on opening the guide and after accepted changes while it is visible. The host actions are serialized. A separate write preview is still required. Desktop handles detailed evidence editing.
 
 ## Acceptance

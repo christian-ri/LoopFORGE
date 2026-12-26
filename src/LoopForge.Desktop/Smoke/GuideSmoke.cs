@@ -8,11 +8,22 @@ internal sealed partial class Workspace
 {
     internal sealed partial class FloorStudyWindow
     {
-        internal async Task VerifyGuide(Func<string,Task> capture)
+        internal async Task VerifyGuide(Func<string,Task> capture,string folder)
         {
             if(view!=GuideView)throw new InvalidDataException("Guide not available on first use.");
             await automatic;
             if(!CanExport || !routed || result?.Rooms.Length!=7)throw new InvalidDataException("No automatic design · "+guideProblem);
+            location=Path.Combine(folder,"revision-monitor.lpfg");
+            savedHash=ProjectFiles.Save(location,project,null);
+            await MonitorRevision();
+            if(!CanExport)throw new InvalidDataException("Unchanged file reported stale.");
+            await File.AppendAllTextAsync(location," ");
+            await MonitorRevision();
+            if(CanExport || result!=null || heatLoads!=null || storeyDesigns.Count!=0 || calculationError==null)
+                throw new InvalidDataException("External project change did not invalidate open results.");
+            location=null;savedHash=null;fileConflict=false;
+            StopGuide();Rebuild();await automatic;
+            if(!CanExport || result==null)throw new InvalidDataException("Guide did not recover after revision check.");
             var initial=result;
             foreach(var s in Enum.GetValues<PlanningStage>())
             {

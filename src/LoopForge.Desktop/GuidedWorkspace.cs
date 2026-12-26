@@ -37,7 +37,8 @@ internal sealed partial class Workspace
             };
             var back=StudioAction("Zurück",()=>GoTo(stage-1));
             back.IsVisible=stage!=PlanningStage.Building;
-            var next=stage==PlanningStage.Documents?StudioAction("Projekt speichern",()=>_=Try(SaveStudy),true):
+            var next=fileConflict && location!=null?StudioAction("Kopie speichern",()=>_=Try(SaveCopy),true):
+                stage==PlanningStage.Documents?StudioAction("Projekt speichern",()=>_=Try(SaveStudy),true):
                 StudioAction("Weiter · "+PlanningGuide.Label(stage+1),()=>GoTo(stage+1),true);
             var msg=scheduled!=null?"Heizlast und Auslegung werden aktualisiert …":
                 guideProblem??"Auslegung berechnet · Annahmen und Nachweise prüfen.";

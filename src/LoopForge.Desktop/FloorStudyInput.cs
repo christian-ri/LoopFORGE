@@ -12,10 +12,12 @@ internal sealed partial class Workspace
     {
         static readonly FilePickerFileType SaveType=new("LoopFORGE Projekt"){Patterns=[ProjectFormat.Pattern]};
 
-        async Task SaveStudy()
+        Task SaveStudy()=>SaveStudyTo(false);
+        Task SaveCopy()=>SaveStudyTo(true);
+        async Task SaveStudyTo(bool copy)
         {
-            string? path=location;
-            string? expected=savedHash;
+            string? path=copy?null:location;
+            string? expected=copy?null:savedHash;
             if(path==null)
             {
                 var name=string.Concat(project.Name.Select(c=>Path.GetInvalidFileNameChars().Contains(c)?'_':c));
@@ -24,6 +26,9 @@ internal sealed partial class Workspace
                     ShowOverwritePrompt=true,FileTypeChoices=[SaveType]});
                 path=file?.TryGetLocalPath();
                 if(path==null)return;
+                if(copy && location!=null && string.Equals(Path.GetFullPath(path),Path.GetFullPath(location),
+                    OperatingSystem.IsLinux()?StringComparison.Ordinal:StringComparison.OrdinalIgnoreCase))
+                    throw new IOException("Für die Kopie einen anderen Dateinamen wählen.");
                 if(File.Exists(path))expected=ProjectFiles.Fingerprint(Engine.Read(path));
             }
             string target=Path.GetFullPath(path);
@@ -32,6 +37,8 @@ internal sealed partial class Workspace
             location=target;
             owner.RememberBuilding(target,snapshot);
             savedModel=snapshot;dirty=!ReferenceEquals(snapshot,project);
+            fileConflict=false;
+            if(copy && calculationError!=null)StopGuide();
             note=dirty?"Weitere Änderungen noch ungespeichert":"Gespeichert · "+target;
             Rebuild();
             owner.SaveRecovery(dirty?project:null,null,location,savedHash);

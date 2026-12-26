@@ -62,13 +62,10 @@ internal sealed partial class Workspace
         {
             this.owner=owner;geometryMode=owner.studioGeometryMode;
             input.Layout?.Validate();
-            if(input.EnvelopeSource?.Frame!=null)
-            {
-                var timer=new Avalonia.Threading.DispatcherTimer {Interval=TimeSpan.FromSeconds(2)};
-                timer.Tick+=(_,_)=>{if(heatLoads!=null || result!=null)CheckModelRevision();};
-                AttachedToVisualTree+=(_,_)=>timer.Start();
-                DetachedFromVisualTree+=(_,_)=>timer.Stop();
-            }
+            var timer=new Avalonia.Threading.DispatcherTimer {Interval=TimeSpan.FromSeconds(2)};
+            timer.Tick+=async (_,_)=>await MonitorRevision();
+            AttachedToVisualTree+=(_,_)=>timer.Start();
+            DetachedFromVisualTree+=(_,_)=>timer.Stop();
             model=project=savedModel=input;
             RefreshUnderlay(input.Underlay);roomId=model.Rooms.LastOrDefault()?.Id;
             location=existingPath!=null && ProjectFormat.IsCurrent(existingPath)?existingPath:null;

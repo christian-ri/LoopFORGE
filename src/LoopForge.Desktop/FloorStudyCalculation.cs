@@ -15,16 +15,50 @@ internal sealed partial class Workspace
             await RunCalculation(()=>CalculateCurrent(circuits));
         }
 
-        void CheckModelRevision()
+        bool monitoring,fileConflict;
+
+        // UX-07. Never publish or invalidate a later edit based on an older disk check.
+        async Task MonitorRevision()
         {
-            try {ModelNotices.Local.Check(project);}
+            if(monitoring || busy || released || (result==null && heatLoads==null) ||
+                (savedHash==null && project.EnvelopeSource?.Frame==null))return;
+            var snapshot=project;
+            var path=location;
+            var hash=savedHash;
+            monitoring=true;
+            try
+            {
+                await Task.Run(()=>{
+                    ProjectFiles.CheckRevision(path,hash);
+                    ModelNotices.Local.Check(snapshot);
+                });
+            }
             catch(Exception e) when(e is IOException or InvalidDataException or UnauthorizedAccessException)
             {
-                heatLoads=null;result=null;storeyDesigns.Clear();stale=true;routed=false;
-                note=guideProblem=calculationError=Describe(e);
-                attention=PlanningStage.Building;
-                Rebuild();
+                if(!released && ReferenceEquals(project,snapshot) && location==path && savedHash==hash)
+                    InvalidateRevision(e);
             }
+            finally{monitoring=false;}
+        }
+
+        void CheckModelRevision()
+        {
+            try {ProjectFiles.CheckRevision(location,savedHash);ModelNotices.Local.Check(project);}
+            catch(Exception e) when(e is IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                InvalidateRevision(e);
+            }
+        }
+
+        void InvalidateRevision(Exception e)
+        {
+            fileConflict=e is IOException or UnauthorizedAccessException;
+            StopGuide();
+            scheduledInput=project;scheduledLevel=levelId;
+            heatLoads=null;result=null;storeyDesigns.Clear();stale=true;routed=false;
+            note=guideProblem=calculationError=Describe(e);
+            attention=PlanningStage.Building;
+            Rebuild();
         }
 
         async Task RunCalculation(Func<Task> calculate)

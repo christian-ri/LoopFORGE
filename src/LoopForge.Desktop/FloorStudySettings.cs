@@ -58,11 +58,7 @@ internal sealed partial class Workspace
                 AssemblyRow("Bodenplatte",model.Ground,x=>model with {Ground=x}),
                 WallTypeSettings())));
             b.Children.Add(ButtonFor("Weiter zum Grundriss",()=>{view=PlanView;Rebuild();},true));
-            b.Children.Add(ButtonFor("Speichern als …",async()=>await Try(async()=>{string? previous=location;string? hash=savedHash;
-                location=null;savedHash=null;
-                try {await SaveStudy();}
-                finally {if(location==null){location=previous;savedHash=hash;}}
-            })));
+            b.Children.Add(ButtonFor("Speichern als …",()=>_=Try(SaveCopy)));
             return new ScrollViewer{Content=b};
         }
 
