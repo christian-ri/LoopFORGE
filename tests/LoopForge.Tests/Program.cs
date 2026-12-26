@@ -32,6 +32,7 @@ internal static partial class Program
         }
 
         EvidenceCases(Test);
+        ParallelCases(Test);
         TemperatureCases(Test);
         GuideCases(Test);
         IfcCases(Test);

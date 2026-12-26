@@ -23,7 +23,7 @@ public static class TwoPipe
         foreach(var room in design.Rooms)
         {
             foreach(var run in room.Runs)
-                items.Add(new(run.Id,room.Input.Id,"FBH",run.UsefulW+run.DownW,run,null,null)
+                items.Add(new(run.Id,room.Input.Id,room.Header("FBH"),run.UsefulW+run.DownW,run,null,null)
                     {ReturnC=run.SurfaceCalculation?.Point.Water.ReturnK-273.15});
             if(room.RadiatorTargetW<=0)continue;
             foreach(var group in room.Input.Heating?.Groups()??[])
@@ -34,7 +34,7 @@ public static class TwoPipe
                 var heating=group.Input.Resolve(room.Input.Heating!.FloorShare);
                 var layout=heating.Layout??throw new InvalidDataException(room.Input.Name+" · Heizkörpermaße fehlen.");
                 for(int i=1;i<=layout.Count;i++)
-                    items.Add(new($"{room.Input.Id}-{group.Id}{i:D2}",room.Input.Id,layout.ViaHeader?"HK":null,
+                    items.Add(new(room.RadiatorKey(FormattableString.Invariant($"{group.Id}{i:D2}")),room.Input.Id,layout.ViaHeader?room.Header("HK"):null,
                         watts/layout.Count,null,heating.Radiator,layout){ReturnC=duty.ReturnC});
             }
         }

@@ -148,6 +148,16 @@ public record RoomFloor(FloorRoom Input, [property:JsonIgnore] RoomLoss Loss, Fl
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? EnvelopeWarning { get; init; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public string? NetworkLevel {get;init;}
+    internal string Header(string key)=>NetworkLevel==null?key:
+        BuildingDistribution.GraphKey(BuildingDistribution.Qualified(NetworkLevel,key));
+
+    internal string RadiatorKey(string suffix)
+    {
+        string local=NetworkLevel==null?Input.Id:Input.Id[BuildingDistribution.Qualified(NetworkLevel,"").Length..];
+        return Header(BuildingDistribution.GraphKey(local+"-"+suffix));
+    }
     [JsonPropertyName("loss")]
     public RoomLoss? PublishedLoss => EstimateAvailable ? Loss : null;
     // LOAD-003/008: an omitted term is distinct from a sourced zero.
@@ -439,7 +449,12 @@ public static class BuildingFloor
     }
 
     public static BuildingFloorResult DesignStorey(BuildingHeatLoadResult loads,string id,CircuitObjective? objective=null)
+        =>BuildingDistribution.Evaluate(RouteStorey(loads,id,objective,new()));
+
+    internal static BuildingFloorResult RouteStorey(BuildingHeatLoadResult loads,string id,CircuitObjective? objective,
+        Dictionary<string,BuildingFloorResult> routed)
     {
+        if(routed.TryGetValue(id,out var prior))return prior;
         var scoped=loads.Storeys.Single(level=>level.Id==id);
         var plan=scoped.Study.Input;
         var level=loads.Input.Layout?.Levels.Single(l=>l.Id==id);
@@ -456,11 +471,11 @@ public static class BuildingFloor
         if(next!=null && next.Study.Rooms.Any(r=>r.Loss.LowerContacts.Length>0 &&
             r.Input.Exchange!=null && r.Input.SurfaceCharacteristics!=null && r.Input.Heating is not {FloorShare:0}) &&
             loads.Input.Layout?.Levels.Single(l=>l.Id==next.Id).CircuitBoundary?.WaterReferencedWithInsulatedLeads==true)
-            incoming=FloorAccounting.Transfers(DesignStorey(loads,next.Id)).ToArray();
+            incoming=FloorAccounting.Transfers(RouteStorey(loads,next.Id,null,routed)).ToArray();
         var study=CalculatePlan(plan,true,losses,boundary,incoming);
         var warnings=scoped.Study.Rooms.ToDictionary(r=>r.Input.Id,r=>r.EnvelopeWarning);
         study=study with { Rooms=study.Rooms.Select(r=>r with {EnvelopeWarning=warnings[r.Input.Id]}).ToArray() };
-        return BuildingDistribution.Evaluate(study with {StoreyId=id,DownwardBoundary=boundary});
+        return routed[id]=study with {StoreyId=id,DownwardBoundary=boundary};
     }
 
     public static BuildingFloorResult Preview(FloorBuilding level)

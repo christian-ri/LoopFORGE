@@ -89,6 +89,7 @@ internal sealed partial class Workspace
             }
             Action("Anlage und Längen",EditDistribution,model.Distribution==null);
             Action("Netz abgleichen",()=>Calculate(true),model.Distribution!=null);
+            if(project.Layout?.Levels.Length>1)Action("Gemeinsame Anlage prüfen",CheckParallelPlant);
             return buttons;
         }
 

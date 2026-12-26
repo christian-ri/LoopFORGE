@@ -9,9 +9,39 @@ public static class BuildingDistribution
         branches.Select(x=>x.Header).OfType<string>().Distinct().Order()
             .Concat(branches.Where(x=>x.Circuit==null).Select(x=>x.Id)).ToArray();
 
+    // HYD-009/010. Length prefix keeps composite keys injective even when keys contain dots.
+    internal static string Qualified(string level,string id)=>
+        FormattableString.Invariant($"{level.Length}_{level}.{id}");
+
+    // Leave room for "-valve" in a 64-character graph key. Long IFC keys and generated
+    // radiator group IDs remain unchanged in the building. Duplicate keys fail validation.
+    internal static string GraphKey(string raw)=>raw.Length<=58?raw:"B-"+
+        Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(raw)))[..32];
+
+    // Explicit parallel star only. Each manual feed starts at the same supply and returns
+    // directly to the plant. No inferred shared risers or pressure-independent floor pumps.
+    public static BuildingFloorResult Parallel(BuildingHeatLoadResult loads,CancellationToken token=default)
+    {
+        if(loads.Storeys.Length<2)throw new InvalidDataException("Mindestens zwei Geschosse erforderlich.");
+        var routed=new Dictionary<string,BuildingFloorResult>();
+        var rooms=new List<RoomFloor>();
+        foreach(var level in loads.Storeys.OrderByDescending(s=>s.BaseM))
+        {
+            token.ThrowIfCancellationRequested();
+            var design=BuildingFloor.RouteStorey(loads,level.Id,null,routed);
+            string Key(string id)=>Qualified(level.Id,id);
+            foreach(var r in design.Rooms)
+                rooms.Add(r with {NetworkLevel=level.Id,Input=r.Input with {Id=Key(r.Input.Id)},
+                    Runs=r.Runs.Select(run=>run with {Id=GraphKey(Key(run.Id)),Room=Key(run.Room)}).ToArray()});
+        }
+        token.ThrowIfCancellationRequested();
+        return Evaluate(new(loads.Input,[..rooms],null,null){DesignAttempted=true});
+    }
+
     public static Network Compile(BuildingFloorResult design)
     {
         var branches=TwoPipe.Branches(design);
+        bool parallel=design.Rooms.Any(r=>r.NetworkLevel!=null);
         var level=design.StoreyId??BuildingLayout.GroundId;
         var pairs=new Dictionary<string,LeadPair>(StringComparer.Ordinal);
         foreach(var lead in design.Input.DistributionLeads??[])
@@ -19,8 +49,10 @@ public static class BuildingDistribution
             if(lead==null || string.IsNullOrWhiteSpace(lead.StoreyId) || string.IsNullOrWhiteSpace(lead.Id) ||
                 !Validation.Positive(lead.SupplyM) || !Validation.Positive(lead.ReturnM))
                 throw new InvalidDataException("Leitungs-ID und positive Anbindelängen je Geschoss prüfen.");
-            if(lead.StoreyId==level && !pairs.TryAdd(lead.Id,new(lead.SupplyM,lead.ReturnM)))
-                throw new InvalidDataException("Doppelte Anbindung · "+lead.Id);
+            if(!parallel && lead.StoreyId!=level)continue;
+            var key=parallel?GraphKey(Qualified(lead.StoreyId,lead.Id)):lead.Id;
+            if(!pairs.TryAdd(key,new(lead.SupplyM,lead.ReturnM)))
+                throw new InvalidDataException("Doppelte Anbindung · "+key);
         }
         foreach(var b in branches)
         {
