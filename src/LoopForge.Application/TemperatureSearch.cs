@@ -4,7 +4,10 @@ using LoopForge.Core;
 
 namespace LoopForge.Application;
 
-public sealed record TemperatureRequest(TemperaturePair[] Candidates,HeatPumpMap? Plant=null);
+public sealed record TemperatureRequest(TemperaturePair[] Candidates,HeatPumpMap? Plant=null)
+{
+    public bool ParallelStoreys {get;init;}
+}
 public sealed record TemperatureTrial(TemperaturePair Pair,bool Baseline,TemperatureDuty[] Storeys,
     ElectricDemand? Electricity,string? Problem)
 {
@@ -14,7 +17,8 @@ public sealed record TemperatureComparison(string ProjectRevision,string? MapRev
     TemperatureTrial[] Trials,TemperaturePair? LowestSupply,TemperaturePair? LeastElectricity,
     TemperaturePair[] Pareto,string[] Limitations)
 {
-    public string Method=>"RAD-07/1";
+    public bool ParallelStoreys {get;init;}
+    public string Method=>ParallelStoreys?"RAD-07/2-parallel":"RAD-07/1";
     public Status Approval=>Status.NOT_VERIFIED;
 }
 
@@ -57,7 +61,12 @@ public static class TemperatureSearch
         var notes=new List<string>{"Vorplanung · diskrete Betriebspunkte, keine Jahresarbeitszahl oder Freigabe."};
         if(request.Plant==null)notes.Add("Kein qualifiziertes Kennfeld · elektrische Leistung und Wärmepumpengrenzen offen.");
         if(project.Site?.Assumed==true)notes.Add("Auslegungstemperatur ist eine Annahme.");
-        if(project.Layout?.Levels.Length>1)notes.Add("Geschossnetze getrennt geprüft · gemeinsame Anlagenhydraulik offen.");
+        if(request.ParallelStoreys)
+        {
+            if(project.Layout is not {Levels.Length:>1})throw new InvalidDataException("Parallele Anlage erfordert mehrere Geschosse.");
+            notes.Add("Eine Pumpe und ein Erzeuger · eigene Leitungen ab Anlage je Verteiler oder Direktanschluss. Keine gemeinsamen Steigleitungen.");
+        }
+        else if(project.Layout?.Levels.Length>1)notes.Add("Geschossnetze getrennt geprüft · gemeinsame Anlagenhydraulik offen.");
         foreach(var pair in pairs)
         {
             token.ThrowIfCancellationRequested();
@@ -72,7 +81,14 @@ public static class TemperatureSearch
                 var test=project with {FlowC=pair.SupplyC,ReturnC=pair.ReturnC};
                 var loads=BuildingCalculation.Calculate(test);
                 if(loads.RoomsWithOpenAllowances>0)notes.Add("Offene Wärmebrücken oder Aufheizung in der Heizlast.");
-                foreach(var s in loads.Storeys)
+                if(request.ParallelStoreys)
+                {
+                    prefix="Gesamtanlage · ";
+                    var point=TemperatureOperatingPoint.Evaluate(BuildingDistribution.Parallel(loads,token));
+                    duties.Add(point);
+                    if(!point.Exhaustive)notes.Add("Lokale Ventilsuche · keine vollständige Prüfung aller Kombinationen.");
+                }
+                else foreach(var s in loads.Storeys)
                 {
                     token.ThrowIfCancellationRequested();
                     prefix=s.Name+" · ";
@@ -103,7 +119,8 @@ public static class TemperatureSearch
         var front=ok.Where(x=>!ok.Any(y=>y.Pair.SupplyC<=x.Pair.SupplyC && Power(y)<=Power(x) &&
             (y.Pair.SupplyC<x.Pair.SupplyC || Power(y)<Power(x)))).Select(x=>x.Pair).ToArray();
         return new(Digest(project),request.Plant==null?null:Digest(request.Plant),request.Plant?.Reference,
-            [..rows],ok.FirstOrDefault()?.Pair,efficient?.Pair,front,[..notes.Distinct()]);
+            [..rows],ok.FirstOrDefault()?.Pair,efficient?.Pair,front,[..notes.Distinct()])
+            {ParallelStoreys=request.ParallelStoreys};
     }
 
     public static FloorBuilding Select(FloorBuilding project,TemperatureComparison report,TemperaturePair pair)

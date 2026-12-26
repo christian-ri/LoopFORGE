@@ -79,6 +79,20 @@ internal static partial class Program
             try{TemperatureSearch.Compare(p,new([lower]),new CancellationToken(true));throw new Exception("Cancelled study ran.");}
             catch(OperationCanceledException){}
         });
+        test("RAD-07 Size one plant at combined electrical and hydraulic duty only on explicit request",()=>{
+            var building=ParallelFixture();
+            var common=band with {MinHeatW=350,MaxHeatW=450,MinFlowM3S=9e-6,MaxFlowM3S=11e-6};
+            var request=new TemperatureRequest([original],map with {Bands=[common]});
+            Check(TemperatureSearch.Compare(building,request).LeastElectricity==null);
+            var report=TemperatureSearch.Compare(building,request with {ParallelStoreys=true});
+            var row=report.Trials.Single();
+            Check(row.Eligible && row.Storeys.Length==1 && report.ParallelStoreys,row.Problem??"Shared source missing");
+            Near(row.Electricity!.TotalW,100.0415,1e-5);
+            Near(row.Storeys.Single().FlowM3S,10e-6,1e-12);
+            Check(TemperatureSearch.Compare(building,new([original],map){ParallelStoreys=true}).LeastElectricity==null);
+            try{TemperatureSearch.Compare(p,request with {ParallelStoreys=true});throw new Exception("Invalid topology accepted.");}
+            catch(InvalidDataException){}
+        });
         test("RAD-07 CLI comparison omits local map and retains input digest",()=>{
             var dir=Directory.CreateTempSubdirectory();
             try

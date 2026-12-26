@@ -44,9 +44,11 @@ internal sealed partial class Workspace
                 }
                 catch(Exception e){message.Text=Describe(e);}
             });
+            var common=new CheckBox{IsVisible=snapshot.Layout?.Levels.Length>1,
+                Content="Eine gemeinsame Pumpe · getrennte Leitungen ab Anlage zu Verteilern und direkten Heizkörpern"};
             var top=Stack(9,T("Wärmepumpe · Betriebspunkte",21,Ink,true),
                 Note("Bis zu 32 Vorlauf/Rücklauf-Paare in °C, getrennt durch Semikolon. Der aktuelle Stand wird immer mitgerechnet."),
-                Row(limit,step,generate),GridOf("*,10,Auto",input,new Border(),compare),Row(import,remove),source,message);
+                Row(limit,step,generate),GridOf("*,10,Auto",input,new Border(),compare),Row(import,remove),common,source,message);
             top.Margin=new(0,0,0,12);buttons.Margin=new(0,10,0,0);
             var body=Vertical("Auto,*,Auto",top,new ScrollViewer{Content=rows},buttons);
             body.Margin=new(20);body.Background=B(Paper);w.Content=body;
@@ -92,6 +94,7 @@ internal sealed partial class Workspace
                     rows.Children.Add(Box(GridOf("*,10,Auto",item,new Border(),apply),best?StudioTint:"#ffffff",12));
                 }
             }
+            common.IsCheckedChanged+=(_,_)=>Clear();
             input.TextChanged+=(_,_)=>Clear();
             remove.Click+=(_,_)=>{
                 Clear();plant=null;remove.IsVisible=false;source.Text="Kein Kennfeld · elektrische Bewertung offen.";
@@ -105,6 +108,9 @@ internal sealed partial class Workspace
                     var request=Engine.Parse<TemperatureRequest>(Engine.Read(path));
                     if(request.Plant!=null)TemperatureOperatingPoint.Validate(request.Plant,snapshot.Fluid);
                     var list=string.Join("; ",request.Candidates.Select(p=>$"{p.SupplyC:R}/{p.ReturnC:R}"));
+                    if(request.ParallelStoreys && !common.IsVisible)
+                        throw new InvalidDataException("Studie benötigt mehrere Geschosse.");
+                    common.IsChecked=request.ParallelStoreys;
                     Clear();plant=request.Plant;input.Text=list;remove.IsVisible=plant!=null;
                     source.Text=plant==null?"Temperaturpaare ohne Kennfeld":plant.Reference+" · "+plant.Control+" · "+plant.Bands.Length+" Bereiche";
                 }
@@ -115,7 +121,7 @@ internal sealed partial class Workspace
             compare.Click+=async(_,_)=>{
                 using var running=new CancellationTokenSource();
                 active=running;
-                generate.IsEnabled=compare.IsEnabled=input.IsEnabled=import.IsEnabled=remove.IsEnabled=false;
+                common.IsEnabled=generate.IsEnabled=compare.IsEnabled=input.IsEnabled=import.IsEnabled=remove.IsEnabled=false;
                 close.Content="Abbrechen";
                 Clear();
                 try
@@ -128,7 +134,8 @@ internal sealed partial class Workspace
                         if(active==running)message.Text=$"Berechnet · {x.Done} von {x.Total}";
                     });
                     message.Text="Heizflächen und Netz werden neu berechnet …";
-                    var report=await Task.Run(()=>TemperatureSearch.Compare(snapshot,new(pairs,plant),running.Token,progress));
+                    var request=new TemperatureRequest(pairs,plant){ParallelStoreys=common.IsChecked==true};
+                    var report=await Task.Run(()=>TemperatureSearch.Compare(snapshot,request,running.Token,progress));
                     running.Token.ThrowIfCancellationRequested();
                     GuardRevision();lastPairs=input.Text;Show(report);
                 }
@@ -137,7 +144,7 @@ internal sealed partial class Workspace
                 finally
                 {
                     active=null;
-                    generate.IsEnabled=compare.IsEnabled=input.IsEnabled=import.IsEnabled=remove.IsEnabled=true;
+                    common.IsEnabled=generate.IsEnabled=compare.IsEnabled=input.IsEnabled=import.IsEnabled=remove.IsEnabled=true;
                     close.Content="Schließen";
                 }
             };
