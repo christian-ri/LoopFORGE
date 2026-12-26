@@ -29,6 +29,8 @@ internal sealed partial class ModelSystem
     readonly string revision;
     readonly DistributionProfile profile;
     DataStorage? storage;
+    Identity? storageStamp;
+    Dictionary<string,Identity>? expected;
 
     static string Hash(object value)=>Convert.ToHexString(SHA256.HashData(JsonSerializer.SerializeToUtf8Bytes(value,Engine.Json)));
     static Schema GetSchema()
@@ -48,8 +50,8 @@ internal sealed partial class ModelSystem
         if(input.Rooms.Any(r=>r.Heating?.Draft!=null))
             throw new InvalidDataException("Vor der Platzierung alle Heizkörperentwürfe vervollständigen.");
         branches=TwoPipe.Branches(design);
-        if(branches.Any(b=>b.Circuit!=null) && design.Network==null)
-            throw new InvalidDataException("Kreisnetz fehlt. Anzahl und Verlegung prüfen.");
+        if(branches.Any(b=>b.Circuit!=null && b.Circuit.SurfaceCalculation==null))
+            throw new InvalidDataException("Geprüfte Kreisgeometrie fehlt.");
         level=doc.GetElement(input.EnvelopeSource!.LevelId) as Level??throw new InvalidDataException("Ebene fehlt.");
         revision=Hash(project);
         geometry=Hash(new {project.SourceDocument,project.Manifold,project.LeadDepthM,profile.FeedBoreM,
@@ -71,6 +73,8 @@ internal sealed partial class ModelSystem
             if(placing)throw new InvalidDataException("Auf dieser Ebene existiert bereits ein LoopFORGE-System. Keine Duplikate erzeugt.");
             if(storage!=null || geometry!=saved.Geometry)throw new InvalidDataException("Geometrie oder Anschlusszuordnung weicht vom gespeicherten System ab. Erneute Platzierung gesperrt.");
             storage=data;
+            storageStamp=Fingerprint(data);
+            expected=saved.Elements;
             foreach(var (key,stamp) in saved.Elements)
             {
                 var element=doc.GetElement(stamp.Id);
@@ -79,6 +83,23 @@ internal sealed partial class ModelSystem
             }
         }
         if(!placing && storage==null)throw new InvalidDataException("Zuerst das Zweirohrsystem in diesem Modell platzieren.");
+    }
+
+    void CheckEquipment()
+    {
+        if(storage==null || expected==null || doc.GetElement(storage.UniqueId) is not {} saved ||
+            Fingerprint(saved)!=storageStamp || expected.Count!=elements.Count ||
+            expected.Any(pair=>doc.GetElement(pair.Value.Id) is not {} current ||
+                Fingerprint(current)!=pair.Value || elements[pair.Key].UniqueId!=current.UniqueId))
+            throw new InvalidDataException("Systemzuordnung, Geräte oder Leitungen geändert. Erneut abgleichen.");
+    }
+
+    static Parameter Field(Element instance,string key)
+    {
+        var fields=instance.GetParameters("LF_"+key);
+        if(fields.Count!=1 || fields[0].StorageType!=StorageType.String || fields[0].IsReadOnly)
+            throw new InvalidDataException("LF_"+key+" fehlt, ist mehrdeutig oder schreibgeschützt.");
+        return fields[0];
     }
 
     void Record()
@@ -92,8 +113,8 @@ internal sealed partial class ModelSystem
 
     static void Set(Element instance,string key,string text)
     {
-        var parameter=instance.LookupParameter("LF_"+key);
-        if(parameter==null || parameter.IsReadOnly || parameter.StorageType!=StorageType.String || !parameter.Set(text))
+        var parameter=Field(instance,key);
+        if(!parameter.Set(text))
             throw new InvalidDataException("Parameter nicht beschreibbar · LF_"+key);
     }
 
@@ -118,7 +139,7 @@ internal sealed partial class ModelSystem
     }
 
     double Bore(Branch b)=>b.Circuit==null?profile.FeedBoreM:
-        design.Network!.Links.OfType<LoopForge.Core.Pipe>().Single(p=>p.Id==b.Id+"-coil").DiameterM;
+        b.Circuit.SurfaceCalculation!.Case.Input.Pipe.DiameterM;
     IEnumerable<string> Headers=>branches.Select(b=>b.Header).OfType<string>().Distinct();
     string Name(Branch b)=>project.Rooms.Single(r=>r.Id==b.RoomId).Name;
     public string Summary=>string.Join("\n",branches.Select(b=>$"{Name(b)} · {b.Id} · {b.Header??"direkt"} · {b.Watts:N0} W"));
@@ -182,6 +203,7 @@ internal sealed partial class ModelSystem
         Directory.CreateDirectory(folder);
         var files=equipment.Values.ToDictionary(x=>x.Key,x=>Generate(doc.Application,x,folder,template));
         check();
+        Resolve(true);
         Apply("LoopFORGE · Zweirohrsystem",()=>{
             foreach(var item in equipment.Values)
             {

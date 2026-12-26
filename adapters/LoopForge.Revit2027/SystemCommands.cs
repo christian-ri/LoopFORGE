@@ -85,6 +85,7 @@ internal static class SystemWorkflow
                 if(!Engine.Read(open.FileName).SequenceEqual(bytes))throw new InvalidDataException("Projektdatei wurde geändert.");
                 BuildingReview.MatchSnapshot(BuildingCommand.Capture(ui),project);
                 ZoneReader.Check(doc,project);
+                ModelWatch.Track(doc,project);
             }
             Check();
             if(step==SystemStep.Header)

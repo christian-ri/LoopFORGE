@@ -97,6 +97,7 @@ public static partial class BuildingExport
         string PathFor(string name) => Path.Combine(staging,name);
         try
         {
+            ModelNotices.Local.Check(project??study.Input);
             var drawing = Geometry(study);
             Engine.WriteNew(PathFor("building."+ProjectFormat.Extension),JsonSerializer.Serialize(project??study.Input,Engine.Json));
             Engine.WriteNew(PathFor("results.json"),JsonSerializer.Serialize(study,Engine.Json));

@@ -19,10 +19,12 @@ public static class BuildingReview
             throw new InvalidDataException("Die Studie gehört zu einem anderen Revit-Modell.");
         if(captured.EnvelopeSource is {} source &&
             (incoming.EnvelopeSource is not {} saved || saved.LevelId!=source.LevelId ||
+             System.Text.Json.JsonSerializer.Serialize(source.Frame)!=System.Text.Json.JsonSerializer.Serialize(saved.Frame) ||
              !saved.Edges.SequenceEqual(source.Edges) || !saved.Faces.SequenceEqual(source.Faces) ||
              !saved.Inserts.SequenceEqual(source.Inserts) ||
              System.Text.Json.JsonSerializer.Serialize(source.Constructions)!=System.Text.Json.JsonSerializer.Serialize(saved.Constructions)))
             throw new InvalidDataException("Bauteile oder Raumgrenzen geändert. Geschoss erneut aus Revit erfassen.");
+        ModelSync.CheckGeometry(incoming);
         var ids=captured.Rooms.ToDictionary(r=>r.Id);
         if(incoming.Rooms.Length!=ids.Count||incoming.Rooms.Select(r=>r.Id).Distinct().Count()!=ids.Count)
             throw new InvalidDataException("Die Raumauswahl stimmt nicht mit der gespeicherten Studie überein.");

@@ -113,7 +113,11 @@ public sealed class BuildingCommand : IExternalCommand
             faces.OrderBy(f=>f.RoomId,StringComparer.Ordinal).ThenBy(f=>f.Side,StringComparer.Ordinal)
                 .ThenBy(f=>f.Host?.Id,StringComparer.Ordinal).ThenBy(f=>f.AreaM2).ToArray(),
             inserts.Values.OrderBy(i=>i.Id,StringComparer.Ordinal).ToArray());
-        return ModelEnvelopeAnalysis.Attach(input,source with {Constructions=ConstructionReader.Read(ui.Document,source)});
+        var storey=(Level)ui.Document.GetElement(picked[0].LevelId);
+        var plan=ModelEnvelopeAnalysis.Attach(input,source with {Constructions=ConstructionReader.Read(ui.Document,source)});
+        var bound=ModelSync.Bind(plan,storey.VersionGuid.ToString(),Metres(storey.ProjectElevation));
+        ModelWatch.Track(ui.Document,bound);
+        return bound;
     }
 
     public Result Execute(ExternalCommandData commandData, ref string message, ElementSet elements)

@@ -12,10 +12,15 @@ public record ModelFace(string RoomId, string Side, double AreaM2, ModelPart? Ho
 public record ModelLayer(string MaterialId,string Material,string Revision,double ThicknessM,double? ConductivityWMK);
 public record OpeningSource(OpeningKind Kind,Point Centre,double? WidthM,double? HeightM,double? SillM);
 public record ConstructionSource(string ElementId,string TypeId,string Name,double? UWm2K,ModelLayer[] Layers,OpeningSource? Opening);
+public sealed record HostRoom(string Id,string UniqueId,string Revision,double HeightM,PlanBox[] Outline,PlanBox[] Clear);
+public sealed record HostWall(string Id,string UniqueId,string RoomId,string? AdjacentId,Point Start,Point End,WallForm Form,double? HeightM);
+public sealed record HostFrame(string LevelRevision,double ElevationM,HostRoom[] Rooms,HostWall[] Walls);
 public record ModelEnvelope(string LevelId, ModelEdge[] Edges, ModelFace[] Faces, ModelPart[] Inserts)
 {
     [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
     public ConstructionSource[]? Constructions { get; init; }
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public HostFrame? Frame {get;init;}
 }
 public record EnvelopeAreas(double ExteriorM2, double SharedM2, double OpeningM2, double TopM2,
     double BottomM2, double UnassignedM2, double ExteriorConductanceWK, int UnresolvedSegments);

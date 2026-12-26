@@ -29,6 +29,7 @@ public static partial class BuildingExport
         Directory.CreateDirectory(staging);
         try
         {
+            ModelNotices.Local.Check(study.Input);
             var report=new
             {
                 SchemaVersion=1,
