@@ -121,6 +121,29 @@ internal sealed partial class Workspace
             showIssues=false;Rebuild();await Capture("bungalow");
             view=RoomView;leads=true;Rebuild();await Capture("bungalow-bath");
             view=GraphView;Rebuild();await Capture("bungalow-graph");
+            var drawing=new BuildingDiagram(new BuildingGraph(result));
+            foreach(var item in drawing.Items)
+            {
+                var canvas=networkCanvas!;
+                var hit=canvas.Hit(new Avalonia.Point(item.X*canvas.Bounds.Width/BuildingDiagram.Width,item.Y));
+                if(hit!=item.Id)throw new InvalidDataException("Missed graph component "+item.Id);
+            }
+            networkCanvas!.Pick!("BAD-01-coil");
+            if(roomId!="BAD" || branchId!="BAD-01")throw new InvalidDataException("Graph branch selection failed.");
+            foreach(var mode in Enum.GetValues<NetworkView>().Skip(1))
+            {
+                networkView=mode;
+                if(mode==NetworkView.Critical)
+                {
+                    branchId=new BuildingGraph(result).Budget.Critical.BranchId;
+                    componentId=branchId+"-valve";
+                }
+                Rebuild();await Capture("hydraulic-"+mode);
+            }
+            networkView=NetworkView.Schematic;
+            initialState=true;Rebuild();await Capture("hydraulic-Before");
+            initialState=false;
+            roomId="BAD";
             view=InputView;Rebuild();await Capture("bungalow-inputs");
             BuildingExport.Write(result,Path.GetFullPath(Path.Combine(folder,"bungalow-report")));
             var bath=Room!;
@@ -302,6 +325,7 @@ internal sealed partial class Workspace
         }
         void ApplyRevision(FloorBuilding snapshot,FloorBuilding active,BuildingFloorResult validated)
         {
+            componentId=branchId=null;graphOffset=default;initialState=false;
             stale|=heatLoads!=null || result!=null;
             calculationError=null;
             issues=EnvelopeReview.Inspect(active);

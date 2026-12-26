@@ -130,6 +130,9 @@ def build():
                          'bungalow.png','bungalow-bath.png','bungalow-graph.png','building-basement-underlay.png',
                          'building-contours.png','building-3d.png','building-elevation.png','building-storey-loads.png','building-surfaces.png',
                          'building-system-characteristic.png',
+                         'hydraulic-Plan.png','hydraulic-Critical.png','hydraulic-Pressure.png',
+                         'hydraulic-Heat.png','hydraulic-Comparison.png','hydraulic-Before.png',
+                         'bungalow-report/hydraulics.svg','bungalow-report/paths.json',
                          'bungalow-report/building.lpfg','bungalow-report/plan.dxf']:
             if not (smoke/filename).stat().st_size:
                 raise SystemExit('Smoke test output missing')

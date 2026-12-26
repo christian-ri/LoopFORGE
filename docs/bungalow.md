@@ -1,6 +1,6 @@
 # Bungalow heating study
 
-Open **Bungalow planen** on the LoopFORGE home screen. Enter a site and review the assemblies on **Eingaben**. Draw or review rooms, walls, openings and heating zones in **Grundriss**. Open **Heizlast**, calculate the loads and use **Kreise auslegen** to add geometry and solve the manifold network. **Übersicht** lists room demand and coverage, **Raumdetails** breaks down losses and loops, and **Hydraulik** shows the branch sequence. **Exportieren** writes DXF, IFC4 reference curves, SVG, a printable HTML report, the hydraulic graph and project data.
+Open **Bungalow planen** on the LoopFORGE home screen. Enter a site and review the assemblies on **Eingaben**. Draw or review rooms, walls, openings and heating zones in **Grundriss**. Open **Heizlast**, calculate the loads and use **Kreise auslegen** to add geometry and solve the manifold network. **Übersicht** lists room demand and coverage, **Raumdetails** breaks down losses and loops, and **Rohrnetz & Hydraulik** links the schematic, plan overlay, critical branch, pressure profile, thermal values and flow comparison. **Exportieren** writes DXF, IFC4 reference curves, SVG, a printable HTML report, the hydraulic graph and project data.
 
 ## Geometry and assumptions
 

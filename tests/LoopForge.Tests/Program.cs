@@ -870,6 +870,62 @@ internal static class Program
             Check(cold.CalculationState=="HydraulicsReview");
         });
 
+        Test("VIS-07 HYD-010 Critical branch, header sum, signed pressure trace, thermal inspection and replay", () =>
+        {
+            // Each branch requires 200 W at 10 K. Source and shared pipes see twice the branch flow.
+            const double q=5e-6;
+            double laminar=128*.001/(Math.PI*Math.Pow(.02,4));
+            double common=100+2*laminar*(2*q);
+            double high=common+2*laminar*q+1000+50;
+            var area=new PlanBox(0,0,3,2);
+            FloorRoom Fixture(string id,double x,double resistance)=>new(id,id,[area with {X=x}],[],[],20,3,0,"Tile",.01,29,new(x,1))
+            {
+                Heating=new(0,new("Demo","Synthetic",500,50,1,10,60,resistance)){Layout=new(1,true,1,.6,.1)},
+                ExternalLoad=new(200,"Synthetic")
+            };
+            var input=BuildingFloor.Empty("Synthetic") with {
+                Rooms=[Fixture("A",0,1e12),Fixture("B",4,2e12)],FlowC=45,ReturnC=35,Fluid=water,
+                Distribution=new("Synthetic",high+1,1e10,1e12,500,.05,.02,0,0,0,0,[new("A",.09),new("B",.18)],[]),
+                DistributionLeads=[new("EG","HK",1,1),new("EG","A-HK01",1,1),new("EG","B-HK01",1,1)]};
+            var design=BuildingFloor.Calculate(input);
+            var graph=new BuildingGraph(design);
+            var budget=graph.Budget;
+            Check(budget.Critical.BranchId=="B-HK01");
+            Near(budget.Critical.RequiredPa,high,1e-8);
+            Near(budget.Paths.Single(p=>p.RoomId=="A").RequiredPa,high-25,1e-8);
+            Near(budget.Segments.Single(s=>s.Id=="HK-out").FlowM3S,2*q,1e-14);
+            Near(budget.PumpGainPa,high,1e-8);
+            var diagram=new BuildingDiagram(graph);
+            Check(diagram.Items.Select(x=>x.Id).Distinct().Count()==graph.Network.Nodes.Length+graph.Network.Links.Length);
+            var svg=XElement.Parse(diagram.Svg(graph.After));
+            Check(svg.Descendants().Count(e=>e.Attribute("data-id")!=null)==diagram.Items.Count);
+            foreach(var state in new[]{graph.After,graph.Before!})
+            {
+                var pressures=state.Solution.Nodes.ToDictionary(n=>n.Id,n=>n.PressurePa);
+                foreach(var path in budget.Paths)
+                {
+                    Near(path.Edges.Sum(id=>state.Solution.Links.Single(x=>x.Id==id).DropPa),0,1e-5);
+                    foreach(var id in path.Edges)
+                    {
+                        var e=graph.Network.Links.Single(x=>x.Id==id);
+                        Near(pressures[e.From]-pressures[e.To],state.Solution.Links.Single(x=>x.Id==id).DropPa,1e-5);
+                    }
+                }
+                foreach(var item in diagram.Items)
+                {
+                    var detail=state.Details[item.Id];
+                    Check(detail.Rules.Length>0 && detail.Formula.Length>0 && detail.Value.Length>0 && detail.Inputs.Length>0);
+                }
+                var header=state.Heat.Links.Single(x=>x.Id=="HK-out");
+                double total=state.Solution.Links.Single(x=>x.Id=="HK-out").FlowM3S;
+                Near(header.InletK,318.15-400/(4000000*total),1e-6);
+            }
+            Check(graph.Before!.Details["A-HK01-valve"].Inputs.Any(x=>x.Contains("Stufe A ·")));
+            Check(graph.After.Details["A-HK01-valve"].Inputs.Any(x=>x.Contains("Stufe B ·")));
+            var reversed=new BuildingGraph(BuildingFloor.Calculate(input with {Rooms=input.Rooms.Reverse().ToArray()}));
+            Check(reversed.Budget.Critical.BranchId==budget.Critical.BranchId);
+        });
+
         Test("HYD-09 Direct radiator and FBH header retain distinct demands, branches and source limits", () =>
         {
             var box=new PlanBox(0,0,4,3);
@@ -1211,6 +1267,9 @@ internal static class Program
             try
             {
                 BuildingExport.Write(study,dir);
+                Check(File.Exists(Path.Combine(dir,"paths.json")));
+                var schema=XElement.Load(Path.Combine(dir,"hydraulics.svg"));
+                Check(schema.Descendants().Any(e=>e.Attribute("data-id")?.Value=="BAD-01-coil"));
                 var savedInput = EntryPoint.Read(Path.Combine(dir,"building.lpfg"));
                 using var project = ProjectFormat.ReadObject(savedInput);
                 Check(ProjectFormat.ContainsBuilding(project.RootElement));
