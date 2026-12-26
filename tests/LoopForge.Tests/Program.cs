@@ -315,8 +315,8 @@ internal static class Program
                 Check(report.Case.Input.Characteristic == curve && report.Case.Input.Pipe.Id == run.Id);
                 double supply = building.FlowC - room.SetpointC, outlet = building.ReturnC - room.SetpointC;
                 Near(run.UsefulW, run.Panel.Area * 4 * (supply - outlet) / Math.Log(supply / outlet), 1e-7);
-                var actual = design.Hydraulics!.Links.Single(l => l.Id == run.Id + "-coil");
-                Near(actual.FlowM3S, run.DesignFlowM3S, 5e-9);
+                var actual = design.Hydraulics!.Links.Single(l => l.Id == run.Id + "-load");
+                Near(actual.TargetM3S!.Value, run.DesignFlowM3S, 1e-12);
             }
             var mismatch = before with { Rooms = before.Rooms.Select(r => r.Id == room.Id ? r with
                 { FinishM2KW = curve.CoverM2KW + .01 } : r).ToArray() };
@@ -429,7 +429,7 @@ internal static class Program
             project=project with {Rooms=[PanelRoom(room with {AirChangesPerHour=.5})]};
             var loads=BuildingHeatLoad.Calculate(project);
             var lowest=BuildingFloor.DesignStorey(loads,BuildingLayout.GroundId);
-            Check(lowest.Network!=null && lowest.StoreyId==BuildingLayout.GroundId);
+            Check(lowest.Network==null && lowest.Rooms.Single().Runs.Length>0 && lowest.StoreyId==BuildingLayout.GroundId);
             Near(lowest.Rooms.Single().RoomDemandW,204,1e-8);
             try
             {
@@ -442,7 +442,7 @@ internal static class Program
             loads=BuildingHeatLoad.Calculate(project);
             var upper=BuildingFloor.DesignStorey(loads,"U");
             var calculated=upper.Rooms.Single();
-            Check(upper.StoreyId=="U" && upper.DownwardBoundary==boundary && upper.Network!=null);
+            Check(upper.StoreyId=="U" && upper.DownwardBoundary==boundary && upper.Network==null && upper.DistributionIssue!=null);
             Near(calculated.DesignLoadW,16*30/project.Roof.Resistance,1e-8);
             Near(calculated.Runs.Sum(run=>run.DownW),16*5/Math.Log(1.5)/2,1e-8);
             Near(calculated.Runs.Sum(run=>run.DesignFlowM3S),
@@ -831,8 +831,43 @@ internal static class Program
                 Settings=[..v.Settings,..Enumerable.Range(1,64).Select(i=>new Setting("C"+i,.01+i*.001))]}:l).ToArray()};
             var local=TwoPipe.Solve(large);
             Check(!local.Exhaustive && local.Balance.Status==Status.FEASIBLE);
+            Check(local.Balance.Baseline!.Links.Where(x=>x.Setting!=null).All(x=>x.Setting=="A"));
+            Check(local.Balance.Baseline.MaxRelativeError>local.Balance.Result.MaxRelativeError);
             var insufficient=network with {Links=network.Links.Select(l=>l is Source s?s with {CapacityW=300}:l).ToArray()};
             Check(TwoPipe.Solve(insufficient).Heat.Status==Status.INFEASIBLE);
+        });
+
+        Test("HYD-10 Saved per-storey leads, thermal checks and prescribed branch targets", () =>
+        {
+            // Synthetic 200 W at 10 K, rho=1000 kg/m³, cp=4000 J/(kg K). Q=5e-6 m³/s.
+            // Two 1 m laminar legs, 25 Pa each for source and load, Kv=.18 costs 1000 Pa.
+            const double flow=5e-6;
+            double head=1050+2*128*.001*flow/(Math.PI*Math.Pow(.02,4));
+            var area=new PlanBox(0,0,3,2);
+            var room=new FloorRoom("R","Room",[area],[],[],20,3,0,"Tile",.01,29,area.Center)
+            {
+                Heating=new(0,new("Demo","Synthetic",500,50,1,10,60,1e12)){Layout=new(1,false,1,.6,.1)},
+                ExternalLoad=new(200,"Synthetic")
+            };
+            var input=BuildingFloor.Empty("Synthetic") with {Rooms=[room],FlowC=45,ReturnC=35,Fluid=water};
+            var missing=BuildingFloor.Calculate(input);
+            Check(missing.Network==null && missing.CalculationState=="HydraulicsPending");
+            input=input with {Distribution=new("Synthetic",head,0,1e12,500,.001,.02,0,0,0,0,[new("A",.09),new("B",.18)],[]),
+                DistributionLeads=[new("U","R-HK01",8,8)]};
+            Check(BuildingFloor.Calculate(input).DistributionIssue!.Contains("R-HK01"));
+            input=input with {DistributionLeads=[..input.DistributionLeads,new("EG","R-HK01",1,1)]};
+            var replay=EntryPoint.Parse<FloorBuilding>(JsonSerializer.SerializeToUtf8Bytes(input,EntryPoint.Json));
+            var design=BuildingFloor.Calculate(replay);
+            var study=design.DistributionStudy!;
+            Near(study.Balance.Result.Links.Single(x=>x.Id=="pump").FlowM3S,flow,1e-12);
+            Near(study.Heat.Links.Single(x=>x.Id=="R-HK01-load").OutletK,308.15,1e-6);
+            Check(study.Balance.Status==Status.FEASIBLE && study.Balance.Result.Links.Single(x=>x.Setting!=null).Setting=="B");
+            Check(replay.Distribution!.RadiatorSettings.First().Name=="A" && study.Balance.Baseline!.MaxRelativeError>.4);
+            var rejected=BuildingFloor.Calculate(input with {DistributionLeads=[..input.DistributionLeads,input.DistributionLeads.Last()]});
+            Check(rejected.Network==null && rejected.DistributionIssue!.Contains("Doppelte"));
+            var cold=BuildingFloor.Calculate(input with {Distribution=input.Distribution! with {ShutoffPa=50}});
+            Check(cold.DistributionStudy!.Heat.Diagnostics.Any(d=>d.Code=="thermal.receiver"));
+            Check(cold.CalculationState=="HydraulicsReview");
         });
 
         Test("HYD-09 Direct radiator and FBH header retain distinct demands, branches and source limits", () =>
@@ -1164,8 +1199,11 @@ internal static class Program
                 var traces = drawing.Lines.Where(l=>l.Id.StartsWith(run.Id+"-",StringComparison.Ordinal)).ToArray();
                 Check(traces.Length==3 && traces[0].Points[^1]==traces[1].Points[0] && traces[1].Points[^1]==traces[2].Points[0]);
                 Near(traces.Sum(t=>t.LengthM),run.LengthM,.0015*run.LengthM);
-                Near(flows[run.Id+"-coil"].FlowM3S,run.DesignFlowM3S,1e-12);
-                Near(new[]{"-in","-coil","-out"}.Sum(s=>flows[run.Id+s].DropPa),run.PipeDropPa,.0001);
+                Near(flows[run.Id+"-load"].TargetM3S!.Value,run.DesignFlowM3S,1e-12);
+                var segments=study.Network!.Links.OfType<Pipe>().Where(p=>p.Id.StartsWith(run.Id+"-",StringComparison.Ordinal)).ToArray();
+                Check(segments.Length==3);
+                Near(segments.Sum(p=>p.LengthM),run.LengthM,1e-10);
+                Near(segments.Sum(p=>Hydraulics.PipeLoss(input.Fluid,p,run.DesignFlowM3S).DropPa),run.PipeDropPa,.0001);
                 Check(traces[1].Points.All(p=>p.X>=run.Panel.X && p.X<=run.Panel.X+run.Panel.Width &&
                     -p.Y>=run.Panel.Y && -p.Y<=run.Panel.Y+run.Panel.Height));
             }

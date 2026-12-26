@@ -83,14 +83,11 @@ public static class TwoPipe
             links.Add(new Valve(id+"-valve",supply,a,settings[0].Name,settings));
             if(item.Circuit is {} circuit)
             {
-                Pipe Part(string suffix)=>design.Network?.Links.OfType<Pipe>().SingleOrDefault(x=>x.Id==id+suffix)
-                    ??throw new InvalidDataException("Geprüfte Kreisgeometrie fehlt · "+id);
-                var coil=Part("-coil");
                 Node(id+"-b");
-                links.Add(Part("-in") with {From=a,To=id+"-b",LengthM=pair.SupplyM});
-                links.Add(coil with {From=id+"-b",To=c});
-                links.Add(Part("-out") with {From=d,To=ret,LengthM=pair.ReturnM});
-                if(pair.SupplyM+pair.ReturnM+coil.LengthM>b.MaxLengthM)
+                links.Add(BuildingFloor.BranchPipe(circuit,"-in",a,id+"-b",pair.SupplyM));
+                links.Add(BuildingFloor.BranchPipe(circuit,"-coil",id+"-b",c,circuit.Coil.LengthM));
+                links.Add(BuildingFloor.BranchPipe(circuit,"-out",d,ret,pair.ReturnM));
+                if(pair.SupplyM+pair.ReturnM+circuit.Coil.LengthM>b.MaxLengthM)
                     throw new InvalidDataException("Maximale Kreislänge überschritten · "+circuit.Id);
             }
             else
@@ -115,8 +112,20 @@ public static class TwoPipe
         foreach(var valve in valves)combinations=Math.Min(4097,combinations*valve.Settings.Length);
         bool exhaustive=combinations<=4096;
         var study=exhaustive?Balancing.Run(network,true):Search(network,valves);
+        // BAL-01. The last coordinate trial is not the original system.
+        if(!exhaustive)
+        {
+            Solution? baseline=null;
+            try {baseline=NetworkSolver.Solve(network);}
+            catch(EngineeringException ex) when(ex.Issue.Status is Status.NON_CONVERGED or Status.INFEASIBLE)
+            {
+                study=study with {Diagnostics=[..study.Diagnostics,ex.Issue with {Code="baseline."+ex.Issue.Code}]};
+            }
+            study=study with {Baseline=baseline};
+        }
         var flows=study.Result.Links.ToDictionary(f=>f.Id);
         var selected=network with {Links=network.Links.Select(l=>l is Valve v?v with {Selected=flows[l.Id].Setting!}:l).ToArray()};
+        if(!exhaustive)study=study with {Result=NetworkSolver.Solve(selected)};
         if(study.Result.Links.Any(x=>x.FlowM3S<=0))
             throw new InvalidDataException("Umgekehrte oder unterbrochene Strömung im Zweirohrnetz.");
         return new(selected,study,Thermal.Evaluate(selected,study.Result),exhaustive);
@@ -158,7 +167,10 @@ public static class TwoPipe
                     var name=choices[v.Id];
                     return v with {Selected=name,Settings=v.Id==active.Id?v.Settings:[v.Settings.Single(x=>x.Name==name)]};
                 }
-                var trial=Balancing.Run(n with {Links=n.Links.Select(Pin).ToArray()},true);
+                Study trial;
+                try {trial=Balancing.Run(n with {Links=n.Links.Select(Pin).ToArray()},true);}
+                catch(EngineeringException ex) when(ex.Issue.Code=="balance.exhausted")
+                {tried+=active.Settings.Length;continue;}
                 tried+=trial.Candidates;
                 if(best!=null && trial.Result.MaxRelativeError>=best.Result.MaxRelativeError)continue;
                 best=trial;

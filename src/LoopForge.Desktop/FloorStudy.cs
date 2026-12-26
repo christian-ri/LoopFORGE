@@ -437,9 +437,8 @@ internal sealed partial class Workspace
                 storeyDesigns[level]=design;
                 result=design;routed=true;
                 int count=design.Rooms.Sum(r=>r.Runs.Length);
-                note=count==0?"Für dieses Geschoss wurde kein zulässiger Kreis gefunden. Verlegefläche, Temperaturen und Anbindungen prüfen.":
-                    design.Hydraulics==null?"Kreise gezeichnet. Der hydraulische Nachweis dieses Geschosses steht aus.":
-                    $"{count} Kreise für {ActiveLevel.Name} berechnet. Anbindungen und Deckung im Plan prüfen.";
+                note=$"{count} Fußbodenkreise · {ActiveLevel.Name} · "+(design.DistributionStudy is {} study?
+                    BuildingCalculation.DistributionLabel(study):"Hydraulik offen · "+design.DistributionIssue);
             }
             else
             {
@@ -639,40 +638,6 @@ internal sealed partial class Workspace
                 }
             }
             return body;
-        }
-
-        Control Graph()
-        {
-            if(result?.Hydraulics is not {} solved)
-                return Box(Stack(9,TitleFor("Hydraulischer Graph"),Note("Kreise erzeugen, damit Verteiler, Vorlauf, Heizschleifen und Rücklauf als Netz erscheinen.")));
-            var pump=solved.Links.Single(l=>l.Id=="pump");
-            var list=Stack(10);
-            list.Children.Add(Box(Stack(5,TitleFor("Hydraulischer Graph"),
-                Note($"Verteiler · {pump.FlowM3S*3600000:N1} l/h · {-pump.DropPa/1000:N2} kPa bei idealisierten Ventilen. " +
-                "Die Werte beschreiben den Rechenpunkt des Modells. Reale Kennlinien und Armaturen sind separat einzusetzen."))));
-            var rows=Stack(0);
-            foreach(var r in result.Rooms)
-            foreach(var loop in r.Runs)
-            {
-                var id=loop.Id;
-                var v=solved.Links.Single(l=>l.Id==id+"-valve");
-                var coil=solved.Links.Single(l=>l.Id==id+"-coil");
-                var lin=solved.Links.Single(l=>l.Id==id+"-in");
-                var lout=solved.Links.Single(l=>l.Id==id+"-out");
-                var card=GridOf("112,42,1*,1*,1.4*,1*,80",
-                    T("Vorlauf  │",13,"#B44C23",true),
-                    T("→",18,Muted),Stack(3,T("Ventil  →",13,Ink,true),T($"{v.DropPa/1000:N2} kPa",11,Muted)),
-                    Stack(3,T("Anbindung  →",13,Ink,true),T($"{lin.DropPa/1000:N2} kPa",11,Muted)),
-                    Stack(3,T(id+"   "+r.Input.Name,13,Blue,true),T($"{coil.DropPa/1000:N2} kPa   ·   {coil.FlowM3S*3600000:N1} l/h",11,Muted)),
-                    Stack(3,T("Anbindung  →",13,Ink,true),T($"{lout.DropPa/1000:N2} kPa",11,Muted)),
-                    T("│  Rücklauf",13,"#236A9A",true));
-                card.Margin=new(15,9);
-                var click=ButtonFor("",()=>{view=RoomView;Select(r.Input.Id);});
-                click.Content=card;click.HorizontalAlignment=HorizontalAlignment.Stretch;click.HorizontalContentAlignment=HorizontalAlignment.Stretch;
-                click.BorderThickness=new(0,0,0,1);rows.Children.Add(click);
-            }
-            list.Children.Add(Box(rows,pad:0));
-            return new ScrollViewer{Content=list};
         }
     }
 }
