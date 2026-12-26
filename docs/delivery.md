@@ -1,6 +1,6 @@
 # LoopFORGE 0.3.0-preview.1 · delivery review
 
-Review date 2026-12-15. This supersedes the implementation status in the [original brief audit](audit.md). The engineering target remains larger than the executable preview. The [backlog](../BACKLOG.md) retains the full acceptance criteria. The named checks are in [Program.cs](../tests/LoopForge.Tests/Program.cs) and the [independent readers](../tests/interoperability.py). A passing software check is separate from site, product and standards verification.
+Review date 2026-12-15. This supersedes the implementation status in the [original brief audit](audit.md). The engineering target remains larger than the executable preview. The [backlog](../BACKLOG.md) retains the full acceptance criteria. The [test runner](../tests/LoopForge.Tests/Program.cs) calls the [domain checks](../tests/LoopForge.Tests/Reference) and dedicated feature cases. Additional coverage comes from the [independent readers](../tests/interoperability.py). A passing software check is separate from site, product and standards verification.
 
 ## Desktop workflow
 

@@ -1,4 +1,3 @@
-using System.Text.Json;
 using Avalonia;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -6,11 +5,8 @@ using Avalonia.Threading;
 using Avalonia.Controls;
 using Avalonia.Layout;
 using Avalonia.Media;
-using Avalonia.Media.Imaging;
-using Avalonia.Platform.Storage;
 using LoopForge.Application;
 using LoopForge.Core;
-using LoopForge.Exchange;
 using Path = System.IO.Path;
 
 namespace LoopForge.Desktop;
@@ -26,47 +22,7 @@ internal sealed partial class Workspace : Window
         "M3 21V5Q3 2 6 2T9 5V18Q9 21 12 21T15 18V5Q15 2 18 2T21 5V21",
         "M12 2L22 7L12 12L2 7ZM2 12L12 17L22 12M2 17L12 22L22 17",
         "M4 2H15L20 7V22H4ZM14 2V8H20M8 12H16M8 17H14"];
-    static IBrush B(string color) => Brush.Parse(color);
-    static TextBlock T(string? text,double font=14,string color=Ink,bool bold=false) => new()
-    {
-        Text=text,FontSize=font,Foreground=B(color),FontWeight=bold ? FontWeight.SemiBold : FontWeight.Normal,
-        VerticalAlignment=VerticalAlignment.Center,TextTrimming=TextTrimming.CharacterEllipsis
-    };
-    static TextBlock Note(string? text,string color=Muted)
-    {
-        var t=T(text,13,color); t.TextWrapping=TextWrapping.Wrap; t.TextTrimming=TextTrimming.None; return t;
-    }
-    static StackPanel Stack(double gap,params Control[] controls)
-    {
-        var s=new StackPanel {Spacing=gap};
-        foreach (var c in controls) s.Children.Add(c);
-        return s;
-    }
-    static StackPanel Row(params Control[] controls)
-    {
-        var s=Stack(10,controls); s.Orientation=Orientation.Horizontal; return s;
-    }
-    static Grid GridOf(string columns,params Control[] items)
-    {
-        var g=new Grid {ColumnDefinitions=new ColumnDefinitions(columns)};
-        for(int i=0;i<items.Length;i++){ Grid.SetColumn(items[i],i);g.Children.Add(items[i]); }
-        return g;
-    }
-    static Border Box(Control c,string bg="#FFFFFF",int pad=18,bool outlined=true) => new()
-    {
-        Child=c,Background=B(bg),Padding=new Thickness(pad),CornerRadius=new CornerRadius(9),
-        BorderBrush=B(Line),BorderThickness=new Thickness(outlined ? 1 : 0)
-    };
-    static Button ButtonFor(string label,Action? action=null,bool primary=false)
-    {
-        var button=new Button { Content=label,Foreground=primary?Brushes.White:B(Ink),Background=B(primary ? Accent : "#FFFFFF"),
-            BorderBrush=B(primary ? Accent : Line),FontSize=13,FontWeight=FontWeight.SemiBold,CornerRadius=new(6),
-            Padding=new(14,9),VerticalContentAlignment=VerticalAlignment.Center };
-        button.Resources["ButtonBackgroundPointerOver"]=B(primary?"#00675D":"#E8F3F6");
-        button.Resources["ButtonBackgroundPressed"]=B(primary?"#005B53":"#DAE9EF");
-        if(action!=null)button.Click+=(_,_)=>action();
-        return button;
-    }
+
     static Stream Resource(string name)
     {
         var a=typeof(Workspace).Assembly;
@@ -112,30 +68,6 @@ internal sealed partial class Workspace : Window
     const string HomeIcon="M2 11L12 2L22 11M5 9V21H10V14H14V21H19V9";
     const string FolderIcon="M2 6Q2 4 4 4H10L12 7H20Q22 7 22 9V19Q22 21 20 21H4Q2 21 2 19ZM2 10H22";
     const string PlusIcon="M12 3V21M3 12H21";
-    static Control IconFor(string path,string color=Ink,double size=17)=>new Avalonia.Controls.Shapes.Path {
-        Data=Geometry.Parse(path),Stroke=B(color),StrokeThickness=1.65,Width=size,Height=size,
-        VerticalAlignment=VerticalAlignment.Center,Stretch=Stretch.Uniform};
-    static Button IconButton(string path,string tip,Action action,string text="",bool primary=false)
-    {
-        var b=ButtonFor("",action,primary);
-        var icon=IconFor(path,primary?"White":Ink,16);
-        b.Content=text.Length==0?icon:Row(icon,T(text,13,primary?"White":Ink,true));
-        b.Padding=new(10,8);
-        ToolTip.SetTip(b,tip);
-        Avalonia.Automation.AutomationProperties.SetName(b,tip);
-        return b;
-    }
-    static Grid Vertical(string heights,params Control[] children)
-    {
-        var g=new Grid {RowDefinitions=new RowDefinitions(heights)};
-        for(int i=0;i<children.Length;i++){ Grid.SetRow(children[i],i);g.Children.Add(children[i]); }
-        return g;
-    }
-    static Control Logo(double size)
-    {
-        using var image=Resource("Mark.png");
-        return new Image {Source=new Bitmap(image),Width=size,Height=size};
-    }
 
     public Workspace(string? settingsDirectory=null)
     {
@@ -276,242 +208,5 @@ internal sealed partial class Workspace : Window
         else if(page==0 && !typing && e.Key is Key.Delete or Key.Back && selected!=null && Ready()) _=Guard(RemoveSelected);
         else return;
         e.Handled=true;
-    }
-
-    async Task Guard(Func<Task> work)
-    {
-        if(working||dialog||buildingWorkspace?.Busy==true)return;
-        working=true;
-        var root=Content as Control;
-        if(root!=null)root.IsHitTestVisible=false;
-        try
-        {
-            string? before=message.Text;
-            Tell("Wird verarbeitet …");await work();
-            if(message.Text=="Wird verarbeitet …")Tell(before??"");
-        }
-        catch(Exception ex){ Tell(Describe(ex),true); }
-        finally {if(root!=null)root.IsHitTestVisible=true;working=false;Refresh();}
-    }
-
-    static string Describe(Exception e)=> e switch
-    {
-        EngineeringException ex => (ex.Issue.Component is {} id?id+" · ":"")+(ex.Issue.Code switch {
-            "graph.disconnected"=>"Getrennte Teilnetze verbinden und erneut berechnen.",
-            "graph.cycles"=>"Ein geschlossenes Netz mit 1 bis 64 unabhängigen Kreisen ist erforderlich.",
-            "graph.bridge"=>"Für diesen Abschnitt fehlt der Rückweg.",
-            "edge.endpoint"=>"Zwei unterschiedliche Anschlüsse wählen.",
-            "edge.characteristic"=>"Kennwerte, Durchmesser, Längen und Höhenunterschied prüfen.",
-            "balance.targets"=>"Für den Abgleich werden Ventile, Heizlast, Spreizung und Toleranz benötigt.",
-            "balance.limit"=>"Zu viele Ventilvarianten. Bitte auf höchstens 4.096 Kombinationen reduzieren.",
-            "case.size"=>"Bis zu 256 Knoten und 384 Bauteile sind möglich.",
-            _=>ex.Message}),
-        FileNotFoundException=>"Datei nicht gefunden. Bitte den neuen Speicherort über „Öffnen“ wählen.",
-        JsonException=>"Das Dateiformat ist ungültig oder unvollständig. Bitte die Projektdatei prüfen.",
-        _=>e.Message
-    };
-
-    static async Task<Revision> Evaluate(Project p,string? selection,Measurements? field=null)
-    {
-        if(p.Network.Links.Length==0)return new(p,null,null);
-        var open=Drafts.OpenEnds(p.Network);
-        if(open.Length>0)return new(p,null,selection);
-        try{return new(p,await Task.Run(()=>Engine.Calculate(p,field)),selection);}
-        catch(EngineeringException ex) when(field==null){return new(p,null,selection,Describe(ex));}
-    }
-
-    void Push(Revision revision,int target)
-    {
-        history.Record(current!);
-        current=revision;Section(target);SaveNetworkRecovery();
-    }
-
-    void Undo(bool forward)
-    {
-        if(working || dialog || current==null)return;
-        if(pending){Section(page);Tell("Eingabe verworfen.");return;}
-        if(history.Move(current,forward) is not {} next)return;
-        current=next;tool=null;
-        Section(page);
-        SaveNetworkRecovery();
-        Tell(forward?"Wiederhergestellt.":"Rückgängig gemacht.");
-    }
-
-    async Task Apply(Project project,int target,Measurements? field=null)
-    {
-        var result=await Task.Run(()=>Engine.Calculate(project,field));
-        Push(new(project,result,selected),target);
-    }
-
-    async Task Change(Project project,string? selection)
-    {
-        var before=Model;
-        project=Drafts.Prepare(project);
-        var losses=new List<string>();
-        if(before.Catalog!=null && project.Catalog==null)losses.Add("Katalogzuordnung");
-        if(before.Scenario!=null && project.Scenario==null)losses.Add("Szenario");
-        if(before.Plan!=null && project.Plan==null)losses.Add("Arbeitsplan");
-        if(losses.Count>0 && await Ask("Zuordnungen lösen?",
-            "Diese Änderung macht folgende Daten ungültig und entfernt sie aus dem Entwurf: "+string.Join(", ",losses)+".",
-            "Ändern")!=1)return;
-        var next=await Evaluate(project,selection);
-        Push(next,0);
-    }
-
-    void Reposition(Schematic layout,string? id)
-    {
-        if(!Ready())return;
-        layout.Check(Model.Network);
-        Push(current! with {Project=Model with {Layout=layout},Selection=id},0);
-    }
-
-    async Task<int> Ask(string title,string text,string yes,string? discard=null)
-    {
-        dialog=true;
-        try
-        {
-            var w=new Window{Title=title,CanResize=false,Width=480,SizeToContent=SizeToContent.Height,
-                Background=Brushes.White,WindowStartupLocation=WindowStartupLocation.CenterOwner,ShowInTaskbar=false};
-            var buttons=Row(ButtonFor("Abbrechen",()=>w.Close(0)));
-            if(discard!=null)buttons.Children.Add(ButtonFor(discard,()=>w.Close(2)));
-            buttons.Children.Add(ButtonFor(yes,()=>w.Close(1),true));
-            buttons.HorizontalAlignment=HorizontalAlignment.Right;
-            var content=Stack(20,TitleFor(title),Note(text),buttons);
-            content.Margin=new(24);
-            w.Content=content;
-            w.KeyDown+=(_,e)=>{if(e.Key==Key.Escape)w.Close(0);};
-            return await w.ShowDialog<int>(this);
-        }
-        finally {dialog=false;}
-    }
-
-    async Task<bool> Leave()
-    {
-        if(buildingWorkspace is {} study)return await study.LeaveStudy();
-        if(!Dirty)return true;
-        var choice=await Ask("Änderungen speichern?",Model.Network.Name+" enthält ungespeicherte Änderungen.","Speichern","Verwerfen");
-        if(choice==2){files.Forget();return true;}
-        return choice==1 && await SaveProject();
-    }
-
-    async Task<bool> SaveProject(bool copy=false)
-    {
-        if(pending && commitInputs!=null){await commitInputs();if(pending)return false;}
-        string? path=copy?null:filePath;
-        string? expected=copy?null:originalHash;
-        if(path==null)
-        {
-            var name=string.Concat(Model.Network.Name.Select(c=>Path.GetInvalidFileNameChars().Contains(c)?'_':c));
-            var file=await StorageProvider.SaveFilePickerAsync(new(){Title="Projekt speichern",
-                SuggestedFileName=name+(copy?" – Kopie":"")+"."+ProjectFormat.Extension,DefaultExtension=ProjectFormat.Extension,ShowOverwritePrompt=true,
-                FileTypeChoices=[new FilePickerFileType("LoopFORGE"){Patterns=[ProjectFormat.Pattern]}]});
-            if(file?.TryGetLocalPath() is not string destination)return false;
-            path=destination;
-            if(File.Exists(path))expected=path==filePath?originalHash:ProjectFiles.Fingerprint(Engine.Read(path));
-        }
-        await Store(path,expected);
-        return true;
-    }
-
-    async Task Store(string path,string? expected)
-    {
-        var model=Model;
-        originalHash=await Task.Run(()=>ProjectFiles.Save(path,model,expected));
-        filePath=path;saved=model;SaveNetworkRecovery();
-        Tell("Gespeichert   ·   "+path);
-        Remember(path,model);
-        Refresh();
-    }
-
-    void Remember(string path,Project? project)
-    {
-        try{files.Remember(path,project);}
-        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException)
-        { Tell("Liste der letzten Projekte konnte nicht aktualisiert werden.",true); }
-    }
-
-    async Task ReplaceProject(Project p,string? path=null,byte[]? source=null,bool example=false)
-    {
-        p=Drafts.Prepare(p);
-        var first=p.Network.Links.OfType<Emitter>().FirstOrDefault()?.Id??p.Network.Links.FirstOrDefault()?.Id;
-        var revision=await Evaluate(p,first);
-        var oldHash=originalHash;
-        if(!await Leave())return;
-        if(path!=null && filePath==path && oldHash!=originalHash && originalHash!=ProjectFiles.Fingerprint(source!))
-        {
-            Tell("Die Datei wurde zwischenzeitlich geändert. Bitte nochmals öffnen.",true);
-            return;
-        }
-        ReleaseBuilding();
-        current=revision;drawing=null;
-        saved=path!=null || example?p:null;
-        filePath=path!=null && ProjectFormat.IsCurrent(path)?path:null;
-        originalHash=filePath==null?null:ProjectFiles.Fingerprint(source!);
-        history.Clear();tool=null;metric=BranchView;mode=0;camera.Fit();
-        Mount(shell);Section(0);SaveNetworkRecovery();
-        if(path!=null)Remember(path,p);
-    }
-
-    async Task Open()
-    {
-        if (await Pick(ProjectFormat.Extension,"loopforge","json","ifc","dxf","dwg") is string path)await Load(path);
-    }
-
-    public Task OpenPath(string path)=>Guard(()=>Load(path));
-
-    async Task Load(string path,double? scale=null,bool importBuilding=false)
-    {
-        path=Path.GetFullPath(path);
-        if(Path.GetExtension(path).ToLowerInvariant() is ".ifc" or ".dxf" or ".dwg")
-        {
-            if(pending){Tell("Bitte Änderungen an den Eigenschaften übernehmen oder verwerfen.",true);return;}
-            if(Path.GetExtension(path).Equals(".ifc",StringComparison.OrdinalIgnoreCase) && await OpenIfc(path,importBuilding))return;
-            var input=await Task.Run(()=>Drawing.Open(path,scale));
-            if(current==null)await ReplaceProject(Drafts.Empty(Path.GetFileNameWithoutExtension(path)));
-            if(current==null)return;
-            drawing=input;Section(3);return;
-        }
-        var bytes=await Task.Run(()=>Engine.Read(path));
-        using var doc=ProjectFormat.ReadObject(bytes);
-        if(ProjectFormat.ContainsBuilding(doc.RootElement))
-        {
-            var building=Engine.Parse<FloorBuilding>(bytes);
-            if(await Leave())ShowBuilding(building,path,ProjectFiles.Fingerprint(bytes));
-        }
-        else if(doc.RootElement.TryGetProperty("network",out _))await ReplaceProject(Engine.Parse<Project>(bytes),path,bytes);
-        else if(doc.RootElement.TryGetProperty("ports",out _))await Compile(Engine.Parse<Snapshot>(bytes));
-        else await ReplaceProject(new Project(Engine.Parse<Network>(bytes),false),path,bytes);
-    }
-
-    void ShowBuilding(FloorBuilding building,string? path=null,string? hash=null)
-    {
-        var next=new FloorStudyWindow(this,building,path,hash);
-        ReleaseBuilding();
-        current=null;saved=null;pending=false;commitInputs=null;canvas=null;drawing=null;
-        buildingWorkspace=next;
-        Mount(next);
-        if(path!=null)RememberBuilding(path,building);
-    }
-
-    void ReleaseBuilding()
-    {
-        buildingWorkspace?.Release();
-        buildingWorkspace=null;
-    }
-
-    void RememberBuilding(string path,FloorBuilding building)
-    {
-        try{files.RememberBuilding(path,building);}
-        catch(Exception ex) when(ex is IOException or UnauthorizedAccessException)
-        {Tell("Liste der letzten Projekte konnte nicht aktualisiert werden.",true);}
-    }
-
-    async Task Compile(Snapshot snapshot)
-    {
-        Tell("Geprüfte Zuordnung für "+snapshot.Document+" wählen.");
-        if(await Pick("json") is not string path)return;
-        var compiled=Mapping.Compile(snapshot,Engine.Parse<Enrichment>(Engine.Read(path)));
-        if(compiled.Network==null)throw new InvalidDataException(string.Join(" ",compiled.Issues.Select(x=>x.Message)));
-        await ReplaceProject(new(compiled.Network,true));
     }
 }

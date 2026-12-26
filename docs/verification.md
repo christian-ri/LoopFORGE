@@ -7,7 +7,7 @@
 | Gate | Pass criterion | Procedure |
 | --- | --- | --- |
 | Build | Release build, no warnings. Core has no Autodesk or UI references. | `dotnet build -c Release`, inspect project references |
-| Physical laws | Poiseuille and 1-bar valve values within 10⁻⁹ Pa, Colebrook equation residual ≤ 10⁻¹¹ | HYD-01/02 in [tests](../tests/LoopForge.Tests/Program.cs) |
+| Physical laws | Poiseuille and 1-bar valve values within 10⁻⁹ Pa, Colebrook equation residual ≤ 10⁻¹¹ | HYD-01/02 in [tests](../tests/LoopForge.Tests/Reference/HydraulicSolverChecks.cs) |
 | Analytic loop | Flow within 10⁻¹³ m³/s and pressure within 10⁻⁵ Pa | HYD-02/03 |
 | Network conservation | Max mass imbalance ≤ 10⁻⁹ kg/s, loop residual ≤ 10⁻⁵ Pa, reversal and ordering invariant within 10⁻¹² m³/s for 40 seeded trials | HYD-03 |
 | Failure modes | Missing datum, duplicate, dangling, invalid input, singular and exhausted iterations produce specific diagnostics | CORE-01/02, HYD-04 |

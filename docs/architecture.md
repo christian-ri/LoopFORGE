@@ -31,6 +31,12 @@ The geometry core can split gross walls across a sloping terrain line. The multi
 
 [IFC building import](ifc-buildings.md) is a separate, explicit conversion. Exchange captures a source inventory before closing xBIM. Application maps it to editable storeys and contours. Core checks the envelope review against the working revision before calculating loads. The initial source links remain independent of Revit synchronization and subsequent edits.
 
+## Source organization
+
+The Desktop workspace retains window state in Workspace and FloorStudy. Partial classes group project commands, transactions, editing, rendering, climate, envelope, emitter and reporting views. Packaged UI acceptance scenarios live in [Smoke](../src/LoopForge.Desktop/Smoke). The Revit adapter separates the host command, project exchange and results. Its supported callback boundary is unchanged.
+
+The [portable runner](../tests/LoopForge.Tests/Program.cs) owns the shared fixtures and the execution order. [Reference](../tests/LoopForge.Tests/Reference) contains domain groups. Each group receives the same registration callback and the fixture objects it uses. Keep feature tests next to their independent cases and preserve test names for comparisons.
+
 ## Related graphs
 
 | Representation | Scope in the preview | Mapping and invariant |
