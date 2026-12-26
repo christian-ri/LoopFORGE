@@ -142,6 +142,7 @@ internal sealed partial class Workspace : Window
         files=new(settingsDirectory??Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"LoopFORGE"));
         var preferences=files.ReadStudio();
         studioCollapsed=preferences.SidebarCollapsed;inspectorHidden=preferences.InspectorHidden;inspectorWidth=preferences.InspectorWidth;
+        preferGuide=preferences.Guided;
         studioGeometryMode=Math.Clamp(preferences.GeometryMode,0,2);
         Width=1320;Height=844;MinWidth=1060;MinHeight=680;Background=B(Paper);
         WindowStartupLocation=WindowStartupLocation.CenterScreen;

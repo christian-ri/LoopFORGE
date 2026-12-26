@@ -39,7 +39,7 @@ public sealed class HeatingCommand : IExternalCommand
     }
 }
 
-internal sealed class HeatingWindow : Window
+internal sealed partial class HeatingWindow : Window
 {
     internal Action<FloorBuilding>? OnVerified {get;init;}
     internal ZoneSnapshot? Regions {get;set;}
@@ -80,7 +80,9 @@ internal sealed class HeatingWindow : Window
                 column.Binding.StringFormat="N2";
         };
         var panel=new DockPanel{Margin=new(18)};
+        DockPanel.SetDock(guide,Dock.Top);panel.Children.Add(guide);
         DockPanel.SetDock(actions,Dock.Top);panel.Children.Add(actions);
+        Add("Assistent",()=>{SelectStep(PlanningStage.Building);return AutoUpdate();});
         DockPanel.SetDock(notice,Dock.Top);panel.Children.Add(notice);
         panel.Children.Add(rooms);Content=panel;
         Add("Projekt laden",()=> { Open(); return Task.CompletedTask; });
@@ -103,6 +105,11 @@ internal sealed class HeatingWindow : Window
         Closing+=(_,e)=>e.Cancel=running || Dirty && MessageBox.Show(this,"Ungespeicherte Eingaben verwerfen?","LoopFORGE",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes;
         lastInput=Snapshot();
         ShowProject();
+        if(step==PlanningStep.Review)
+        {
+            SelectStep(PlanningStage.Building);
+            ContentRendered+=async (_,_)=>await Run(AutoUpdate);
+        }
         if(step!=PlanningStep.Review)
             ContentRendered+=async (_,_)=>await Run(async ()=>
             {
@@ -131,12 +138,17 @@ internal sealed class HeatingWindow : Window
     async Task Run(Func<Task> work)
     {
         if(running)return;
-        running=true;actions.IsEnabled=false;
-        try { await work(); }
+        running=true;actions.IsEnabled=guide.IsEnabled=false;
+        var before=project;
+        try
+        {
+            await work();
+            if(guide.IsVisible && result==null && !ReferenceEquals(before,project))await AutoUpdate();
+        }
         catch(Exception e){notice.Foreground=System.Windows.Media.Brushes.Firebrick;notice.Text=e.Message;}
         finally
         {
-            actions.IsEnabled=true;running=false;
+            actions.IsEnabled=guide.IsEnabled=true;running=false;
         }
     }
 
@@ -348,6 +360,12 @@ internal sealed class HeatingWindow : Window
         result=design?await Task.Run(()=>BuildingCalculation.Design(loadsResult,null)):
             BuildingCalculation.Select(loadsResult,null).Study;
         if(!design)loadReport=loadsResult;
+        CheckFile();
+        Display(result,design);
+    }
+
+    void Display(BuildingFloorResult result,bool design)
+    {
         export.IsEnabled=true;
         rooms.ItemsSource=result.Rooms.Select(r=>new { Raum=r.Input.Name,Abschätzung_W=r.EstimateAvailable?Math.Round(r.Loss.LoadW):(double?)null,Hinweis=r.EnvelopeWarning,
             Heizlast_W=Math.Round(r.DesignLoadW),Ziel_W=Math.Round(r.EmitterTargetW),Bedarf_HK_W=design?r.RadiatorTargetW:(double?)null,Kreise=r.Runs.Length,
@@ -407,7 +425,7 @@ internal sealed class HeatingWindow : Window
     async Task Export()
     {
         CheckFile();
-        if(result is not {} calculated)return;
+        if(result is not {} calculated)throw new InvalidDataException("Vor dem Export zuerst die Heizlast berechnen und offene Eingaben prüfen.");
         var picker=new OpenFolderDialog { Title="Übergeordneten Ordner für den Bericht wählen" };
         if(picker.ShowDialog(this)!=true)return;
         CheckFile();

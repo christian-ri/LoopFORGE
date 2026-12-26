@@ -43,7 +43,8 @@ internal sealed partial class Workspace
             owner.SaveRecovery(dirty?project:null,null,location,savedHash);
         }
         string? savedHash;
-        async Task ExportStudy()
+        Task ExportStudy()=>ExportStudy(false);
+        async Task ExportStudy(bool onlyLoads)
         {
             var computed=result;
             var snapshot=project;
@@ -55,7 +56,7 @@ internal sealed partial class Workspace
                 throw new InvalidDataException("Projekt geändert. Erneut berechnen.");
             ProjectFiles.CheckRevision(location,savedHash);
             var loads=heatLoads;
-            if(!routed && loads!=null)await Task.Run(()=>BuildingExport.WriteHeatLoad(loads,path));
+            if((onlyLoads || !routed) && loads!=null)await Task.Run(()=>BuildingExport.WriteHeatLoad(loads,path));
             else await Task.Run(()=>BuildingExport.Write(computed,path,snapshot));
             SetNote("Export abgeschlossen · "+path);
         }

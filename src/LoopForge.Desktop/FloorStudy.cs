@@ -80,7 +80,7 @@ internal sealed partial class Workspace
             RefreshUnderlay(input.Underlay);roomId=model.Rooms.LastOrDefault()?.Id;
             location=existingPath!=null && ProjectFormat.IsCurrent(existingPath)?existingPath:null;
             savedHash=location==null?null:existingHash;
-            view=OverviewView;
+            view=owner.preferGuide?GuideView:OverviewView;
             HorizontalContentAlignment=HorizontalAlignment.Stretch;
             VerticalContentAlignment=VerticalAlignment.Stretch;
             Rebuild();
@@ -98,7 +98,7 @@ internal sealed partial class Workspace
         public bool Busy=>busy;
         public bool Dirty=>dirty;
         public Task<bool> LeaveStudy()=>busy?Task.FromResult(false):dirty?ConfirmClose():Task.FromResult(true);
-        public void Release()=>reference?.Dispose();
+        public void Release(){released=true;StopGuide();reference?.Dispose();}
         public void SaveFromShell()=>_=Try(SaveStudy);
         public void UndoFromShell(bool forward)=>Restore(forward);
         public void BeginImport()
@@ -423,13 +423,16 @@ internal sealed partial class Workspace
 
         void Rebuild()
         {
+            RefreshGuide();
             owner.Title=project.Name+" · LoopFORGE";
-            owner.Tell(note);
+            owner.Tell(view==GuideView && (scheduled!=null || note==guideProblem)
+                ?"Vorplanung · Eingaben und Nachweise vor der Weitergabe prüfen.":note);
             Content=BuildStudio();
         }
 
         async Task Calculate(bool circuits)
         {
+            StopGuide();
             await RunCalculation(()=>CalculateCurrent(circuits));
         }
 
@@ -439,7 +442,8 @@ internal sealed partial class Workspace
             catch(Exception e) when(e is IOException or InvalidDataException or UnauthorizedAccessException)
             {
                 heatLoads=null;result=null;storeyDesigns.Clear();stale=true;routed=false;
-                note=calculationError=Describe(e);
+                note=guideProblem=calculationError=Describe(e);
+                attention=PlanningStage.Building;
                 Rebuild();
             }
         }
@@ -525,7 +529,9 @@ internal sealed partial class Workspace
             var plan=new FloorStudyPlan(Plan,roomId,reference,leads,viewport)
             {
                 Issues=showIssues?issues.Where(i=>i.RoomId==roomId).ToArray():[],Marker=first,ContourDraft=[..contourPoints],SnapEnabled=snap,
-                Tool=draw,OpeningHost=openingWall,SelectedWall=activeWall,ShowHeatingLoad=view==LoadsView && heatLoads!=null && loadOverlay
+                Tool=draw,OpeningHost=openingWall,SelectedWall=activeWall,
+                RoomsOnly=view==GuideView && stage==PlanningStage.Rooms,
+                ShowHeatingLoad=(view==LoadsView && loadOverlay || view==GuideView && stage==PlanningStage.Rooms) && heatLoads!=null
             };
             plan.SelectRoom=id=>{activeWall=null;Select(id);};
             plan.SelectWall=id=>{

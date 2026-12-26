@@ -47,6 +47,7 @@ internal sealed class FloorStudyPlan : Control
     public PlanPoint? Marker { get; init; }
     public PlanPoint[] ContourDraft { get; init; }=[];
     public bool SnapEnabled { get; init; }
+    public bool RoomsOnly { get; init; }
     public bool ShowHeatingLoad { get; init; }
     public string? Tool { get; init; }
     public string? OpeningHost { get; init; }
@@ -280,14 +281,14 @@ internal sealed class FloorStudyPlan : Control
             if(room.Input.Contour is {} loop)c.DrawGeometry(BrushFor(fill),pen,Stroke(loop,true));
             else foreach(var r in room.Input.Outline)c.DrawRectangle(BrushFor(fill),pen,RectFor(r));
         }
-        foreach(var zone in study.Input.Plan?.Zones??[])
+        foreach(var zone in RoomsOnly?[]:study.Input.Plan?.Zones??[])
         {
             string fill=zone.Kind switch { FloorZoneKind.Corridor=>"#6079BDD6",FloorZoneKind.Exclusion=>"#57808B99",
                 FloorZoneKind.Heating=>"#465BA992",_=>"#70FFBA64" };
             if(zone.Contour is {} loop)c.DrawGeometry(BrushFor(fill),null,Stroke(loop,true));
             else c.DrawRectangle(BrushFor(fill),null,RectFor(zone.Area));
         }
-        foreach(var room in study.Rooms)
+        foreach(var room in RoomsOnly?[]:study.Rooms)
         foreach(var box in room.UnroutedAreas)
             c.DrawRectangle(BrushFor("#30DC5B39"),new Pen(BrushFor("#B74E32"),1,DashStyle.Dash),RectFor(box));
         if(study.Input.Plan is {} walls)
@@ -326,7 +327,7 @@ internal sealed class FloorStudyPlan : Control
             bool wall=trace.Layer.StartsWith("LF_WALL_",StringComparison.Ordinal);
             if(wall || trace.Layer.StartsWith("LF_ZONE_",StringComparison.Ordinal) || trace.Layer=="LF_UNROUTED")continue;
             bool coil=trace.Layer.StartsWith("LF_COIL_",StringComparison.Ordinal);
-            if(!opening && !coil && !wall && !leads)continue;
+            if(!opening && (RoomsOnly || !coil && !wall && !leads))continue;
             bool emphasized=selected!=null && trace.Id.StartsWith(selected+"-",StringComparison.Ordinal);
             string color=opening?trace.Layer.EndsWith("PASSAGE",StringComparison.Ordinal)?"#708798":trace.Layer.EndsWith("DOOR",StringComparison.Ordinal)?"#786448":"#00869B":
                 wall?trace.Layer.Contains("EXTERIOR",StringComparison.Ordinal)?"#263D52":"#708798":coil?emphasized?"#C14617":"#C77949":
@@ -371,7 +372,7 @@ internal sealed class FloorStudyPlan : Control
             if(ShowHeatingLoad)Label(c,At(p.X,p.Y)+new Vector(0,20),
                 $"{room.DesignLoadW:N0} W · {room.DesignLoadW/Math.Max(.01,room.AreaM2):N0} W/m²","#163549",10);
         }
-        if(study.Rooms.Length>0 && (study.Input.Manifold!=new PlanPoint(0,0)||study.Rooms.Any(r=>r.Runs.Length>0)))
+        if(!RoomsOnly && study.Rooms.Length>0 && (study.Input.Manifold!=new PlanPoint(0,0)||study.Rooms.Any(r=>r.Runs.Length>0)))
         {
             var p=study.Input.Manifold;
             c.DrawRectangle(BrushFor("#16364D"),new Pen(Brushes.White,1),new Rect(At(p.X,p.Y)-new Vector(5,5),new Size(10,10)),2,2);

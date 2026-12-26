@@ -13,6 +13,7 @@ internal record Recent(string Path,string Name,DateTimeOffset Opened,int Parts)
 internal record StudioPreferences(bool SidebarCollapsed,bool InspectorHidden,double InspectorWidth)
 {
     public int GeometryMode { get; init; }
+    public bool Guided {get;init;}=true;
 }
 
 internal sealed partial class ProjectFiles(string directory)

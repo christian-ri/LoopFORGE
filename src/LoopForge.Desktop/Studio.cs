@@ -34,13 +34,13 @@ internal sealed partial class Workspace
         return b;
     }
 
-    bool studioCollapsed, inspectorHidden;
+    bool studioCollapsed, inspectorHidden, preferGuide;
     double inspectorWidth=340;
     int studioGeometryMode;
 
     void SaveStudioPreferences()
     {
-        try {files.StoreStudio(new(studioCollapsed,inspectorHidden,inspectorWidth){GeometryMode=studioGeometryMode});}
+        try {files.StoreStudio(new(studioCollapsed,inspectorHidden,inspectorWidth){GeometryMode=studioGeometryMode,Guided=preferGuide});}
         catch(IOException){Tell("Ansichtseinstellungen konnten nicht gespeichert werden.",true);}
         catch(UnauthorizedAccessException){Tell("Ansichtseinstellungen konnten nicht gespeichert werden.",true);}
     }
@@ -48,7 +48,7 @@ internal sealed partial class Workspace
     Control StudioFrame(Control header,Control work,Control[] sections,Control[] links,Action refresh)
     {
         var sidebar=new DockPanel{Margin=new(8,10)};
-        var fold=StudioItem(studioCollapsed?"Navigation aufklappen":"Navigation einklappen","M3 5H21M3 12H21M3 19H21",()=>{
+        var fold=StudioItem(studioCollapsed?"Menü aufklappen":"Menü einklappen","M3 5H21M3 12H21M3 19H21",()=>{
             studioCollapsed=!studioCollapsed;SaveStudioPreferences();refresh();
         },false);
         var end=Stack(4,[..links,fold]);
@@ -102,9 +102,11 @@ internal sealed partial class Workspace
                 ("Heizflächen",Icons[2],SurfacesView),("Rohrnetz & Hydraulik",Icons[0],GraphView),
                 ("Abgleich & Varianten",Icons[1],OptimizeView),("Prüfung & Ausgabe",Icons[4],ReviewView)};
             var sections=labels.Select(item=>owner.StudioItem(item.Item1,item.Item2,()=>Navigate(item.Item3),view==item.Item3)).ToArray();
-            var title=labels.FirstOrDefault(x=>x.Item3==view).Item1??"Raumdetails";
+            var assistant=owner.StudioItem("Planungsassistent","M4 5H20M4 12H20M4 19H20M8 3V7M15 10V14M10 17V21",()=>SetGuide(true),view==GuideView);
+            var title=view==GuideView?"Planungsassistent":labels.FirstOrDefault(x=>x.Item3==view).Item1??"Raumdetails";
             Control work=view switch
             {
+                GuideView=>GuideWorkspace(),
                 InputView=>Settings(),
                 PlanView or SurfacesView=>DrawingWorkspace(),
                 LoadsView=>LoadWorkspace(),
@@ -120,10 +122,16 @@ internal sealed partial class Workspace
             var context=Row(T(CalculationLabel,12,calculationError!=null?"#A63D20":Muted,true),T(ActiveLevel.Name,13,Muted));
             if(view==LoadsView)context.Children.Add(StudioAction("Heizlast berechnen",()=>_=Try(()=>Calculate(false)),true));
             if(view==SurfacesView)context.Children.Add(StudioAction("Kreise auslegen",()=>_=Try(()=>Calculate(true)),true));
+            if(view==GuideView)
+            {
+                context=Row(Note(scheduled!=null?"Wird berechnet …":CanExport?CalculationLabel:"Eingaben offen"),
+                    LevelSelector(),StudioAction("Fachansicht",()=>SetGuide(false)));
+            }
+            else if(owner.preferGuide)context.Children.Add(StudioAction("Zum Assistenten",()=>SetGuide(true)));
             var titleRow=GridOf("*,Auto",T(title,23,Ink,true),context);
             titleRow.Margin=new(0,0,0,10);
             var area=Vertical("Auto,*",titleRow,work);area.Margin=new(15,12,15,10);
-            return owner.StudioFrame(GridOf("*,Auto",heading,actions),area,sections,
+            return owner.StudioFrame(GridOf("*,Auto",heading,actions),area,[assistant,..sections],
                 [owner.StudioItem("Zu den Projekten",FolderIcon,()=>_=owner.Guard(async()=>{if(await LeaveStudy())owner.Home();}),false)],Rebuild);
         }
 

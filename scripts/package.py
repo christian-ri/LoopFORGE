@@ -129,6 +129,7 @@ def build():
                          'desktop.png','pipe.png','schedule.png','ifc.png','dxf.png','design.png','report/results.json',
                          'bungalow.png','bungalow-bath.png','bungalow-graph.png','building-basement-underlay.png',
                          'building-contours.png','building-3d.png','building-elevation.png','building-storey-loads.png','building-surfaces.png',
+                         'guide-Building.png','guide-Rooms.png','guide-Emitters.png','guide-Results.png','guide-Documents.png',
                          'building-system-characteristic.png','building-evidence.png','evidence-dialog.png','temperatures.png',
                          'bungalow-report/evidence.json','bungalow-report/verfahren-b.html','bungalow-report/verfahren-b.json',
                          'hydraulic-Plan.png','hydraulic-Critical.png','hydraulic-Pressure.png',

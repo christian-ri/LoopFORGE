@@ -14,6 +14,8 @@
 - [ ] **EVD-02 · Normative release.** Obtain authorized DE methodology and validation cases, qualify product and climate sources, verify the host and combined building circuits and complete professional review before changing the draft gate.
 - [x] **RAD-07 · Temperature optimization.** Compare checked design points, actual emitter output, local heat pump bands and circulator input. [Scope and independent cases](docs/temperature-search.md).
 - [ ] **GEN-01 · Plant acceptance.** Validate supplier control maps and actual equipment in the licensed host. Common multi-storey plant, changed downward coupling and annual performance remain outside the design-point comparison.
+- [x] **UX-07 · Guided building workflow.** Five steps, shared load and design results, automatic updates, quick room and emitter edits, direct expert navigation and draft exports. [Workflow and acceptance](docs/guided-planning.md).
+- [ ] **UX-06/07 · Native acceptance.** Run the guide on Windows and inside Revit 2027. Compare with Desktop using the same snapshot and exercise stale geometry, zone and file guards.
 
 Review of 28c3b36 · 2026-12-17. The first German workflow starts with Revit 2027 rooms or a standalone building. A planner reviews missing inputs, traces each room load, sizes floor heating and radiators, checks coverage and hydraulics, then exports one reproducible revision. The standalone app must support the same workflow without Revit. [Working state](DEVELOPMENT_STATE.md) · [Calculation methods](docs/engineering/building-calculation.md)
 
