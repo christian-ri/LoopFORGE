@@ -26,7 +26,10 @@ internal sealed partial class Workspace
         };
         var rows=source.Elements.Select(o=>$"{Label(o.Kind)} · {o.Name} · {o.GlobalId}"+
             (o.HeightM is {} height?$" · {height:G6} m hoch":"")+
-            (o.ThermalDeclaration is {} raw?$" · ThermalTransmittance {raw} (Rohwert)":"")+
+            (o.DeclaredUWM2K is {} u?$" · U laut IFC {u:G6} W/(m²·K) · prüfen":
+                o.ThermalDeclaration is {} raw?$" · ThermalTransmittance {raw} (Rohwert, Einheit prüfen)":"")+
+            (o.Layers is {} layers?"\nSchichten laut IFC · "+string.Join(" / ",layers.Select(l=>
+                $"{l.Material??"unbenannt"} {l.ThicknessM*1000:G6} mm")):"")+
             (o.HostId!=null?" · Bezug "+o.HostId:"")+
             (o.SpaceIds.Length>0?"\nRaumbezug · "+string.Join(", ",o.SpaceIds):"")+
             (links.Contains(o.GlobalId)?"\n→ "+string.Join(", ",links[o.GlobalId]):"\n→ Nur Quelle"));

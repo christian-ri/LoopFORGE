@@ -73,6 +73,101 @@ internal static partial class Program
             Check(facts.Any(f=>f.Path.StartsWith("/ifcSource/elements/") && f.Status==EvidenceStatus.Sourced));
             Check(facts.Single(f=>f.Path=="/rooms/0/setpointC").Status==EvidenceStatus.Assumed);
         });
+        test("BIM-15 Preserve layer order and distinguish SI transmittance from an unqualified raw value",()=>{
+            var folder=Directory.CreateTempSubdirectory("loopforge-materials-");
+            try
+            {
+                const string declarations="""
+                    #501=IFCSIUNIT(*,.MASSUNIT.,.KILO.,.GRAM.);
+                    #502=IFCSIUNIT(*,.TIMEUNIT.,$,.SECOND.);
+                    #503=IFCSIUNIT(*,.THERMODYNAMICTEMPERATUREUNIT.,$,.KELVIN.);
+                    #504=IFCDERIVEDUNITELEMENT(#501,1);
+                    #505=IFCDERIVEDUNITELEMENT(#502,-3);
+                    #506=IFCDERIVEDUNITELEMENT(#503,-1);
+                    #507=IFCDERIVEDUNIT((#504,#505,#506),.THERMALTRANSMITTANCEUNIT.,$);
+                    #510=IFCMATERIAL('Synthetic core',$,$);
+                    #511=IFCMATERIAL('Synthetic finish',$,$);
+                    #512=IFCMATERIALLAYER(#510,270.,$,$,$,$,$);
+                    #513=IFCMATERIALLAYER(#511,30.,$,$,$,$,$);
+                    #514=IFCMATERIALLAYERSET((#512,#513),'Synthetic',$);
+                    #515=IFCMATERIALLAYERSETUSAGE(#514,.AXIS2.,.POSITIVE.,0.,$);
+                    #516=IFCRELASSOCIATESMATERIAL('0000000000000000000516',$,$,$,(#60),#515);
+                    """;
+                string original=File.ReadAllText(fixture);
+                FloorBuilding Import(string extra)
+                {
+                    var file=Path.Combine(folder.FullName,"layers.ifc");
+                    File.WriteAllText(file,original.Replace("#130=IFC",extra+"\n#130=IFC")
+                        .Replace("IFCUNITASSIGNMENT((#4))","IFCUNITASSIGNMENT((#4,#507))"));
+                    return IfcBuildingImport.Read(file);
+                }
+                IfcElement Facade(FloorBuilding p)=>p.IfcSource!.Elements.Single(e=>e.Name=="Facade");
+                var originalCase=IfcBuildingImport.Read(fixture);
+                var withLayers=Import(declarations);
+                var wall=Facade(withLayers);
+                Check(Facade(originalCase).DeclaredUWM2K==null);
+                Near(wall.DeclaredUWM2K!.Value,.42,1e-12);
+                Near(wall.Layers![0].ThicknessM,.27,1e-12);
+                Near(wall.Layers[1].ThicknessM,.03,1e-12);
+                Check(wall.Layers[1].Material=="Synthetic finish");
+                Near(originalCase.Wall.Resistance,withLayers.Wall.Resistance,0);
+                Check(Facade(Import(declarations.Replace("#502,-3","#502,-2"))).DeclaredUWM2K==null);
+            }
+            finally{folder.Delete(true);}
+        });
+        test("BIM-15 Rotated mapped space and closed faceted body preserve floor area and apertures",()=>{
+            var folder=Directory.CreateTempSubdirectory("loopforge-instances-");
+            try
+            {
+                string file=Path.Combine(folder.FullName,"case.ifc");
+                string original=File.ReadAllText(fixture);
+                FloorBuilding Import(string geometry)
+                {
+                    File.WriteAllText(file,original.Replace("#29=IFCPRODUCTDEFINITIONSHAPE($,$,(#28));",
+                        geometry+"\n#29=IFCPRODUCTDEFINITIONSHAPE($,$,(#909));"));
+                    return IfcBuildingImport.Read(file);
+                }
+                // Rotate 180 degrees about the local origin, then offset by the two side lengths.
+                const string mapped="""
+                    #901=IFCDIRECTION((-1.,0.,0.));
+                    #902=IFCDIRECTION((0.,-1.,0.));
+                    #903=IFCCARTESIANPOINT((4000.,3000.,0.));
+                    #904=IFCCARTESIANTRANSFORMATIONOPERATOR3D(#901,#902,#903,1.,#7);
+                    #905=IFCREPRESENTATIONMAP(#2,#28);
+                    #906=IFCMAPPEDITEM(#905,#904);
+                    #909=IFCSHAPEREPRESENTATION(#3,'Body','MappedRepresentation',(#906));
+                    """;
+                var shell=new System.Text.StringBuilder();
+                string[] corners=["0.,0.","4000.,0.","4000.,3000.","0.,3000."];
+                for(int i=0;i<8;i++)shell.AppendLine($"#{801+i}=IFCCARTESIANPOINT(({corners[i%4]},{(i<4?0:2700)}.));");
+                string[] faces=["1,4,3,2","5,6,7,8","1,2,6,5","2,3,7,6","3,4,8,7","4,1,5,8"];
+                for(int i=0;i<faces.Length;i++)
+                {
+                    shell.AppendLine($"#{811+i}=IFCPOLYLOOP((#80{faces[i].Replace(",",",#80")}));");
+                    shell.AppendLine($"#{821+i}=IFCFACEOUTERBOUND(#{811+i},.T.);");
+                    shell.AppendLine($"#{831+i}=IFCFACE((#{821+i}));");
+                }
+                shell.AppendLine("#841=IFCCLOSEDSHELL((#831,#832,#833,#834,#835,#836));");
+                shell.AppendLine("#842=IFCFACETEDBREP(#841);");
+                shell.AppendLine("#909=IFCSHAPEREPRESENTATION(#3,'Body','Brep',(#842));");
+                var brep=shell.ToString();
+                foreach(string shape in new[]{mapped,brep})
+                {
+                    var p=Import(shape);
+                    Near(p.Rooms[0].FloorAreaM2,12,1e-8);
+                    Near(p.Rooms[0].HeightM,2.7,1e-8);
+                    Near(p.IfcSource!.OffsetM.X,7,1e-8);
+                    Near(p.IfcSource.OffsetM.Y,-27.2,1e-8);
+                    Check(p.Plan!.Openings.Length==2 && p.Plan.Walls.Length==7);
+                }
+                Invalid(()=>Import(mapped.Replace("#903,1.","#903,2.")),"Maßstab");
+                Invalid(()=>Import(mapped.Replace("#2,#28","#2,#909")),"Zyklische");
+                Invalid(()=>Import(brep.Replace(",#836","")),"Prisma");
+                Invalid(()=>Import(brep.Replace("#811,.T.","#811,.F.")),"Prisma");
+                Invalid(()=>Import(brep.Replace("4000.,0.,2700.","4000.,0.,2650.")),"Prisma");
+            }
+            finally{folder.Delete(true);}
+        });
         test("BIM-14 CLI preserves identity, rejects invalid solids, overlapping rooms and missing units",()=>{
             var folder=Directory.CreateTempSubdirectory("loopforge-ifc-");
             try
@@ -100,6 +195,7 @@ internal static partial class Program
                     File.WriteAllText(file,original.Replace(from,to));
                     Invalid(()=>IfcBuildingImport.Read(file),reason);
                 }
+                Bad("#13=IFCLOCALPLACEMENT","#300=IFCBUILDING('0000000000000000000300',$,'Second',$,$,#11,$,$,.ELEMENT.,$,$,$);\n#13=IFCLOCALPLACEMENT","Mehrere Gebäude");
                 Bad("IFCUNITASSIGNMENT((#4))","IFCUNITASSIGNMENT(())","Längeneinheit");
                 Bad("0000000000000000000040","0000000000000000000030","GlobalId");
                 Bad("5,6,1)))","5,6,2)))","Geschlossen");

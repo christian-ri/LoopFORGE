@@ -6,7 +6,14 @@ namespace LoopForge.Core;
 // Immutable capture, separate from the editable room contours and assumed construction inputs.
 // Positions use the same local XY frame as the plan, with heights relative to the selected datum.
 public record IfcElement(string GlobalId,string Kind,string Name,string? StoreyId,string? HostId,
-    string[] SpaceIds,Point[] Footprint,double? BaseM,double? HeightM,string? ThermalDeclaration);
+    string[] SpaceIds,Point[] Footprint,double? BaseM,double? HeightM,string? ThermalDeclaration)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? DeclaredUWM2K {get;init;}
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public IfcLayerEvidence[]? Layers {get;init;}
+}
+public record IfcLayerEvidence(string? Material,double ThicknessM);
 public record IfcLink(string GlobalId,string Level,string Target);
 public record IfcSnapshot(string ProjectId,string Revision,string Schema,double MetresPerUnit,Point OffsetM,
     double DatumM,IfcElement[] Elements,IfcLink[] Links,string[] Warnings);

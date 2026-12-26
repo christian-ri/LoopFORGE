@@ -40,6 +40,8 @@ public static partial class Ifc
         var relevant=items.OfType<IIfcProduct>().Where(p=>p is IIfcSpace or IIfcBuildingStorey or
             IIfcWall or IIfcWindow or IIfcDoor or IIfcSlab or IIfcRoof or IIfcOpeningElement).Take(10001).ToArray();
         if(!relevant.Any(p=>p is IIfcSpace))throw new IfcWithoutSpacesException();
+        if(items.OfType<IIfcBuilding>().Skip(1).Any())
+            throw new InvalidDataException("Mehrere Gebäude in einer Datei. Jedes Gebäude separat als IFC exportieren.");
         if(relevant.Length>10000)throw new InvalidDataException("Mehr als 10.000 IFC-Objekte.");
         static string Id(IIfcRoot p)=>p.GlobalId.ToString();
         var ids=relevant.Select(Id).Append(Id(projects[0])).ToArray();
@@ -79,8 +81,11 @@ public static partial class Ifc
         var properties=items.OfType<IIfcRelDefinesByProperties>().Where(r=>r.RelatingPropertyDefinition is IIfcPropertySet)
             .SelectMany(r=>((IIfcPropertySet)r.RelatingPropertyDefinition).HasProperties.OfType<IIfcPropertySingleValue>()
                 .Where(v=>v.Name.ToString()=="ThermalTransmittance" && v.NominalValue!=null)
-                .SelectMany(v=>r.RelatedObjects.Select(o=>(o.EntityLabel,Value:Convert.ToString(v.NominalValue.Value,System.Globalization.CultureInfo.InvariantCulture)))))
+                .SelectMany(v=>r.RelatedObjects.Select(o=>(o.EntityLabel,Value:v))))
             .ToLookup(pair=>pair.EntityLabel,pair=>pair.Value);
+        var defaults=projects[0].UnitsInContext!.Units.OfType<IIfcDerivedUnit>()
+            .Where(u=>u.UnitType==IfcDerivedUnitEnum.THERMALTRANSMITTANCEUNIT).ToArray();
+        var layers=Layers(model,unit,notes);
         var objects=new List<IfcElement>();
         foreach(var p in relevant.OrderBy(Id,StringComparer.Ordinal))
         {
@@ -119,10 +124,11 @@ public static partial class Ifc
                 IIfcBuildingStorey=>"Storey",IIfcSpace=>"Space",IIfcWall=>"Wall",IIfcDoor=>"Door",
                 IIfcWindow=>"Window",IIfcSlab=>"Slab",IIfcRoof=>"Roof",_=>"Opening"
             };
-            var raw=properties[p.EntityLabel].Distinct().ToArray();
+            var declarations=properties[p.EntityLabel].DistinctBy(v=>v.EntityLabel).ToArray();
+            var raw=declarations.Select(v=>Convert.ToString(v.NominalValue.Value,System.Globalization.CultureInfo.InvariantCulture)).ToArray();
             objects.Add(new(id,kind,name,level,voids.GetValueOrDefault(p.EntityLabel)??fills.GetValueOrDefault(p.EntityLabel),
                 boundaries[p.EntityLabel].Distinct().Order(StringComparer.Ordinal).ToArray(),loop,z,height,
-                raw.Length==0?null:string.Join(" / ",raw)));
+                raw.Length==0?null:string.Join(" / ",raw)){DeclaredUWM2K=DeclaredU(declarations,defaults),Layers=layers(p)});
         }
         var spaces=objects.Where(o=>o.Kind=="Space").ToArray();
         var used=objects.Where(o=>o.Kind=="Storey" && spaces.Any(s=>s.StoreyId==o.GlobalId)).ToArray();

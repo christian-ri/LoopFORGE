@@ -41,9 +41,12 @@ public static partial class Ifc
         var bodies=reps.Where(rep=>string.Equals(rep.RepresentationIdentifier?.ToString(),"Body",
             StringComparison.OrdinalIgnoreCase)).ToArray();
         if(bodies.Length==0 && reps.Count==1)bodies=[reps[0]];
-        if(bodies.Length!=1 || bodies[0].Items.Count!=1 || bodies[0].Items.First() is not IIfcExtrudedAreaSolid solid)
-            throw new InvalidDataException("Genau ein Extrusionskörper je Objekt erforderlich.");
-        var basis=Placement(item.ObjectPlacement).Place(solid.Position);
+        if(bodies.Length!=1)throw new InvalidDataException("Eindeutige Körperdarstellung erforderlich.");
+        var (shapeItem,local)=Instance(bodies[0],Placement(item.ObjectPlacement));
+        if(shapeItem is IIfcFacetedBrep facets)return Facets(facets,local,unit);
+        if(shapeItem is not IIfcExtrudedAreaSolid solid)
+            throw new InvalidDataException("Extrusion oder geschlossenes Flächenprisma erforderlich.");
+        var basis=local.Place(solid.Position);
         var dir=solid.ExtrudedDirection;
         var vector=new Vertex(dir.X,dir.Y,dir.Z).Unit()*(double)solid.Depth;
         var delta=(basis.Apply(vector)-basis.O)*unit;
