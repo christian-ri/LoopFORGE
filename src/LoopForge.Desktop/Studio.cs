@@ -65,7 +65,6 @@ internal sealed partial class Workspace
 
     internal sealed partial class FloorStudyWindow
     {
-        int hydraulicView;
         Control WithInspector(Control work,Control inspector)
         {
             if(owner.inspectorHidden)return work;
@@ -111,7 +110,7 @@ internal sealed partial class Workspace
                 LoadsView=>LoadWorkspace(),
                 RoomView=>Overview(),
                 GraphView=>HydraulicWorkspace(),
-                OptimizeView=>new ScrollViewer{Content=Stack(12,Note("Die Varianten nutzen dieselbe Geschossgeometrie und dieselben Verlegezonen."),
+                OptimizeView=>new ScrollViewer{Content=Stack(12,BalanceSchedule(),Note("Die Varianten nutzen dieselbe Geschossgeometrie und dieselben Verlegezonen."),
                     StudioAction("Varianten vergleichen",()=>_=Try(CompareCircuits),true),RoomOverview())},
                 ReviewView=>new ScrollViewer{Content=Stack(12,Note("Berechnungsumfang und verwendete Annahmen vor der Ausgabe prüfen."),RoomOverview(),
                     !CanExport?Note("Für einen Bericht zuerst Heizlast oder Heizflächen berechnen."):
@@ -151,26 +150,7 @@ internal sealed partial class Workspace
             return new ScrollViewer{Content=GridOf("*,295",overview,Pad(advice))};
         }
 
-        Control HydraulicWorkspace()
-        {
-            Button Mode(string description,int target)=>StudioAction(description,()=>{
-                hydraulicView=target;Rebuild();
-            },hydraulicView==target);
-            var options=Row(Mode("Plan und Schema",0),Mode("Schema",1),Mode("Plan",2));
-            Control content;
-            if(hydraulicView==1)content=Graph();
-            else if(hydraulicView==2)content=GeometryPane();
-            else
-            {
-                var resize=new GridSplitter{Background=B(Line),ResizeDirection=GridResizeDirection.Rows,
-                    HorizontalAlignment=HorizontalAlignment.Stretch,Height=5};
-                var split=Vertical("*,5,205",GeometryPane(),resize,Graph());
-                split.RowDefinitions[0].MinHeight=180;split.RowDefinitions[2].MinHeight=110;
-                content=split;
-            }
-            return Vertical("Auto,*",options,WithInspector(content,Details()));
-
-        }
+        Control HydraulicWorkspace() => WithInspector(new ScrollViewer{Content=BalanceSchedule()},Details());
 
         async Task EditCircuitBoundary()
         {

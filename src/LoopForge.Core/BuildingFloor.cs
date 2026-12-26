@@ -100,6 +100,8 @@ public record FloorBuilding(int SchemaVersion, string Name, string Origin, Floor
     public bool ReviewedModelAssumptions { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public DistributionProfile? Distribution { get; init; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public StoreyLead[]? DistributionLeads {get;init;}
 }
 public record RoomLoss(double WallW, double OpeningsW, double RoofW, double GroundW, double AdjacentW, double AirW)
 {
@@ -168,9 +170,15 @@ public record BuildingFloorResult(FloorBuilding Input, RoomFloor[] Rooms, Networ
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? StoreyId { get; init; }
     public bool DesignAttempted { get; init; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public DistributionResult? DistributionStudy {get;init;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public string? DistributionIssue {get;init;}
     public string CalculationState => !DesignAttempted ? "LoadOnly" :
         Rooms.Any(r=>r.UnroutedM2>0 || r.Runs.Any(c=>!c.CorridorRouted)) ? "PartialRouting" :
-        Rooms.Any(r=>r.Runs.Length>0) && Hydraulics==null ? "HydraulicsPending" :
+        Rooms.Any(r=>r.Runs.Length>0 || r.RadiatorTargetW>0) && DistributionStudy==null ? "HydraulicsPending" :
+        DistributionStudy is {} study && (study.Heat.Status!=Status.FEASIBLE || study.Balance.Status!=Status.FEASIBLE)
+            ? "HydraulicsReview" :
         Rooms.Any(r=>r.DeficitW>0) ? "UnderCapacity" : "Calculated";
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public CircuitDownwardBoundary? DownwardBoundary { get; init; }
@@ -402,7 +410,7 @@ public static class BuildingFloor
         if (NeedsEnvelope(building))
             throw new InvalidDataException("Für diesen Gebäudeaufbau fehlen überprüfte thermische Hüllflächen. Die Heizlastberechnung ist für diese Geometrie noch gesperrt.");
         if(route) RequireRouteGeometry(building);
-        return CalculatePlan(building,route,boundary:building.Layout?.Levels.Single().CircuitBoundary);
+        return BuildingDistribution.Evaluate(CalculatePlan(building,route,boundary:building.Layout?.Levels.Single().CircuitBoundary));
     }
 
     static void RequireRouteGeometry(FloorBuilding plan)
@@ -420,7 +428,7 @@ public static class BuildingFloor
         var level=loads.Input.Layout?.Levels.Single(l=>l.Id==id);
         var boundary=level?.CircuitBoundary;
         bool lowest=loads.Storeys.All(other=>other.BaseM>=scoped.BaseM);
-        if(boundary==null && (!lowest || scoped.BaseM>0))
+        if(boundary==null && (!lowest || scoped.BaseM>0) && plan.Rooms.Any(r=>r.Heating is not {FloorShare:0}))
             throw new InvalidDataException($"Für „{scoped.Name}“ fehlen Temperatur und Wärmewiderstand unter der Heizfläche. „Einbaubedingungen“ öffnen und die belegten Werte erfassen.");
         RequireRouteGeometry(plan);
         plan=plan with {CircuitObjective=objective??loads.Input.CircuitObjective};
@@ -435,7 +443,7 @@ public static class BuildingFloor
         var study=CalculatePlan(plan,true,losses,boundary,incoming);
         var warnings=scoped.Study.Rooms.ToDictionary(r=>r.Input.Id,r=>r.EnvelopeWarning);
         study=study with { Rooms=study.Rooms.Select(r=>r with {EnvelopeWarning=warnings[r.Input.Id]}).ToArray() };
-        return study with {StoreyId=id,DownwardBoundary=boundary};
+        return BuildingDistribution.Evaluate(study with {StoreyId=id,DownwardBoundary=boundary});
     }
 
     public static BuildingFloorResult Preview(FloorBuilding level)
@@ -528,29 +536,18 @@ public static class BuildingFloor
             rooms.Add(room.Heating==null?result:result with {HeatingResult=RoomHeatingDesign.Evaluate(building,result)});
         }
         rooms=building.Rooms.Select(r=>rooms.Single(item=>item.Input.Id==r.Id)).ToList();
-        var loops = rooms.SelectMany(r => r.Runs).ToArray();
-        if (loops.Length == 0 || loops.Length > 60) return new(building,[..rooms],null,null) { DesignAttempted=route };
-        var network = Compile(building,loops);
-        return new(building,[..rooms],network,NetworkSolver.Solve(network)) { DesignAttempted=true };
+        return new(building,[..rooms],null,null) { DesignAttempted=route };
     }
 
-    static Network Compile(FloorBuilding b, FloorRun[] loops)
+    // HYD-003/005. Preserve the same bore, roughness and bend counts as the panel pressure check.
+    internal static Pipe BranchPipe(FloorRun run,string suffix,string from,string to,double length)
     {
-        // Ideal reference pump. Kv values reproduce nominal circuit flows with a common reference differential.
-        double head = loops.Max(l => l.PipeDropPa) + 3000;
-        var nodes = new List<Node> { new("return",0), new("supply",0) };
-        var links = new List<Link> { new Pump("pump","return","supply",head,0) };
-        foreach (var loop in loops)
-        {
-            var id = loop.Id;
-            string a = id + "-a", p = id + "-b", q = id + "-c";
-            nodes.AddRange([new(a,0),new(p,0),new(q,0)]);
-            double kv = loop.DesignFlowM3S * 3600 * Math.Sqrt(100000 * (b.Fluid.DensityKgM3/1000) / (head-loop.PipeDropPa));
-            links.Add(new Valve(id+"-valve","supply",a,"Ideal",[new("Ideal",kv)]));
-            links.Add(new Pipe(id+"-in",a,p,LeadLength(loop.Supply,b.LeadDepthM),PipeBore,Roughness,LeadMinor(loop.Supply,loop.CorridorRouted)));
-            links.Add(new Pipe(id+"-coil",p,q,loop.Coil.LengthM,PipeBore,Roughness,BendLoss*loop.Coil.Segments.Count(s=>s.RadiusM>0)));
-            links.Add(new Pipe(id+"-out",q,"return",LeadLength(loop.Return,b.LeadDepthM),PipeBore,Roughness,LeadMinor(loop.Return,loop.CorridorRouted)));
-        }
-        return new(1,b.Name,b.Origin,b.Fluid,"return",[..nodes],[..links]);
+        double local=suffix switch {
+            "-in"=>LeadMinor(run.Supply,run.CorridorRouted),
+            "-out"=>LeadMinor(run.Return,run.CorridorRouted),
+            "-coil"=>BendLoss*run.Coil.Segments.Count(s=>s.RadiusM>0),
+            _=>throw new ArgumentException("Unknown circuit segment.",nameof(suffix))
+        };
+        return new(run.Id+suffix,from,to,length,PipeBore,Roughness,local);
     }
 }

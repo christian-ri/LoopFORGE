@@ -2,6 +2,27 @@
   "schemaVersion": 1,
   "name": "Bungalow · Fußbodenheizung",
   "origin": "Manuell vektorisierter Maßplan · 13,662 × 10,026 m. Nutzungen und Bauteilwerte teils angenommen.",
+  "distribution": {
+    "evidence": "Synthetic HYD-09 benchmark only. No product or site settings.",
+    "shutoffPa": 16000,
+    "pumpCurvePaS2M6": 10000000000,
+    "sourceResistancePaS2M6": 10000000000,
+    "capacityW": 2000,
+    "tolerance": 0.1,
+    "feedBoreM": 0.02,
+    "feedRoughnessM": 0,
+    "feedLocalK": 0,
+    "headerLocalK": 0,
+    "floorPortResistancePaS2M6": 10000000000,
+    "radiatorSettings": [],
+    "floorSettings": [
+      { "name": "B", "kvM3H": 0.18 },
+      { "name": "A", "kvM3H": 0.09 }
+    ]
+  },
+  "distributionLeads": [
+    { "storeyId": "EG", "id": "FBH", "supplyM": 2, "returnM": 2 }
+  ],
   "layout": {
     "levels": [
       {

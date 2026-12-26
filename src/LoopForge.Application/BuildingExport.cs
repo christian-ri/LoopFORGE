@@ -185,12 +185,28 @@ public static partial class BuildingExport
         }
         html.Append("</tbody></table></div><h2>Grundriss</h2>").Append(PlanSvg(s,drawing));
         html.Append("<p><small>Rot und Orange markieren Heizleitungen und Zuleitungen. Blaue Linien sind Rückleitungen. Biegeradien der Anbindungen, vertikale Lage und Verteileranschlüsse prüfen.</small></p>");
-        if(s.Hydraulics is {} solved)
+        if(s.DistributionStudy is {} study)
         {
-            html.Append($"<h2>Hydraulischer Graph</h2><p>Idealer Verteiler · {(-solved.Links.Single(l=>l.Id=="pump").DropPa/1000):N2} kPa Differenzdruck. " +
+            var solved=study.Balance.Result;
+            html.Append($"<h2>Zweirohrnetz</h2><p>{Escape(study.Network.Origin)} · {(-solved.Links.Single(l=>l.Id=="pump").DropPa/1000):N2} kPa Differenzdruck. " +
                 "<a href='hydraulics.graphml'>GraphML</a> · <a href='hydraulics.json'>Netzdaten</a></p>");
-            html.Append("<div class='frame graph'>").Append(GraphSvg(s,solved)).Append("</div>");
+            html.Append($"<p>{Escape(BuildingCalculation.DistributionLabel(study))} · {study.Balance.Candidates} Varianten · "+
+                $"max. Abweichung {study.Balance.Baseline?.MaxRelativeError.ToString("P2")??"–"} → {solved.MaxRelativeError:P2}. "+
+                "Vorgegebene Wärmeentnahme · keine Messung oder Freigabe.</p>");
+            foreach(var warning in study.Heat.Diagnostics)
+                html.Append($"<p>{Escape(BuildingCalculation.HeatWarning(warning,study))}</p>");
+            html.Append("<table><tr><th>Strang</th><th>Soll l/h</th><th>Vorher l/h</th><th>Nachher l/h</th><th>Ventil</th><th>Δp Ventil</th></tr>");
+            foreach(var branch in TwoPipe.Branches(s))
+            {
+                var load=solved.Links.Single(x=>x.Id==branch.Id+"-load");
+                var valve=solved.Links.Single(x=>x.Id==branch.Id+"-valve");
+                var before=study.Balance.Baseline?.Links.Single(x=>x.Id==load.Id);
+                html.Append($"<tr><td>{Escape(branch.Id)}</td><td>{load.TargetM3S*3600000:N1}</td><td>{(before?.FlowM3S*3600000)?.ToString("N1")??"–"}</td>"+
+                    $"<td>{load.FlowM3S*3600000:N1}</td><td>{Escape(valve.Setting!)}</td><td>{valve.DropPa/1000:N2} kPa</td></tr>");
+            }
+            html.Append("</table>");
         }
+        else if(s.DistributionIssue is {} issue)html.Append($"<p>Hydraulik offen · {Escape(issue)}</p>");
         html.Append("<h2>Raumdetails</h2>");
         foreach(var r in s.Rooms)
         {
@@ -252,33 +268,5 @@ public static partial class BuildingExport
         foreach(var a in new[]{b.Wall,b.Roof,b.Ground})
             html.Append($"<p>{Escape(a.Name)} · R {a.Resistance:N3} m²K/W · U {1/a.Resistance:N3} W/(m²K) · {Escape(string.Join(", ",a.Layers.Select(l=>$"{l.Name} {l.ThicknessM*100:N1} cm")))}.</p>");
         return html.ToString();
-    }
-
-    static string GraphSvg(BuildingFloorResult study, Solution solved)
-    {
-        var loops=study.Rooms.SelectMany(r=>r.Runs).ToArray();
-        int height=84+loops.Length*30;
-        var svg=new StringBuilder($"<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 760 {height}' role='img' aria-label='Verteiler und parallele Kreise'>");
-        svg.Append("<g fill='#163549' font-family='system-ui' font-size='13' text-anchor='middle'>");
-        void Text(int x,int y,string text) => svg.Append($"<text x='{x}' y='{y}'>{Escape(text)}</text>");
-        void Line(int ax,int ay,int bx,int by,string color)=>svg.Append($"<path d='M{ax} {ay}L{bx} {by}' stroke='{color}' stroke-width='2'/>");
-        Text(62,23,"Vorlauf");Text(696,23,"Rücklauf");
-        int bottom=height-18;
-        Line(62,34,62,bottom,"#B74C28");Line(696,34,696,bottom,"#226C9D");
-        int y=54;
-        foreach (var loop in loops)
-        {
-            Line(62,y,696,y,"#6B889A");
-            var f=solved.Links.Single(q=>q.Id==loop.Id+"-coil");
-            svg.Append($"<rect x='245' y='{y-10}' width='260' height='21' rx='4' fill='#F1F6F9' stroke='#6B889A'/>");
-            Text(375,y+5,$"{loop.Id}  →  {f.FlowM3S*3600000:N1} l/h  ·  {loop.PipeDropPa/1000:N2} kPa Rohr");
-            Text(154,y-4,"Ventil / Zuleitung");
-            Text(605,y-4,"Rückleitung");
-            y+=30;
-        }
-        Line(62,bottom,696,bottom,"#6B889A");
-        svg.Append($"<rect x='295' y='{bottom-10}' width='160' height='21' rx='4' fill='#F1F6F9' stroke='#6B889A'/>");
-        Text(375,bottom+5,"← Referenzpumpe");
-        return svg.Append("</g></svg>").ToString();
     }
 }

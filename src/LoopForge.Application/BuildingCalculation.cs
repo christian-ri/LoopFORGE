@@ -9,10 +9,30 @@ public static class BuildingCalculation
         "LoadOnly"=>"Heizlast berechnet",
         "PartialRouting"=>"Verlegung prüfen",
         "HydraulicsPending"=>"Hydraulik offen",
+        "HydraulicsReview"=>"Hydraulik prüfen",
         "UnderCapacity"=>"Unterdeckung",
         "Calculated"=>"Auslegung berechnet",
         _=>"Berechnung prüfen"
     };
+
+    public static string HeatWarning(Diagnostic issue,DistributionResult study)
+    {
+        if(issue.Code=="thermal.receiver")return $"{issue.Component} · Rücklauf erreicht oder unterschreitet die Temperatur des Wärmeempfängers.";
+        if(issue.Code=="source.capacity" && study.Network.Links.OfType<Source>().Single() is {} source &&
+            study.Heat.Links.SingleOrDefault(x=>x.Id==source.Id) is {} supply)
+            return $"Erzeuger · {supply.HeatAddedW:N0} W benötigt, {source.CapacityW:N0} W verfügbar. Vorlauf nicht gesichert.";
+        return $"Wärmebilanz prüfen · {issue.Component} · {issue.Code}";
+    }
+
+    public static string DistributionLabel(DistributionResult study)
+    {
+        string mode=study.Exhaustive?"Vollständige Suche":"Lokale Suche · kein Optimalitätsnachweis";
+        string balance=study.Balance.Status==Status.FEASIBLE?"Flussziele erreicht":"Flussziele verfehlt";
+        string heat=study.Heat.Status==Status.FEASIBLE?"Energiebilanz geschlossen":
+            study.Heat.Diagnostics.Any(i=>i.Code=="source.capacity")?"Erzeugerleistung prüfen":
+            study.Heat.Diagnostics.Any(i=>i.Code=="thermal.receiver")?"Rücklauf zu kalt":"Wärmebilanz prüfen";
+        return $"{balance} · {heat} · {mode}";
+    }
 
     public static BuildingHeatLoadResult Calculate(FloorBuilding project) =>
         BuildingHeatLoad.CalculateChecked(project);
