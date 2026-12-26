@@ -112,9 +112,9 @@ internal sealed partial class Workspace
                 GraphView=>HydraulicWorkspace(),
                 OptimizeView=>new ScrollViewer{Content=Stack(12,BalanceSchedule(),Note("Die Varianten nutzen dieselbe Geschossgeometrie und dieselben Verlegezonen."),
                     StudioAction("Varianten vergleichen",()=>_=Try(CompareCircuits),true),RoomOverview())},
-                ReviewView=>new ScrollViewer{Content=Stack(12,Note("Berechnungsumfang und verwendete Annahmen vor der Ausgabe prüfen."),RoomOverview(),
+                ReviewView=>new ScrollViewer{Content=Stack(12,EvidencePanel(),
                     !CanExport?Note("Für einen Bericht zuerst Heizlast oder Heizflächen berechnen."):
-                        StudioAction(routed?"Geschossauslegung exportieren":"Heizlastbericht exportieren",()=>_=Try(ExportStudy),true))},
+                        StudioAction(routed?"Geschossauslegung exportieren":"Heizlastbericht exportieren",()=>_=Try(ExportStudy),true),RoomOverview())},
                 _=>Dashboard()
             };
             var context=Row(T(CalculationLabel,12,calculationError!=null?"#A63D20":Muted,true),T(ActiveLevel.Name,13,Muted));

@@ -13,6 +13,8 @@ public record Project(Network Network, bool Balance, DesignInput? Catalog = null
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Schematic? Layout { get; init; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public EvidenceMark[]? Evidence {get;init;}
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string[]? StartingValues { get; init; }
 }

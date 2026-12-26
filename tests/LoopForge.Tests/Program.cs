@@ -8,7 +8,7 @@ using EntryPoint = LoopForge.Application.Engine;
 
 namespace LoopForge.Tests;
 
-internal static class Program
+internal static partial class Program
 {
     private static string Fixture(string name) => Path.Combine(AppContext.BaseDirectory, $"{name}.json");
     private static T Read<T>(string name) where T : class => EntryPoint.Parse<T>(File.ReadAllBytes(Fixture(name)));
@@ -35,6 +35,7 @@ internal static class Program
             catch (Exception e) { failures++; Console.Error.WriteLine($"FAIL {name}: {e}"); }
         }
 
+        EvidenceCases(Test);
         var two = Read<Network>("two-pipe");
         var one = Read<Network>("one-pipe");
         // Existing UFH-10 synthetic characteristic. Ideal black enclosure for UFH-006.

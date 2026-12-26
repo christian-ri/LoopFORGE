@@ -121,6 +121,7 @@ public static partial class BuildingExport
                 Engine.WriteNew(PathFor("hydraulics.graphml"),new XElement(ns+"graphml",content).ToString());
             }
             Engine.WriteNew(PathFor("report.html"),Report(study,drawing));
+            ProcedureB.Write(staging,project??study.Input,study);
             LocalFiles.PublishDirectory(staging,destination);
         }
         finally
@@ -172,6 +173,7 @@ public static partial class BuildingExport
             @media print {body{margin:0}tr,svg{break-inside:avoid}}
             </style>
             """);
+        html.Append("<nav><a href='verfahren-b.html'>Verfahren B · Entwurf</a> · <a href='evidence.json'>Eingabebelege</a></nav>");
         html.Append($"<h1>{Escape(s.Input.Name)}</h1><p>{Escape(s.Input.Origin)}</p><p><strong>Vorplanung mit Annahmen.</strong> " +
             "Heizlast als stationäre Abschätzung, sofern keine externe Auslegungsheizlast vorliegt. " +
             (s.Input.Plan?.Zones.Any(z=>z.Kind==FloorZoneKind.Corridor)==true
