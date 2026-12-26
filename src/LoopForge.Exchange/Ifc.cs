@@ -8,7 +8,7 @@ using Xbim.IO;
 
 namespace LoopForge.Exchange;
 
-public static class Ifc
+public static partial class Ifc
 {
     private readonly record struct Frame(Vertex O, Vertex X, Vertex Y, Vertex Z)
     {

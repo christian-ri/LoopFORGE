@@ -37,6 +37,7 @@ public static class PlanningGuide
         if(input.Site==null)return new(input,level,null,null,PlanningStage.Building,"Standort und Auslegungstemperatur ergänzen.");
         var empty=layout.Levels.FirstOrDefault(l=>layout.Project(input,l.Id).Rooms.Length==0);
         if(empty!=null)return new(input,level,null,null,PlanningStage.Rooms,empty.Name+" · Räume im Grundriss erfassen.");
+        if(!IfcReview.Current(input))return new(input,level,null,null,PlanningStage.Building,IfcReview.Message);
         if(input.EnvelopeSource!=null && !input.ReviewedModelAssumptions && input.Rooms.Any(r=>r.ExternalLoad==null))
             return new(input,level,null,null,PlanningStage.Building,"Revit-Hülle und Randbedingungen unter Standort & Klima prüfen.");
         BuildingHeatLoadResult loads;

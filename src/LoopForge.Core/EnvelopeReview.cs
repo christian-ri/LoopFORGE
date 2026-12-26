@@ -25,9 +25,20 @@ public static class EnvelopeReview
             foreach (var (a,b) in loops.SelectMany(RoomContour.Edges))
                 edges.Add(new(room.Id,null,a,b));
         }
+        // One thermal wall can border two distinct, parallel IFC clear faces.
+        static IEnumerable<Segment> Faces(PlanWall w)
+        {
+            if(w.FaceOffsetM==null)yield return new(w.RoomId,w.AdjacentId,w.Start,w.End);
+            else
+            {
+                var a=w.Face(1);var b=w.Face(-1);
+                yield return new(w.RoomId,null,a.Start,a.End);
+                yield return new(w.AdjacentId!,null,b.Start,b.End);
+            }
+        }
         var walls = plan.Plan is {} typed
             ? typed.Walls.Where(w=>w.Form!=WallForm.Partition)
-                .Select(w=>new Segment(w.RoomId,w.AdjacentId,w.Start,w.End)).ToArray()
+                .SelectMany(Faces).ToArray()
             : plan.Rooms.SelectMany(r=>r.Exterior.Select(f=>new Segment(r.Id,null,f.Start,f.End))).ToArray();
         var segments = edges.Concat(walls).ToArray();
         var points = segments.SelectMany(s=>new[]{s.A,s.B}).Distinct().ToArray();

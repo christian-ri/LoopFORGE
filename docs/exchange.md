@@ -1,5 +1,7 @@
 # Geometry and model exchange
 
+For an editable building from IFC spaces, use [IFC building import](ifc-buildings.md). The following section covers the independent drawing workflow.
+
 Open a drawing in **IFC & DXF**, or use [the CLI](delivery.md#reproduce-the-additional-studies). Geometry is stored as XYZ metres. The desktop displays a top projection. Review the warnings and elevations. Interchange is intentionally limited to the following subset.
 
 | Path | Supported | Review boundary |

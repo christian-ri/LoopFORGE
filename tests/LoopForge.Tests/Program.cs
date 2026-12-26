@@ -38,6 +38,7 @@ internal static partial class Program
         EvidenceCases(Test);
         TemperatureCases(Test);
         GuideCases(Test);
+        IfcCases(Test);
         var two = Read<Network>("two-pipe");
         var one = Read<Network>("one-pipe");
         // Existing UFH-10 synthetic characteristic. Ideal black enclosure for UFH-006.

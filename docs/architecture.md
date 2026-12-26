@@ -29,6 +29,8 @@ Import coordinates, thermal boundary surfaces and hydraulic geometry have differ
 
 The geometry core can split gross walls across a sloping terrain line. The multi-storey preview preserves geometry but the calculation entry point blocks incomplete thermal envelopes. A future surface model must supply actual adjacency and openings before handing loads to the existing emission and hydraulic modules. See [building geometry](building-geometry.md).
 
+[IFC building import](ifc-buildings.md) is a separate, explicit conversion. Exchange captures a source inventory before closing xBIM. Application maps it to editable storeys and contours. Core checks the envelope review against the working revision before calculating loads. The initial source links remain independent of Revit synchronization and subsequent edits.
+
 ## Related graphs
 
 | Representation | Scope in the preview | Mapping and invariant |

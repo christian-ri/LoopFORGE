@@ -107,6 +107,7 @@ internal sealed partial class Workspace
         Control Settings()
         {
             var b=Stack(14);
+            if(project.IfcSource is {} ifc)b.Children.Add(IfcPanel(ifc));
             if(model.EnvelopeSource is {} source && levelId==BuildingLayout.GroundId)
             {
                 var areas=ModelEnvelopeAnalysis.Analyze(model);

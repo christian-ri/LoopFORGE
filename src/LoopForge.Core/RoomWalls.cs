@@ -25,13 +25,30 @@ public static class RoomWalls
         // Keep legacy room boundaries in the cuts so the exposed end of an edge can be split accurately.
         var points=contours.SelectMany(e=>new[]{e.Edge.A,e.Edge.B})
             .Concat(legacy.SelectMany(r=>r.Outline.SelectMany(RoomContour.Rectangle)))
-            .Concat(prior.Values.SelectMany(e=>new[]{e.A,e.B})).Distinct().ToArray();
+            .Concat(prior.Values.SelectMany(e=>new[]{e.A,e.B}))
+            .Concat(plan.Walls.Where(w=>w.FaceOffsetM!=null)
+                .SelectMany(w=>new[]{w.Face(1),w.Face(-1)}).SelectMany(e=>new[]{e.Start,e.End}))
+            .Distinct().ToArray();
         IEnumerable<Edge> Split(Edge edge)
         {
             var cuts=points.Where(edge.Contains).OrderBy(p=>BuildingGeometry.Distance(edge.A,p)).ToArray();
             return cuts.Zip(cuts.Skip(1),Edge.Sorted);
         }
         var segments=contours.SelectMany(c=>Split(c.Edge)).Distinct().Where(e=>e.Length>1e-8).ToArray();
+        // Preserve the single thermal wall while sketching elsewhere on an imported level.
+        foreach(var paired in plan.Walls.Where(w=>w.FaceOffsetM!=null))
+        {
+            foreach(int side in new[]{1,-1})
+            {
+                var face=paired.Face(side);
+                var edge=Edge.Sorted(face.Start,face.End);
+                var owner=side==1?paired.RoomId:paired.AdjacentId;
+                var match=segments.Where(e=>e.Covers(edge) && edge.Covers(e) &&
+                    contours.Any(c=>c.Room==owner && c.Edge.Covers(e))).ToArray();
+                if(match.Length!=1)throw new InvalidDataException("IFC-Innenwand zuerst prüfen. Die Änderung verschiebt oder teilt ihre Raumkante.");
+                segments=segments.Except(match).ToArray();
+            }
+        }
         var sourceMap=new Dictionary<string,List<PlanWall>>(StringComparer.Ordinal);
         var walls=new List<PlanWall>();
         foreach(var edge in segments)
@@ -113,6 +130,8 @@ public static class RoomWalls
             BuildingGeometry.Distance(old.Start,p)/length;
         return new(Z(edge.A),Z(edge.B));
     }
+
+    public static string SegmentId(Point a,Point b)=>Key(Edge.Sorted(a,b));
 
     static string Key(Edge e)
     {

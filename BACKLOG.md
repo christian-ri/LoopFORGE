@@ -16,6 +16,8 @@
 - [ ] **GEN-01 · Plant acceptance.** Validate supplier control maps and actual equipment in the licensed host. Common multi-storey plant, changed downward coupling and annual performance remain outside the design-point comparison.
 - [x] **UX-07 · Guided building workflow.** Five steps, shared load and design results, automatic updates, quick room and emitter edits, direct expert navigation and draft exports. [Workflow and acceptance](docs/guided-planning.md).
 - [ ] **UX-06/07 · Native acceptance.** Run the guide on Windows and inside Revit 2027. Compare with Desktop using the same snapshot and exercise stale geometry, zone and file guards.
+- [x] **BIM-14 · Standalone IFC building import.** Convert supported spaces and elements to a reviewed working copy, with storey and element identities, clear-face pairing, opening placement and an explicit review gate. [Geometry and limits](docs/ifc-buildings.md).
+- [ ] **BIM-15 · IFC interoperability.** Validate exports from independent authoring tools, qualify thermal property units and layered construction sets, extend mapped and non-prismatic geometry and verify complex roof and slab boundaries.
 
 Review of 28c3b36 · 2026-12-17. The first German workflow starts with Revit 2027 rooms or a standalone building. A planner reviews missing inputs, traces each room load, sizes floor heating and radiators, checks coverage and hydraulics, then exports one reproducible revision. The standalone app must support the same workflow without Revit. [Working state](DEVELOPMENT_STATE.md) · [Calculation methods](docs/engineering/building-calculation.md)
 

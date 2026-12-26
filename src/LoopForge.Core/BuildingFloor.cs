@@ -37,6 +37,14 @@ public record FloorRoom(string Id, string Name, PlanBox[] Outline, PlanBox[] Hea
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public RoomLoadInputs? LoadInputs { get; init; }
+
+    // Shared sketch assumptions. These fields are never supplied as measured IFC data.
+    public static FloorRoom Sketch(string id,string name,Point[] loop,double heightM,bool linked)
+    {
+        var panels=RoomContour.Panels(loop);
+        return new(id,name,panels,panels,[],20,heightM,.5,"Fliese",.015,29,loop[0])
+            {InheritStoreyHeight=linked,Contour=loop};
+    }
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public string? RoomTypeId {get;init;}
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -98,6 +106,10 @@ public record FloorBuilding(int SchemaVersion, string Name, string Origin, Floor
     public BuildingLayout? Layout { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? SourceDocument { get; init; }
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public IfcSnapshot? IfcSource {get;init;}
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public string? IfcReviewRevision {get;init;}
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public ModelEnvelope? EnvelopeSource { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -411,6 +423,7 @@ public static class BuildingFloor
     public static BuildingFloorResult Calculate(FloorBuilding building,bool route = true)
     {
         building.Layout?.Validate();
+        if(!IfcReview.Current(building))throw new InvalidDataException(IfcReview.Message);
         if (NeedsEnvelope(building))
             throw new InvalidDataException("Für diesen Gebäudeaufbau fehlen überprüfte thermische Hüllflächen. Die Heizlastberechnung ist für diese Geometrie noch gesperrt.");
         if(route) RequireRouteGeometry(building);
@@ -452,7 +465,7 @@ public static class BuildingFloor
 
     public static BuildingFloorResult Preview(FloorBuilding level)
     {
-        if (NeedsEnvelope(level))
+        if (level.IfcSource!=null || NeedsEnvelope(level))
         {
             Check(level);
             var rooms=level.Rooms.Select(r=>new RoomFloor(r,new(0,0,0,0,0,0),[],0)).ToArray();

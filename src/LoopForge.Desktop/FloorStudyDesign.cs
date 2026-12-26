@@ -171,6 +171,7 @@ internal sealed partial class Workspace
             var rows=Stack(8,T("Wandtypen",15,Ink,true));
             foreach(var type in plan.WallTypes)
             {
+                if(type.SourceDepthM is double depth)rows.Children.Add(Note($"IFC-Wandbreite {depth*100:N1} cm · Schichten für die Wärmeberechnung separat prüfen."));
                 rows.Children.Add(AssemblyRow($"{type.Id} · {Category(type.Category)}",type.Assembly,assembly=>
                     model with {Plan=plan with {WallTypes=plan.WallTypes.Select(t=>t.Id==type.Id?t with {Assembly=assembly}:t).ToArray()}}));
             }
@@ -344,7 +345,7 @@ internal sealed partial class Workspace
             bool free=partition || existing?.Form==WallForm.Partition;
             bool shared=existing?.AdjacentId!=null;
             var options=plan.WallTypes.Where(t=>t.Category==(shared||free?WallCategory.Interior:WallCategory.Exterior)).ToArray();
-            var types=new ComboBox{ItemsSource=options.Select(t=>$"{t.Assembly.Name} · {t.Assembly.Layers.Sum(l=>l.ThicknessM)*100:N1} cm · {t.Id}").ToArray(),
+            var types=new ComboBox{ItemsSource=options.Select(t=>$"{t.Assembly.Name} · {(t.SourceDepthM??t.Assembly.Layers.Sum(l=>l.ThicknessM))*100:N1} cm · {t.Id}").ToArray(),
                 SelectedIndex=existing==null?0:Array.FindIndex(options,t=>t.Id==existing.TypeId)};
             string id=existing?.Id??NewId("W",plan.Walls.Select(w=>w.Id));
             var control=Stack(10,Note($"{room.Name} · {BuildingGeometry.Distance(a,b):N2} m"),
@@ -363,7 +364,7 @@ internal sealed partial class Workspace
                 WallForm shape=free?WallForm.Partition:shared?(WallForm)form.SelectedIndex:WallForm.Full;
                 var item=new PlanWall(id,picked.Id,room.Id,existing?.AdjacentId,a,b)
                 {
-                    Unheated=existing?.Unheated,Terrain=existing?.Terrain,FromContour=existing?.FromContour??false,Form=shape,
+                    FaceOffsetM=existing?.FaceOffsetM,Unheated=existing?.Unheated,Terrain=existing?.Terrain,FromContour=existing?.FromContour??false,Form=shape,
                     HeightM=heightFields.IsVisible?height():null
                 };
                 activeWall=id;

@@ -78,9 +78,10 @@ internal sealed partial class Workspace
             if(project.EnvelopeSource==null)floorInfo.Children.Add(StudioAction("Geschosse bearbeiten",()=>_=Try(EditLayout)));
             else floorInfo.Children.Add(Note("Geometrie aus Revit · Änderungen im Modell synchronisieren."));
             var envelope=Box(Stack(9,T("Gebäudehülle",17,Ink,true),
-                Note(project.EnvelopeSource!=null && !project.ReviewedModelAssumptions?"Revit-Aufbauten und Randbedingungen prüfen.":
+                Note(!IfcReview.Current(project)?"IFC-Import · Zuordnungen und Annahmen vor der Heizlast prüfen.":
+                    project.EnvelopeSource!=null && !project.ReviewedModelAssumptions?"Revit-Aufbauten und Randbedingungen prüfen.":
                     "Wände, Boden, Decken und Fenster beeinflussen die Wärmeverluste."),
-                StudioAction("Bauteile prüfen",()=>Navigate(InputView))));
+                StudioAction(project.IfcSource==null?"Bauteile prüfen":"IFC-Import prüfen",()=>Navigate(InputView))));
             Control preview=count==0?Stack(14,T("Mit dem Grundriss beginnen",19,Ink,true),
                 Note("Räume auf einer Unterlage nachzeichnen oder die Eckpunkte direkt im Grundriss setzen."),
                 WrapPanelFor(StudioAction("Raum zeichnen",()=>StartDraw("room"),true),

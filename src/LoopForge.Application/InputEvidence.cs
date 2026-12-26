@@ -34,13 +34,14 @@ public static class InputEvidence
     {
         var model=p with {Evidence=null,ProcedureB=p.ProcedureB??new()};
         return Read(JsonSerializer.SerializeToElement(model,Options),p.Evidence,p.EnvelopeSource?.Frame==null?null:
-            "Revit · "+p.SourceDocument+" · "+ModelSync.Revision(p));
+            "Revit · "+p.SourceDocument+" · "+ModelSync.Revision(p),
+            p.IfcSource is {} source?"IFC · "+source.ProjectId+" · "+source.Revision:null);
     }
 
     public static InputFact[] Inspect(Project p)=>Read(JsonSerializer.SerializeToElement(p with {Evidence=null},Options),
         p.Evidence,null);
 
-    static InputFact[] Read(JsonElement root,EvidenceMark[]? marks,string? revit)
+    static InputFact[] Read(JsonElement root,EvidenceMark[]? marks,string? revit,string? ifc=null)
     {
         var index=new Dictionary<string,EvidenceMark>(StringComparer.Ordinal);
         foreach(var m in marks??[])
@@ -54,7 +55,8 @@ public static class InputEvidence
             bool valid=m!=null && value!=null && m.Fingerprint==key && m.RecordedAt!=default &&
                 (m.Status==EvidenceStatus.Assumed || (!string.IsNullOrWhiteSpace(m.Source) &&
                  (m.Status==EvidenceStatus.Sourced || m.Status==EvidenceStatus.Reviewed && !string.IsNullOrWhiteSpace(m.Reviewer))));
-            string? source=path.StartsWith("/envelopeSource/",StringComparison.Ordinal) || path=="/sourceDocument"?revit:null;
+            string? source=path.StartsWith("/envelopeSource/",StringComparison.Ordinal) || path=="/sourceDocument"?revit:
+                path.StartsWith("/ifcSource/elements/",StringComparison.Ordinal)?ifc:null;
             facts.Add(valid
                 ? new(path,value,key,m!.Status,m.Source,m.Reviewer,m.RecordedAt,false)
                 : new(path,value,key,source==null?EvidenceStatus.Assumed:EvidenceStatus.Sourced,source,null,null,m!=null));

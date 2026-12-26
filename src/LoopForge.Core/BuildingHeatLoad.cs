@@ -39,6 +39,8 @@ public static class BuildingHeatLoad
     {
         if (review && project.Site==null)
             throw new InvalidDataException("Unter Standort und Klima Ort und Quelle der Außentemperatur ergänzen.");
+        if(review && !IfcReview.Current(project))
+            throw new InvalidDataException(IfcReview.Message);
         if(review && project.EnvelopeSource!=null && !project.ReviewedModelAssumptions &&
             project.Rooms.Any(r=>r.ExternalLoad==null))
             throw new InvalidDataException("Unter Standort & Klima die Revit-Hülle, Öffnungen und Randbedingungen prüfen.");

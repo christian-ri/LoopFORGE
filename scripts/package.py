@@ -120,12 +120,14 @@ def build():
         executable = unpacked / executable.relative_to(stage)
     if mac or sys.platform == 'win32':
         smoke = stage / 'smoke'
+        smoke.mkdir(exist_ok=True)
+        shutil.copy('tests/cases/rooms.ifc', smoke / 'rooms.ifc')
         try:
             run(executable,'--smoke',smoke)
         finally:
             if (smoke/'error.txt').exists():
                 print((smoke/'error.txt').read_text(encoding='utf-8'))
-        for filename in ['home.png','blank.png','recent.png','joined.png','circuit.lpfg',
+        for filename in ['home.png','ifc-preview.png','ifc-building.png','ifc-review.png','blank.png','recent.png','joined.png','circuit.lpfg',
                          'desktop.png','pipe.png','schedule.png','ifc.png','dxf.png','design.png','report/results.json',
                          'bungalow.png','bungalow-bath.png','bungalow-graph.png','building-basement-underlay.png',
                          'building-contours.png','building-3d.png','building-elevation.png','building-storey-loads.png','building-surfaces.png',

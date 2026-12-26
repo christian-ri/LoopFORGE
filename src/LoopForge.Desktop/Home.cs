@@ -24,7 +24,10 @@ internal sealed partial class Workspace
         Title="LoopFORGE · Projekte";
         var actions=Row(StudioAction("Neues Projekt",()=>CreatePage(),true),
             StudioAction("Projekt öffnen",()=>_=Guard(Open)),
-            StudioAction("Grundriss importieren",()=>CreatePage(import:true)));
+            StudioAction("Grundriss importieren",()=>CreatePage(import:true)),
+            StudioAction("IFC-Gebäude",()=>_=Guard(async()=>{
+                if(await Pick("ifc") is {} path)await Load(path,importBuilding:true);
+            })));
         var list=Stack(0);
         foreach(var (file,draft) in files.Recoverable())
         {

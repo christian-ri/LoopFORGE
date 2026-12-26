@@ -16,13 +16,27 @@ public enum WallCategory { Exterior, Interior }
 public enum OpeningKind { Window, Door, Passage }
 public enum WallForm { Full, OpenBoundary, Low, Partition }
 public enum FloorZoneKind { Perimeter, Corridor, Exclusion, Heating }
-public record WallType(string Id, WallCategory Category, AssemblyInput Assembly);
+public record WallType(string Id, WallCategory Category, AssemblyInput Assembly)
+{
+    // GEO-001. A geometric width supplies no material conductivity.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public double? SourceDepthM {get;init;}
+}
 public record UnheatedBoundary(double TemperatureC, string Reference);
 
 public record PlanWall(string Id,string TypeId,string RoomId,string? AdjacentId,Point Start,Point End)
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public bool FromContour { get; init; }
+    // GEO-002. Centre to first clear face of a shared wall. The other face is mirrored.
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
+    public Point? FaceOffsetM {get;init;}
+    public (Point Start,Point End) Face(int side)
+    {
+        if(FaceOffsetM is not {} vector)return (Start,End);
+        Point Shift(Point p)=>new(p.X+side*vector.X,p.Y+side*vector.Y);
+        return (Shift(Start),Shift(End));
+    }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public WallForm Form { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
@@ -55,7 +69,11 @@ public record BuildingPlan(WallType[] WallTypes,PlanWall[] Walls,WallOpening[] O
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ZoneViewId {get;init;}
-    public double WallDepth(PlanWall wall) => WallTypes.Single(t=>t.Id==wall.TypeId).Assembly.Layers.Sum(l=>l.ThicknessM);
+    public double WallDepth(PlanWall wall)
+    {
+        var type=WallTypes.Single(t=>t.Id==wall.TypeId);
+        return type.SourceDepthM??type.Assembly.Layers.Sum(l=>l.ThicknessM);
+    }
 }
 public record PlanPiece(PlanBox Area, double? MaxPitchM);
 
@@ -134,7 +152,7 @@ public static class BuildingGeometry
         var walls=p.Walls.ToDictionary(w=>w.Id);
         foreach(var t in p.WallTypes)
         {
-            if(string.IsNullOrWhiteSpace(t.Assembly.Name) || t.Assembly.Layers.Length is <1 or >20 ||
+            if(t.SourceDepthM is not (null or >0 and <=2) || string.IsNullOrWhiteSpace(t.Assembly.Name) || t.Assembly.Layers.Length is <1 or >20 ||
                 t.Assembly.Layers.Any(l=>!Validation.Positive(l.ThicknessM)||!Validation.Positive(l.ConductivityWMK)) ||
                 !(t.Assembly.BoundaryM2KW is >=0 and <=2) || !(t.Assembly.Resistance is >=.01 and <=100) ||
                 t.Assembly.Layers.Sum(l=>l.ThicknessM)>2)
@@ -143,6 +161,9 @@ public static class BuildingGeometry
         foreach(var w in p.Walls)
         {
             if(!types.TryGetValue(w.TypeId,out var type) || !rooms.ContainsKey(w.RoomId) || !point(w.Start) || !point(w.End) ||
+                w.FaceOffsetM is {} v && (w.AdjacentId==null || w.FromContour || !point(v) ||
+                    Distance(new(0,0),v) is <=0 or >1 ||
+                    Math.Abs(v.X*(w.End.X-w.Start.X)+v.Y*(w.End.Y-w.Start.Y))>Tolerance) ||
                 Distance(w.Start,w.End)<.01 || w.AdjacentId==w.RoomId || !Enum.IsDefined(w.Form) ||
                 (type.Category==WallCategory.Interior
                     ? w.Form==WallForm.Partition ? w.AdjacentId!=null : w.AdjacentId==null || !rooms.ContainsKey(w.AdjacentId)

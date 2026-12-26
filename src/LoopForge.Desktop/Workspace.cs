@@ -459,12 +459,13 @@ internal sealed partial class Workspace : Window
 
     public Task OpenPath(string path)=>Guard(()=>Load(path));
 
-    async Task Load(string path,double? scale=null)
+    async Task Load(string path,double? scale=null,bool importBuilding=false)
     {
         path=Path.GetFullPath(path);
         if(Path.GetExtension(path).ToLowerInvariant() is ".ifc" or ".dxf" or ".dwg")
         {
             if(pending){Tell("Bitte Änderungen an den Eigenschaften übernehmen oder verwerfen.",true);return;}
+            if(Path.GetExtension(path).Equals(".ifc",StringComparison.OrdinalIgnoreCase) && await OpenIfc(path,importBuilding))return;
             var input=await Task.Run(()=>Drawing.Open(path,scale));
             if(current==null)await ReplaceProject(Drafts.Empty(Path.GetFileNameWithoutExtension(path)));
             if(current==null)return;

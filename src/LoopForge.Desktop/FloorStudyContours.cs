@@ -34,8 +34,7 @@ internal sealed partial class Workspace
             int number=1;
             while(model.Rooms.Any(r=>r.Name==$"Raum {number}"))number++;
             var next=old==null
-                ?new FloorRoom(NewId("R",model.Rooms.Select(r=>r.Id)),$"Raum {number}",panels,panels,[],
-                    20,ActiveLevel.HeightM,.5,"Fliese",.015,29,loop[0]){InheritStoreyHeight=true,Contour=loop}
+                ?FloorRoom.Sketch(NewId("R",model.Rooms.Select(r=>r.Id)),$"Raum {number}",loop,ActiveLevel.HeightM,true)
                 :old with {Contour=loop,Outline=panels,
                     HeatingAreas=old.HeatingAreas.SequenceEqual(old.Outline)?panels:old.HeatingAreas};
             if(model.Rooms.Any(r=>r.Id!=next.Id && RoomContour.Overlaps(r,next)))

@@ -58,6 +58,7 @@ public static partial class Engine
         loopforge scope <network.json> <scope.json> <new-work.json>
         loopforge length <project.lpfg> <drawing.ifc|dxf> <curve-index> <pipe-id> <new-directory>
         loopforge route <drawing.ifc|dxf> <route.json> <new.ifc|dxf|json>
+        loopforge ifc-building <model.ifc> <new.lpfg>
         loopforge cad <drawing.ifc|dxf> <new.json|ifc|dxf> [unitless-metres-per-unit]
         loopforge <network.json> <new-directory> [--balance] [--lang en|de]
                   [--design products.json] [--floor panel.json] [--work tasks.json] [--readings field.json]
@@ -101,6 +102,15 @@ public static partial class Engine
                 var point = SurfaceCircuit.Solve(circuit.Input, circuit.Mode, circuit.Value);
                 WriteNew(surfaceOutput, JsonSerializer.Serialize(new SurfaceCircuitReport(circuit, point), Json));
                 Console.WriteLine($"{point.Water.UsefulW:F2} W up · {point.Water.DownwardW:F2} W down · {point.TotalDropPa / 1000:F2} kPa");
+                return 0;
+            }
+            if(args is ["ifc-building",var sourceIfc,var newBuilding])
+            {
+                if(!ProjectFormat.IsCurrent(newBuilding))throw new InvalidDataException("Use a new .lpfg project.");
+                var imported=IfcBuildingImport.Read(sourceIfc);
+                WriteNew(newBuilding,JsonSerializer.Serialize(imported,Json));
+                Console.WriteLine($"IFC · {imported.Layout!.Levels.Length} storeys · review required in Desktop.");
+                foreach(var warning in imported.IfcSource!.Warnings)Console.Error.WriteLine(warning);
                 return 0;
             }
             if(args is ["temperatures",var buildingPath,var requestPath,var outputPath])

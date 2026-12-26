@@ -74,6 +74,7 @@ internal sealed partial class Workspace
         closing=true;
         if(current!=null)throw new InvalidDataException("A project was opened at startup.");
         await Shot("home");
+        await VerifyIfc(folder,Shot);
         string recoveryFolder=Path.Combine(folder,"preferences","recovery");
         var original=Path.Combine(folder,"recovery-source.lpfg");
         var draft=BuildingFloor.Empty("Recovery test");
