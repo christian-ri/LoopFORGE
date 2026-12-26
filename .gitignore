@@ -11,6 +11,7 @@ TestResults/
 /output/
 
 # Private supplier inputs, generated catalogs and project snapshots
+*.heatpump.json
 catalog-sources.json
 panel-grids.json
 panel-audit.json

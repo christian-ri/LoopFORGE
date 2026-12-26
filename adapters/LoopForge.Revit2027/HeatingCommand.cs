@@ -97,6 +97,7 @@ internal sealed class HeatingWindow : Window
         loads=Add("Heizlast prüfen",()=>Calculate(false));
         Add("Heizsysteme je Raum",Edit);
         Add("Anlagendaten",Distribution);
+        Add("Vorlauf vergleichen",CompareTemperature);
         emitters=Add("Heizflächen auslegen",()=>Calculate(true));
         export=Add("Bericht und Pläne exportieren",Export);
         Closing+=(_,e)=>e.Cancel=running || Dirty && MessageBox.Show(this,"Ungespeicherte Eingaben verwerfen?","LoopFORGE",MessageBoxButton.YesNo,MessageBoxImage.Question,MessageBoxResult.No)!=MessageBoxResult.Yes;
@@ -360,6 +361,47 @@ internal sealed class HeatingWindow : Window
             Reserve_W=design?r.CombinedReserveW:(double?)null,
             Fehlleistung_W=design?Math.Round(r.DeficitW):(double?)null }).ToArray();
         notice.Text=BuildingCalculation.StatusLabel(result)+" · Berechnungsergebnisse dienen der Vorplanung.";
+    }
+
+    async Task CompareTemperature()
+    {
+        CheckFile();CheckZones();
+        var picker=new OpenFileDialog{Title="Temperaturpaare und optionales lokales Kennfeld",
+            Filter="Temperaturstudie|*.heatpump.json|JSON|*.json"};
+        if(picker.ShowDialog(this)!=true)return;
+        var request=Engine.Parse<TemperatureRequest>(Engine.Read(picker.FileName));
+        var input=project;
+        notice.Text="Temperaturen und Netz mit den Anbindelängen des Projekts prüfen …";
+        var report=await Task.Run(()=>TemperatureSearch.Compare(input,request));
+        CheckFile();
+        var dialog=new Window{Owner=this,Title="Vorlauftemperaturen · Vorplanung",Width=800,Height=510,
+            WindowStartupLocation=WindowStartupLocation.CenterOwner};
+        var panel=new DockPanel{Margin=new(16)};
+        var note=new TextBlock{TextWrapping=TextWrapping.Wrap,Margin=new(0,0,0,12),
+            Text="Anbindelängen aus der Projektdatei. Native Leitungen nach der Auswahl erneut prüfen. "+string.Join(" ",report.Limitations)};
+        DockPanel.SetDock(note,Dock.Top);panel.Children.Add(note);
+        var list=new ListBox();
+        foreach(var trial in report.Trials)
+        {
+            string label=$"{trial.Pair.SupplyC:G}/{trial.Pair.ReturnC:G} °C"+(trial.Baseline?" · Aktuell":"")+
+                (trial.Pair==report.LowestSupply?" · Niedrigster Vorlauf":"")+
+                (trial.Pair==report.LeastElectricity?" · Geringste elektrische Leistung":"");
+            string details=trial.Problem??string.Join(" · ",trial.Storeys.Select(d=>
+                $"{d.Level} · {d.FlowM3S*3600000:N1} l/h · Rücklauf {d.MixedReturnC:N2} °C · hydraulisch {d.PumpHydraulicW:N3} W"));
+            if(trial.Electricity is {} watts)details+=$" · elektrisch {watts.TotalW:N2} W";
+            list.Items.Add(new ListBoxItem{Content=new TextBlock{Text=label+"\n"+details,TextWrapping=TextWrapping.Wrap},
+                Tag=trial,IsEnabled=trial.Eligible && !trial.Baseline,Padding=new(8)});
+        }
+        var accept=new Button{Content="Temperaturen in Planung übernehmen",Padding=new(10),IsEnabled=false};
+        list.SelectionChanged+=(_,_)=>accept.IsEnabled=list.SelectedItem!=null;
+        accept.Click+=(_,_)=>dialog.DialogResult=true;
+        DockPanel.SetDock(accept,Dock.Bottom);panel.Children.Add(accept);panel.Children.Add(list);
+        dialog.Content=panel;
+        if(dialog.ShowDialog()!=true || list.SelectedItem is not ListBoxItem {Tag:TemperatureTrial selected})return;
+        CheckFile();
+        project=TemperatureSearch.Select(project,report,selected.Pair);
+        ShowProject();
+        await Calculate(true);
     }
 
     async Task Export()

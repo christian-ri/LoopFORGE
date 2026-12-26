@@ -154,6 +154,7 @@ internal sealed partial class Workspace
             roomId="BAD";
             view=InputView;Rebuild();await Capture("bungalow-inputs");
             BuildingExport.Write(result,Path.GetFullPath(Path.Combine(folder,"bungalow-report")));
+            await VerifyTemperatureDialog(folder);
             view=ReviewView;Rebuild();await Capture("building-evidence");
             var editing=EditEvidence();
             await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(()=>{},Avalonia.Threading.DispatcherPriority.Background);

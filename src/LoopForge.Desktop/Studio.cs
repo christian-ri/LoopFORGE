@@ -110,7 +110,7 @@ internal sealed partial class Workspace
                 LoadsView=>LoadWorkspace(),
                 RoomView=>Overview(),
                 GraphView=>HydraulicWorkspace(),
-                OptimizeView=>new ScrollViewer{Content=Stack(12,BalanceSchedule(),Note("Die Varianten nutzen dieselbe Geschossgeometrie und dieselben Verlegezonen."),
+                OptimizeView=>new ScrollViewer{Content=Stack(12,TemperaturePanel(),BalanceSchedule(),Note("Die Varianten nutzen dieselbe Geschossgeometrie und dieselben Verlegezonen."),
                     StudioAction("Varianten vergleichen",()=>_=Try(CompareCircuits),true),RoomOverview())},
                 ReviewView=>new ScrollViewer{Content=Stack(12,EvidencePanel(),
                     !CanExport?Note("Für einen Bericht zuerst Heizlast oder Heizflächen berechnen."):

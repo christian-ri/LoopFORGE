@@ -54,6 +54,7 @@ public static partial class Engine
         loopforge surface <circuit-case.json> <new-study.json>
         loopforge building <building.lpfg|building.floor.json> <new-directory> [--storey ID]
         loopforge heatload <building.lpfg|building.floor.json> <new-directory>
+        loopforge temperatures <building.lpfg> <local.heatpump.json> <new-report.json>
         loopforge scope <network.json> <scope.json> <new-work.json>
         loopforge length <project.lpfg> <drawing.ifc|dxf> <curve-index> <pipe-id> <new-directory>
         loopforge route <drawing.ifc|dxf> <route.json> <new.ifc|dxf|json>
@@ -100,6 +101,13 @@ public static partial class Engine
                 var point = SurfaceCircuit.Solve(circuit.Input, circuit.Mode, circuit.Value);
                 WriteNew(surfaceOutput, JsonSerializer.Serialize(new SurfaceCircuitReport(circuit, point), Json));
                 Console.WriteLine($"{point.Water.UsefulW:F2} W up · {point.Water.DownwardW:F2} W down · {point.TotalDropPa / 1000:F2} kPa");
+                return 0;
+            }
+            if(args is ["temperatures",var buildingPath,var requestPath,var outputPath])
+            {
+                var comparison=TemperatureSearch.Compare(Parse<FloorBuilding>(Read(buildingPath)),Parse<TemperatureRequest>(Read(requestPath)));
+                WriteNew(outputPath,JsonSerializer.Serialize(comparison,Json));
+                Console.WriteLine($"{comparison.Trials.Count(t=>t.Eligible)} of {comparison.Trials.Length} candidates within checked limits. No site approval.");
                 return 0;
             }
             if (args is ["heatload",var heatInput,var heatOutput])

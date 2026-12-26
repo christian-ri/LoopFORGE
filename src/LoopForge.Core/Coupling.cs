@@ -26,6 +26,24 @@ public record OperatingCase(Network Effective, Study Study, HeatBalance Heat, Co
 
 public static class Coupling
 {
+    // RAD-001/002. Share the bracketed manual curve solve with the building operating-point check.
+    internal static double? PowerAtFlow(double excess,double rate,double watts,double referenceK,
+        double exponent,double minK,double maxK)
+    {
+        if(!Validation.Positive(excess) || !Validation.Positive(rate))return null;
+        double lo = Math.Max(0, 2 * rate * (excess - maxK));
+        double hi = Math.Min(rate * excess, 2 * rate * (excess - minK));
+        double Output(double p) => watts * Math.Pow((excess - p / (2 * rate)) / referenceK, exponent);
+        if (lo > hi || Output(lo) < lo || Output(hi) > hi) return null;
+        for (int i = 0; i < 55; i++)
+        {
+            double mid = (lo + hi) / 2;
+            if (Output(mid) > mid) lo = mid;
+            else hi = mid;
+        }
+        return (lo+hi)/2;
+    }
+
     // At fixed inlet and mass flow solve P = Pr * ((Tin - P/(2 m cp) - Ta) / dTr)^n.
     // The outlet cannot be cooler than the room. Never extend the product curve beyond its range.
     internal static Coverage Screen(Emitter emitter, Location? room, Radiator[] products, double? inletK, double rate)
@@ -42,17 +60,8 @@ public static class Coupling
             if (r.WidthM > room.ClearWidthM || r.HeightM > room.ClearHeightM ||
                 room.Connection != null && r.Connection != room.Connection) continue;
             fits = true;
-            double lo = Math.Max(0, 2 * rate * (excess - r.MaxExcessK));
-            double hi = Math.Min(rate * excess, 2 * rate * (excess - r.MinExcessK));
-            double Output(double p) => r.RatedW * Math.Pow((excess - p / (2 * rate)) / r.RatedExcessK, r.Exponent);
-            if (lo > hi || Output(lo) < lo || Output(hi) > hi) continue;
-            for (int i = 0; i < 55; i++)
-            {
-                double mid = (lo + hi) / 2;
-                if (Output(mid) > mid) lo = mid;
-                else hi = mid;
-            }
-            choices.Add((r, (lo + hi) / 2));
+            if(PowerAtFlow(excess,rate,r.RatedW,r.RatedExcessK,r.Exponent,r.MinExcessK,r.MaxExcessK) is {} power)
+                choices.Add((r,power));
         }
         if (!fits) return unknown with { AvailableW = 0, UnmetW = request, Status = Status.INFEASIBLE };
         if (choices.Count == 0) return unknown;

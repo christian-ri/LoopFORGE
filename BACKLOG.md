@@ -12,7 +12,8 @@
 - [ ] **BIM-12/13 · Native acceptance.** Run the [change and conflict matrix](docs/revit-two-pipe.md) inside licensed Revit 2027, including rollback, external file edits and undo. Cross-machine notifications remain out of scope.
 - [x] **EVD-01/02 · Input review and draft worksheet.** Per-value evidence for building and network projects, separate site declarations and [German residential transfer data](docs/evidence-and-procedure-b.md). Portable verification and Mac UI smoke only.
 - [ ] **EVD-02 · Normative release.** Obtain authorized DE methodology and validation cases, qualify product and climate sources, verify the host and combined building circuits and complete professional review before changing the draft gate.
-- [ ] **RAD-07 · Temperature optimization.** Compare feasible flow/return pairs using qualified product envelopes, controls, plant efficiency and pump demand. Validate with independent cases before any efficiency recommendation.
+- [x] **RAD-07 · Temperature optimization.** Compare checked design points, actual emitter output, local heat pump bands and circulator input. [Scope and independent cases](docs/temperature-search.md).
+- [ ] **GEN-01 · Plant acceptance.** Validate supplier control maps and actual equipment in the licensed host. Common multi-storey plant, changed downward coupling and annual performance remain outside the design-point comparison.
 
 Review of 28c3b36 · 2026-12-17. The first German workflow starts with Revit 2027 rooms or a standalone building. A planner reviews missing inputs, traces each room load, sizes floor heating and radiators, checks coverage and hydraulics, then exports one reproducible revision. The standalone app must support the same workflow without Revit. [Working state](DEVELOPMENT_STATE.md) · [Calculation methods](docs/engineering/building-calculation.md)
 
