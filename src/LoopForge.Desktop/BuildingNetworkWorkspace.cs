@@ -78,10 +78,16 @@ internal sealed partial class Workspace
                 NetworkView.Plan=>"Leitung anklicken · Kreiswerte in l/h. Heizkörper erscheinen als Summe je Raum. Die Anschlusspositionen sind offen.",
                 NetworkView.Critical=>$"Maßgebend {critical.BranchId} · {critical.RequiredPa/1000:N2} kPa. Pumpe bei Gesamt-Soll {budget.PumpGainPa/1000:N2} kPa. Größtes belegtes Kv, ohne zusätzliche Regelreserve.",
                 NetworkView.Pressure=>"In Fließrichtung ab Pumpeneintritt · Δp je Bauteil in kPa unter der Kurve. Punkte und Abschnitte anklicken.",
-                NetworkView.Heat=>"Austrittstemperatur und Leistung ans Wasser · negative Werte sind Entnahmen. Vorgaben, keine gemessene Leistung.",
+                NetworkView.Heat=>"Austrittstemperatur und Leistung ans Wasser · negative Werte sind Entnahmen. Rechenwerte, keine Messung.",
                 _=>"Volumenstrom je Verbraucher · Balken auswählen, um die Einstellung zu prüfen."
             };
             var status=Stack(6,tools,Note(hint));
+            if(state.Delivery is {} point)
+            {
+                var deficit=point.Rooms.Sum(r=>r.DeficitW);
+                status.Children.Add(Note($"Am Betriebspunkt · {point.HeatW:N1} W · Rücklauf {point.MixedReturnC:N2} °C · Fehlleistung {deficit:N2} W · Überschuss {point.ExcessW:N2} W",deficit>1e-5?"#A53E20":Blue));
+            }
+            else status.Children.Add(Note("Entnahmen vorgegeben · "+state.DeliveryIssue,"#945017"));
             bool missed=state.Solution.MaxRelativeError>graph.Network.TargetTolerance;
             if(state.Heat.Status!=Status.FEASIBLE || missed)
             {
@@ -121,6 +127,7 @@ internal sealed partial class Workspace
                 inspector.Children.Add(T("Druckbedarf · "+path.BranchId,16,Ink,true));
                 inspector.Children.Add(Note($"HYD-010 · Σ Δp = {path.RequiredPa/1000:N2} kPa · größtes Kv je Ventil",Blue));
                 inspector.Children.Add(Note($"Verfügbar {budget.PumpGainPa/1000:N2} kPa bei {budget.Segments.Single(s=>s.Id=="pump").FlowM3S*3600000:N1} l/h"));
+                inspector.Children.Add(Note($"Differenz bei Soll · {(budget.PumpGainPa-path.RequiredPa)/1000:N3} kPa vor Regelreserve"));
                 foreach(string id in path.Edges.Skip(1))
                 {
                     var item=budget.Segments.Single(s=>s.Id==id);

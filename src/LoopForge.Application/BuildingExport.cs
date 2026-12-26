@@ -113,7 +113,9 @@ public static partial class BuildingExport
                 var analysis=new BuildingGraph(study);
                 Engine.WriteNew(PathFor("hydraulics.svg"),new BuildingDiagram(analysis).Svg(analysis.After));
                 Engine.WriteNew(PathFor("paths.json"),JsonSerializer.Serialize(new {
-                    analysis.Budget,After=analysis.After.Details,Before=analysis.Before?.Details},Engine.Json));
+                    analysis.Budget,After=analysis.After.Details,Before=analysis.Before?.Details,
+                    analysis.After.Delivery,analysis.After.DeliveryIssue,BeforeDelivery=analysis.Before?.Delivery,
+                    BeforeDeliveryIssue=analysis.Before?.DeliveryIssue},Engine.Json));
                 XNamespace ns = "http://graphml.graphdrawing.org/xmlns";
                 var content = new XElement(ns+"graph",new XAttribute("edgedefault","directed"),
                     graph.Nodes.Select(n=>new XElement(ns+"node",new XAttribute("id",n.Id))),
@@ -201,6 +203,13 @@ public static partial class BuildingExport
                 $"max. Abweichung {study.Balance.Baseline?.MaxRelativeError.ToString("P2")??"–"} → {solved.MaxRelativeError:P2}. "+
                 "Vorgegebene Wärmeentnahme · keine Messung oder Freigabe.</p>");
             var analysis=new BuildingGraph(s);
+            if(analysis.After.Delivery is {} point)
+            {
+                html.Append($"<h3>Berechnete Abgabe am Betriebspunkt</h3><p>Erzeuger {point.HeatW:N2} W · Rücklauf {point.MixedReturnC:N2} °C</p>");
+                foreach(var room in point.Rooms)
+                    html.Append($"<p>{Escape(room.Id)} · {room.UsefulW:N2} W von {room.TargetW:N2} W · Fehlleistung {room.DeficitW:N2} W · Überschuss {room.SurplusW:N2} W</p>");
+            }
+            else html.Append($"<p>Abgabe offen · {Escape(analysis.After.DeliveryIssue!)}</p>");
             var critical=analysis.Budget.Critical;
             html.Append($"<p>Maßgebender Strang bei Soll · {Escape(critical.BranchId)} · {critical.RequiredPa/1000:N2} kPa "+
                 $"mit größtem belegtem Kv, ohne zusätzliche Regelreserve. Pumpe bei Gesamt-Soll {analysis.Budget.PumpGainPa/1000:N2} kPa. "+

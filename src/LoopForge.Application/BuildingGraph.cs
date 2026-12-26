@@ -3,7 +3,11 @@ using LoopForge.Core;
 namespace LoopForge.Application;
 
 public sealed record GraphEvidence(string Id,string Title,string Value,string Rules,string Formula,string[] Inputs);
-public sealed record GraphState(Solution Solution,HeatBalance Heat,Dictionary<string,GraphEvidence> Details);
+public sealed record GraphState(Solution Solution,HeatBalance Heat,Dictionary<string,GraphEvidence> Details)
+{
+    public TemperatureDuty? Delivery {get;init;}
+    public string? DeliveryIssue {get;init;}
+}
 
 // VIS-07. The same solved network and IDs back every presentation, including the report.
 public sealed class BuildingGraph
@@ -27,6 +31,16 @@ public sealed class BuildingGraph
     GraphState Describe(Solution solution,HeatBalance heat)
     {
         var n=Network;
+        TemperatureDuty? delivery=null;
+        string? issue=null;
+        try
+        {
+            var resolved=TemperatureOperatingPoint.Resolve(Design,solution);
+            delivery=resolved.Duty;
+            heat=resolved.Heat;
+        }
+        catch(Exception e) when(e is InvalidDataException or EngineeringException or ArgumentOutOfRangeException)
+        {issue=e.Message;}
         var evidence=new Dictionary<string,GraphEvidence>(StringComparer.Ordinal);
         var flows=solution.Links.ToDictionary(x=>x.Id);
         var temperatures=heat.Links.ToDictionary(x=>x.Id);
@@ -94,8 +108,12 @@ public sealed class BuildingGraph
                     title=floor?"Fußbodenkreis":"Heizkörper";
                     rules="HYD-005 · THM-002 · THM-003 · "+(floor?"UFH-009":"RAD-003");
                     formula="Δp = R Q |Q|   ·   Qₛ = Φ / (ρ cp ΔTₛ)\nTₐ = Tₑ − Φ / (ρ Q cp)";
-                    inputs.AddRange([$"R {load.ResistancePaS2M6:G6} Pa·s²/m⁶",$"Entnahme {load.Design!.LoadW:N2} W · Sollspreizung {load.Design.DeltaK:N2} K",
+                    inputs.AddRange([$"R {load.ResistancePaS2M6:G6} Pa·s²/m⁶",$"Sollentnahme {load.Design!.LoadW:N2} W · Sollspreizung {load.Design.DeltaK:N2} K",
                         $"Abweichung {f.RelativeError:P2}"]);
+                    string roomId=Budget.Paths.Single(path=>path.BranchId+"-load"==load.Id).RoomId;
+                    var room=delivery?.Rooms.Single(x=>x.Id==roomId);
+                    if(room!=null)
+                        inputs.Add($"Raum {room.Id} · {room.UsefulW:N2} W von {room.TargetW:N2} W · Deckung {room.Coverage?.ToString("P2")??"–"}");
                     break;
                 default:throw new InvalidDataException("Unbekanntes Zweirohrbauteil.");
             }
@@ -104,8 +122,9 @@ public sealed class BuildingGraph
                 inputs.Add($"Ein / Aus {(temp.InletK-273.15):N2} / {(temp.OutletK-273.15):N2} °C");
                 inputs.Add($"An Wasser {temp.HeatAddedW:+0.00;-0.00;0} W · cp {cp:G6} J/(kg·K)");
             }
+            inputs.Add(issue==null?"Wärmeabgabe am berechneten Durchfluss":"Vorgegebene Entnahme · "+issue);
             evidence.Add(e.Id,new(e.Id,title,$"{f.FlowM3S*3600000:N2} l/h · {f.DropPa/1000:N3} kPa",rules,formula,[..inputs]));
         }
-        return new(solution,heat,evidence);
+        return new(solution,heat,evidence){Delivery=delivery,DeliveryIssue=issue};
     }
 }

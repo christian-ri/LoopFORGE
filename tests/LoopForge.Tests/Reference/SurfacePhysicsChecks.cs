@@ -117,6 +117,12 @@ internal static partial class Program
             Near(incoming.AreaM2,6,1e-9);
             Near(incoming.DownwardW,15/Math.Log(17d/12),1e-8);
             Near(downstairs.RoomDemandW,downstairs.DesignLoadW+12-incoming.DownwardW,1e-8);
+            // At a resolved downward flux of 8 W/m² replace the original 12 W with exactly 48 W.
+            var coupled=downstairs with {NetworkLevel="EG"};
+            var flux=new Dictionary<string,double>{{"1_T."+incoming.Circuit,8}};
+            var delivery=TemperatureOperatingPoint.AtFlow(coupled,flux,0);
+            Near(delivery.TargetW,downstairs.DesignLoadW-36,1e-8);
+            Check(TemperatureOperatingPoint.AtFlow(coupled with {Input=lower with {ExternalLoad=new(200,"Synthetic")}},flux,0).TargetW==200);
             Near(upstairs.RoomDemandW+downstairs.RoomDemandW+incoming.DownwardW,
                 upstairs.DesignLoadW+downstairs.DesignLoadW,1e-8);
         });

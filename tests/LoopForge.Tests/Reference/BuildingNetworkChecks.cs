@@ -155,7 +155,12 @@ internal static partial class Program
                 }
                 var header=state.Heat.Links.Single(x=>x.Id=="HK-out");
                 double total=state.Solution.Links.Single(x=>x.Id=="HK-out").FlowM3S;
-                Near(header.InletK,318.15-400/(4000000*total),1e-6);
+                var imposed=Thermal.Evaluate(graph.Network,state.Solution);
+                Near(imposed.Links.Single(x=>x.Id=="HK-out").InletK,318.15-400/(4000000*total),1e-6);
+                // At each solved q, P = 10 (25 - P/(2 rho cp q)). Mix by total water capacity rate.
+                double predicted=state.Solution.Links.Where(x=>x.Id.EndsWith("-load",StringComparison.Ordinal))
+                    .Sum(x=>250/(1+5/(4000000*x.FlowM3S)));
+                Near(header.InletK,318.15-predicted/(4000000*total),1e-6);
             }
             Check(graph.Before!.Details["A-HK01-valve"].Inputs.Any(x=>x.Contains("Stufe A ·")));
             Check(graph.After.Details["A-HK01-valve"].Inputs.Any(x=>x.Contains("Stufe B ·")));

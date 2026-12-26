@@ -10,7 +10,14 @@ public sealed record ElectricDemand(double GeneratorW,double CirculatorW,int Ban
 {
     public double TotalW=>GeneratorW+CirculatorW;
 }
-public sealed record RoomDelivery(string Id,double TargetW,double UsefulW);
+public sealed record RoomDelivery(string Id,double TargetW,double UsefulW)
+{
+    public double DeficitW=>Math.Max(0,TargetW-UsefulW);
+    public double SurplusW=>Math.Max(0,UsefulW-TargetW);
+    public double? Coverage=>TargetW>0?UsefulW/TargetW:null;
+}
+
+public sealed record OperatingDelivery(TemperatureDuty Duty,HeatBalance Heat);
 public sealed record TemperatureDuty(string Level,double SupplyC,double MixedReturnC,double HeatW,double FlowM3S,
     double PumpGainPa,double ResidualW,double FlowError,bool Exhaustive,RoomDelivery[] Rooms)
 {
@@ -79,8 +86,21 @@ public static class TemperatureOperatingPoint
         var result=solved.Balance.Result;
         if(solved.Balance.Status!=Status.FEASIBLE || solved.Heat.Status!=Status.FEASIBLE)
             throw new InvalidDataException($"Abgleich {result.MaxRelativeError:P2} Abweichung · Ziel {p.Distribution!.Tolerance:P2} · Wärmebilanz {solved.Heat.Status}.");
+        var point=Resolve(design,result).Duty;
+        foreach(var r in point.Rooms)
+            if(r.DeficitW>ClosureW)
+                throw new InvalidDataException($"{r.Id} · Am Betriebspunkt fehlen {r.DeficitW:G5} W.");
+        return point;
+    }
+
+    // VIS-07. Show predicted delivery even when coverage fails. Never extrapolate a product.
+    public static OperatingDelivery Resolve(BuildingFloorResult design,Solution result)
+    {
+        var p=design.Input;
+        var solved=design.DistributionStudy??throw new InvalidDataException("Netz fehlt.");
         var flows=result.Links.ToDictionary(x=>x.Id);
         var delivered=new Dictionary<string,double>();
+        var transfers=new Dictionary<string,double>();
         var useful=design.Rooms.ToDictionary(r=>r.Input.Id,_=>0d);
         foreach(var b in TwoPipe.Branches(design))
         {
@@ -94,9 +114,13 @@ public static class TemperatureOperatingPoint
                 if(point.TotalDropPa>p.MaxDropKPa*1000 || room.Exchange!.MeanSurfaceK(point.Water.UsefulW/input.AreaM2,
                     input.RoomK,Math.Min(input.SupplyK,room.SurfaceLimitC+273.15))==null)
                     throw new InvalidDataException(b.Id+" · Druckverlust oder Oberflächentemperatur überschritten.");
-                if(design.Rooms.Single(r=>r.Input.Id==b.RoomId).Loss.LowerContacts.Any(c=>c.Area(floor.Panel)>0) &&
-                    Math.Abs(point.Water.DownwardW-floor.DownW)>ClosureW)
-                    throw new InvalidDataException(b.Id+" · Geänderter Wärmestrom zum unteren Geschoss. Kopplung prüfen.");
+                var origin=design.Rooms.Single(r=>r.Input.Id==b.RoomId);
+                if(origin.Loss.LowerContacts.Any(c=>c.Area(floor.Panel)>0))
+                {
+                    if(origin.NetworkLevel==null && Math.Abs(point.Water.DownwardW-floor.DownW)>ClosureW)
+                        throw new InvalidDataException(b.Id+" · Geänderter Wärmestrom nach unten. Gemeinsame Anlage prüfen.");
+                    transfers.Add(b.Id,point.Water.DownwardW/floor.Panel.Area);
+                }
                 useful[b.RoomId]+=point.Water.UsefulW;
                 delivered.Add(id,point.Water.WaterW);
             }
@@ -121,15 +145,31 @@ public static class TemperatureOperatingPoint
         var heat=BuildingDistribution.CheckReceivers(design,Thermal.Evaluate(solved.Network,result,delivered));
         if(heat.Status!=Status.FEASIBLE || heat.EnergyResidualW==null)
             throw new InvalidDataException("Erzeugerleistung, Rücklauf oder Energiebilanz unzulässig.");
-        var rooms=design.Rooms.Select(r=>new RoomDelivery(r.Input.Id,r.EmitterTargetW,useful[r.Input.Id])).ToArray();
-        foreach(var r in rooms)
-            if(!double.IsFinite(r.UsefulW) || r.TargetW-r.UsefulW>ClosureW)
-                throw new InvalidDataException($"{r.Id} · Am Betriebspunkt fehlen {r.TargetW-r.UsefulW:G5} W.");
+        var rooms=design.Rooms.Select(r=>AtFlow(r,transfers,useful[r.Input.Id])).ToArray();
         var pump=flows["pump"];
         var plant=heat.Links.Single(x=>x.Id=="plant");
         if(!Validation.Positive(-pump.DropPa*pump.FlowM3S) || !Validation.Positive(plant.HeatAddedW))
             throw new InvalidDataException("Erzeuger oder Pumpe außerhalb des Betriebsbereichs.");
-        return new(design.StoreyId??BuildingLayout.GroundId,p.FlowC,plant.InletK-273.15,plant.HeatAddedW,pump.FlowM3S,
-            -pump.DropPa,heat.EnergyResidualW.Value,result.MaxRelativeError,solved.Exhaustive,rooms);
+        string level=design.Rooms.Any(r=>r.NetworkLevel!=null)?"Gesamt":design.StoreyId??BuildingLayout.GroundId;
+        return new(new(level,p.FlowC,plant.InletK-273.15,plant.HeatAddedW,pump.FlowM3S,
+            -pump.DropPa,heat.EnergyResidualW.Value,result.MaxRelativeError,solved.Exhaustive,rooms),heat);
+    }
+
+    // UFH-003/009. Replace, never add to, the design transfer for each shared panel.
+    public static RoomDelivery AtFlow(RoomFloor room,IReadOnlyDictionary<string,double> downwardWM2,double usefulW)
+    {
+        if(room.NetworkLevel!=null && room.Input.ExternalLoad==null)
+        {
+            FloorTransfer Transfer(FloorTransfer contact)
+            {
+                var id=BuildingDistribution.GraphKey(BuildingDistribution.Qualified(contact.FromStorey,contact.Circuit));
+                if(!downwardWM2.TryGetValue(id,out var flux) || !double.IsFinite(flux))
+                    throw new InvalidDataException(id+" · Wärmestrom zum unteren Raum fehlt.");
+                return contact with {DownwardW=flux*contact.AreaM2};
+            }
+            room=room with {FromAbove=room.FromAbove.Select(Transfer).ToArray()};
+        }
+        if(!double.IsFinite(usefulW))throw new InvalidDataException("Ungültige Wärmeleistung.");
+        return new(room.Input.Id,room.EmitterTargetW,usefulW);
     }
 }

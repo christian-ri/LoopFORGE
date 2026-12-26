@@ -21,6 +21,25 @@ internal static partial class Program
 
     static void ParallelCases(Action<string,Action> test)
     {
+        test("VIS-07 At 14.4 l/h a nominal 200 W target misses coverage despite acceptable flow tolerance",()=>{
+            // q=4e-6. Two 16 Pa restrictions, Kv=.18 loses 640 Pa and the two pipes
+            // lose 2.03718327158 Pa. P=10*(25-P/(2*16)) = 4000/21 W.
+            var p=TemperatureFixture();
+            var design=BuildingFloor.Calculate(p with {Distribution=p.Distribution! with {
+                ShutoffPa=674.03718327158,Tolerance=.25,RadiatorSettings=[new("A",.18)]}});
+            var graph=new BuildingGraph(design);
+            var state=graph.After;
+            Check(graph.Study.Balance.Status==Status.FEASIBLE && state.Delivery!=null,state.DeliveryIssue??"Delivery missing");
+            var duty=state.Delivery!;
+            Near(duty.HeatW,4000d/21,1e-5);
+            Near(duty.MixedReturnC,45-250d/21,1e-6);
+            Near(duty.Rooms.Single().DeficitW,200d/21,1e-5);
+            Near(duty.Rooms.Single().Coverage!.Value,20d/21,1e-7);
+            Near(graph.Study.Heat.Links.Single(l=>l.Id=="plant").HeatAddedW,200,1e-6);
+            Check(state.Details["R-HK01-load"].Inputs.Any(x=>x.Contains("Deckung")));
+            try{TemperatureOperatingPoint.Evaluate(design);throw new Exception("Unmet demand accepted.");}
+            catch(InvalidDataException){}
+        });
         test("HYD-009 Shared pump and source use total flow with repeated room and valve identifiers",()=>{
             var p=ParallelFixture();
             var design=BuildingDistribution.Parallel(BuildingCalculation.Calculate(p));
