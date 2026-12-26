@@ -55,7 +55,7 @@ public static partial class Engine
         var floor = project.Panel == null ? null : Floor.Route(project.Panel);
         var work = project.Plan == null ? null : Planning.Schedule(project.Plan,hydraulic.Result);
         string version = Assembly.GetExecutingAssembly().GetCustomAttribute<AssemblyInformationalVersionAttribute>()!.InformationalVersion;
-        string digest = Digest(new { version, method = "coupled-2", project = project with { Layout = null }, products = op.Coverage.Select(c => c.Product),
+        string digest = Digest(new { version, method = "coupled-2", project = project with { Layout = null, Evidence = null }, products = op.Coverage.Select(c => c.Product),
             settings = hydraulic.Result.Links.Where(f => f.Setting != null).Select(f => new { f.Id,f.Setting }) });
         var field = readings == null ? null : Commissioning.Compare(readings,digest,hydraulic);
         var blocks = new List<string>();
@@ -126,6 +126,7 @@ public static partial class Engine
         {
             var n = run.Input;
             var study = run.Hydraulic;
+            InputEvidence.Write(staging,InputEvidence.Inspect(run.Original));
             Save("results.json",JsonSerializer.Serialize(run,Json));
             Save("project."+ProjectFormat.Extension,JsonSerializer.Serialize(run.Original,Json));
             Save("network.svg",Graphics.Network(n,study.Result,de,run.Status));

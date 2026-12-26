@@ -43,6 +43,7 @@ public static partial class BuildingExport
             File.WriteAllBytes(Path.Combine(staging,"heating-load.json"),JsonSerializer.SerializeToUtf8Bytes(report,Engine.Json));
             File.WriteAllBytes(Path.Combine(staging,"building.lpfg"),JsonSerializer.SerializeToUtf8Bytes(study.Input,Engine.Json));
             File.WriteAllText(Path.Combine(staging,"report.html"),HeatLoadHtml(study),Encoding.UTF8);
+            ProcedureB.Write(staging,study);
             LocalFiles.PublishDirectory(staging,destination);
         }
         finally { if(Directory.Exists(staging))Directory.Delete(staging,true); }
@@ -53,6 +54,7 @@ public static partial class BuildingExport
         string E(string value)=>WebUtility.HtmlEncode(value);
         var html=new StringBuilder("<!doctype html><html lang='de'><meta charset='utf-8'><title>LoopFORGE Heizlast</title>" +
             "<style>body{font:15px system-ui;margin:2rem;color:#15394a}table{border-collapse:collapse;width:100%}th,td{padding:7px;border-bottom:1px solid #ccd9df;text-align:right}th:first-child,td:first-child{text-align:left}section{break-inside:avoid}</style>");
+        html.Append("<nav><a href='verfahren-b.html'>Verfahren B · Entwurf</a> · <a href='evidence.json'>Eingabebelege</a></nav>");
         html.Append($"<h1>{E(study.Input.Name)}</h1><p>Heizlastabschätzung · Summe der Raumziele {study.RoomTargetsW:N0} W · Keine Ausführungsfreigabe</p>");
         if(study.Input.Site is {} site)html.Append($"<p>{E(site.Municipality)} {E(site.PostalCode)} · {study.Input.OutsideC:N1} °C · {E(site.Reference)}" +
             (site.Local is {} local?$" · {E(local.Version)}":"")+(site.Assumed?" · vorläufig":"")+"</p>");

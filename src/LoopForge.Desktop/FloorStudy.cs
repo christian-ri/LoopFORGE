@@ -2,6 +2,7 @@ using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.VisualTree;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
@@ -153,6 +154,29 @@ internal sealed partial class Workspace
             roomId="BAD";
             view=InputView;Rebuild();await Capture("bungalow-inputs");
             BuildingExport.Write(result,Path.GetFullPath(Path.Combine(folder,"bungalow-report")));
+            view=ReviewView;Rebuild();await Capture("building-evidence");
+            var editing=EditEvidence();
+            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(()=>{},Avalonia.Threading.DispatcherPriority.Background);
+            var modal=owner.OwnedWindows.Single(w=>w.Title=="Eingabebelege");
+            var body=(Control)modal.Content!;
+            T Field<T>(string name) where T:Control=>body.GetVisualDescendants().OfType<T>().Single(x=>x.Name==name);
+            Field<TextBox>("EvidenceSearch").Text="/flowC";
+            await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(()=>{},Avalonia.Threading.DispatcherPriority.Background);
+            Field<ComboBox>("EvidenceStatus").SelectedIndex=1;
+            Field<TextBox>("EvidenceSource").Text="Synthetic input";
+            body.UpdateLayout();
+            using(var image=new RenderTargetBitmap(new PixelSize((int)body.Bounds.Width,(int)body.Bounds.Height)))
+            {
+                image.Render(body);
+                image.Save(Path.Combine(folder,"evidence-dialog.png"));
+            }
+            body.GetVisualDescendants().OfType<Button>().Single(b=>b.Content as string=="Übernehmen")
+                .RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
+            if(!editing.IsCompleted && modal.IsVisible)throw new InvalidDataException("Evidence dialog did not accept synthetic source.");
+            await editing;
+            if(!CanExport || !dirty || InputEvidence.Inspect(project).Single(f=>f.Path=="/flowC").Status!=EvidenceStatus.Sourced)
+                throw new InvalidDataException("Evidence update changed the calculated state.");
+            Restore(false);await Calculate(true);
             var bath=Room!;
             ReplaceRoom(bath with { SetpointC=bath.SetpointC-1 });
             Restore(false);

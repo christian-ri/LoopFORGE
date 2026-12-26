@@ -80,6 +80,10 @@ public record FloorBuilding(int SchemaVersion, string Name, string Origin, Floor
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public CircuitObjective CircuitObjective { get; init; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public ProcedureBInputs? ProcedureB {get;init;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public EvidenceMark[]? Evidence {get;init;}
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public double? InterstoreyU { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]

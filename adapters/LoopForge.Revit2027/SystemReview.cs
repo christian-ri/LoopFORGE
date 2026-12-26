@@ -86,6 +86,8 @@ internal sealed partial class ModelSystem
                 Engine.WriteNew(Path.Combine(folder,"Abgleich.json"),JsonSerializer.Serialize(new {revision,project,solved,lengths,blockers,
                     equipment=elements.ToDictionary(x=>x.Key,x=>Fingerprint(x.Value))},Engine.Json));
                 Engine.WriteNew(Path.Combine(folder,"Pruefbericht.txt"),header+"\n"+details);
+                ProcedureB.Write(folder,project,design with {Network=solved.Network,Hydraulics=solved.Balance.Result,
+                    DistributionStudy=solved,DistributionIssue=null},lengths);
                 TaskDialog.Show("LoopFORGE",folder);
             }
             return;

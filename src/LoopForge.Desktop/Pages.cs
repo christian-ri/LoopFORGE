@@ -118,6 +118,7 @@ internal sealed partial class Workspace
     Control ReportPage()
     {
         var body=Stack(14,TitleFor("Prüfprotokoll"),Note("Revision   "+run.DesignSha256),
+            ButtonFor("Eingabebelege prüfen",()=>_=Guard(ReviewNetworkInputs)),
             Row(Import<Measurements>("Messwerte laden",m=>Apply(Model,4,m)),Import<WorkPlan>("Arbeitsplan laden",p=>Apply(Model with {Plan=p},4)),
                 Import<SiteScope>("Gewerke zuordnen",s=>Apply(Model with {Plan=AssemblyPlanning.Derive(Model.Network,s)},4))));
         foreach(var reason in run.Blockers)body.Children.Add(Box(Note(reason,"#80431A"),"#FFF4E7",12));

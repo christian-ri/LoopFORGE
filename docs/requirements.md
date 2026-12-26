@@ -8,6 +8,8 @@ Each implemented ID below also appears in the console test output. Paths without
 
 | ID | Priority | Observable requirement | Module and evidence |
 | --- | --- | --- | --- |
+| EVD-01 | P0 | Track assumed, sourced and reviewed project inputs. Keep missing values and changed evidence visible and separate from calculated results. | InputEvidence · record replay, changed room ID, explicit zero, stale review, independent design digest |
+| EVD-02 | P0 | Export German residential balancing transfer data with a permanent draft gate until independently validated. Separate targets, calculated flows, field declarations and review. | [Worksheet](evidence-and-procedure-b.md) · numerical head, VdZ mapping, stale inputs, thermal failure and native length consistency |
 | BIM-12 | P0 | Bind Revit geometry to room and host identities, invalidate dependent studies and preview refreshes into a separate copy. | ModelSync, ModelNotices · changed height, footprint, room identity, revision and independent volume |
 | BIM-13 | P0 | Recheck every target and its prior value against the approved preview before any write. | ModelSync · changed identity, version, value, duplicate or missing target. Native host test pending |
 | BIM-10 | P0 | Retain construction evidence and require review of whole U values, layers and uniquely located apertures. Reject changed evidence. | BuildingImport, BuildingReview · [one-level limits](revit-two-pipe.md) |
