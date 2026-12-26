@@ -7,7 +7,10 @@ public sealed record BalanceRoom(string Level,string Id,string Name,double AreaM
     string? ExternalReference,double EmitterTargetW,double? DeficitW);
 public sealed record BalanceOutlet(string RoomId,string Id,string? Header,bool Floor,double DutyW,double TargetLh,
     double SolvedLh,double? BeforeLh,double? ReturnC,double BranchDropPa,double ValveDropPa,
-    string? BeforeSetting,string? ProposedSetting);
+    string? BeforeSetting,string? ProposedSetting)
+{
+    public double? PredictedWaterW {get;init;}
+}
 public sealed record FormCircuit(string Level,bool TwoPipeRadiators,bool Underfloor,double SupplyC,double? ReturnC,
     double TargetLh,double SolvedLh,double PumpGainPa,double PumpHeadM,double DensityKgM3,string CriticalBranch,
     double MinimumPathPa,Status HydraulicStatus,Status ThermalStatus);
@@ -59,22 +62,31 @@ public static partial class ProcedureB
         if(form.DifferentialController==null || form.DifferentialController==true && string.IsNullOrWhiteSpace(form.ControllerDetails))
             open.Add("Differenzdruckregler und ggf. Einstellwerte klären.");
         if(project.EnvelopeSource!=null && !project.ReviewedModelAssumptions)open.Add("Revit-Hülle und Annahmen prüfen.");
-        if(project.Layout?.Levels.Length>1)open.Add("Keine geschossübergreifende Pumpenauslegung. Teilnetze gemeinsam prüfen.");
+        bool parallel=levels.Length==1 && levels[0].Study.Rooms.Any(r=>r.NetworkLevel!=null);
+        if(parallel)
+        {
+            if(project.Layout is not {Levels.Length:>1} layout || levels[0].Study.Rooms.Any(r=>r.NetworkLevel==null) ||
+                !layout.Levels.Select(l=>l.Id).ToHashSet().SetEquals(levels[0].Study.Rooms.Select(r=>r.NetworkLevel!)))
+                throw new InvalidDataException("Geschosse der gemeinsamen Anlage unvollständig.");
+            open.Add("Gemeinsame Anlage · separate Vor- und Rückläufe ab der Anlage für alle Geschosse vor Ort prüfen.");
+        }
+        else if(project.Layout?.Levels.Length>1)open.Add("Keine geschossübergreifende Pumpenauslegung. Teilnetze gemeinsam prüfen.");
         var rooms=new List<BalanceRoom>();
         var outlets=new List<BalanceOutlet>();
         FormCircuit? circuit=null;
         foreach(var level in levels)
         {
             var study=level.Study;
-            var expected=project.Layout?.Project(project,level.Id)??project;
+            var expected=parallel?project:project.Layout?.Project(project,level.Id)??project;
             if(!study.DesignAttempted)expected=expected with {CircuitObjective=study.Input.CircuitObjective};
             if(!ReferenceEquals(expected,study.Input) && JsonSerializer.Serialize(expected,Engine.Json)!=
                 JsonSerializer.Serialize(study.Input,Engine.Json))
                 throw new InvalidDataException("Abweichende Eingaben · Geschoss erneut berechnen.");
             foreach(var r in study.Rooms)
             {
-                string name=level.Id+" · "+r.Input.Name;
-                rooms.Add(new(level.Id,r.Input.Id,r.Input.Name,r.AreaM2,r.Input.SetpointC,r.DesignLoadW,
+                string roomLevel=r.NetworkLevel??level.Id;
+                string name=roomLevel+" · "+r.Input.Name;
+                rooms.Add(new(roomLevel,r.Input.Id,r.Input.Name,r.AreaM2,r.Input.SetpointC,r.DesignLoadW,
                     r.Input.ExternalLoad?.Reference,r.EmitterTargetW,study.DesignAttempted?r.DeficitW:null));
                 if(r.EnvelopeWarning!=null)open.Add(name+" · "+r.EnvelopeWarning);
                 if(r.MissingBridge || r.MissingPickup)open.Add(name+" · "+RoomDefaults.Missing(r.Input));
@@ -91,8 +103,12 @@ public static partial class ProcedureB
             var paths=DistributionPaths.Analyze(study);
             var flow=solved.Balance.Result.Links.ToDictionary(x=>x.Id);
             var before=solved.Balance.Baseline?.Links.ToDictionary(x=>x.Id);
-            var heat=solved.Heat.Links.ToDictionary(x=>x.Id);
-            bool thermal=solved.Heat.Status==Status.FEASIBLE;
+            OperatingDelivery? prediction=null;
+            try{prediction=TemperatureOperatingPoint.CheckedDelivery(study);}
+            catch(Exception e) when(e is InvalidDataException or EngineeringException or ArgumentOutOfRangeException)
+            {open.Add("Wärmeabgabe prüfen · "+e.Message);}
+            var heat=prediction?.Heat.Links.ToDictionary(x=>x.Id);
+            bool thermal=prediction!=null;
             bool feasible=thermal && solved.Balance.Status==Status.FEASIBLE;
             if(!feasible)open.Add("Hydraulik oder Energiebilanz unzulässig. Diagnosewerte nicht übernehmen.");
             if(!solved.Exhaustive)open.Add("Lokale Ventilsuche · Alternativen prüfen.");
@@ -111,8 +127,9 @@ public static partial class ProcedureB
                 // HYD-009, THM-002/003. Exclude common plant and header from local series losses.
                 outlets.Add(new(b.RoomId,id,b.Header,b.Circuit!=null,b.Watts,
                     paths.Paths.Single(p=>p.BranchId==id).TargetM3S*3600000,load.FlowM3S*3600000,
-                    before?[load.Id].FlowM3S*3600000,thermal?heat[load.Id].OutletK-273.15:null,
-                    pipe+valve.DropPa+load.DropPa,valve.DropPa,before?[valve.Id].Setting,feasible?valve.Setting:null));
+                    before?[load.Id].FlowM3S*3600000,heat?[load.Id].OutletK-273.15,
+                    pipe+valve.DropPa+load.DropPa,valve.DropPa,before?[valve.Id].Setting,feasible?valve.Setting:null)
+                    {PredictedWaterW=-heat?[load.Id].HeatAddedW});
             }
             // One common pump and mixed return. A manifold outlet is not a separate pump circuit.
             if(study.CalculationState!="Calculated" || excessiveDrop)
@@ -123,10 +140,10 @@ public static partial class ProcedureB
             var pump=flow["pump"];
             double gain=-pump.DropPa;
             var density=solved.Network.Fluid.DensityKgM3;
-            circuit=new(level.Id,outlets.Any(b=>!b.Floor),outlets.Any(b=>b.Floor),study.Input.FlowC,
-                thermal?heat["plant"].InletK-273.15:null,outlets.Sum(x=>x.TargetLh),pump.FlowM3S*3600000,
+            circuit=new(parallel?"Gesamt":level.Id,outlets.Any(b=>!b.Floor),outlets.Any(b=>b.Floor),study.Input.FlowC,
+                heat?["plant"].InletK-273.15,outlets.Sum(x=>x.TargetLh),pump.FlowM3S*3600000,
                 gain,HeadM(gain,density),density,paths.Critical.BranchId,paths.Critical.RequiredPa,
-                solved.Balance.Status,solved.Heat.Status);
+                solved.Balance.Status,thermal?Status.FEASIBLE:solved.Heat.Status==Status.FEASIBLE?Status.NOT_VERIFIED:solved.Heat.Status);
         }
         open.Add("Ausführung, Ventileinstellungen und Übergabe durch den Fachbetrieb vor Ort bestätigen.");
         return new(project.Name,form,project.Site?.Municipality,project.OutsideC,native?"Revit":"Project",

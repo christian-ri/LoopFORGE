@@ -131,6 +131,24 @@ internal static partial class Program
             }
             finally{folder.Delete(true);}
         });
+        test("EVD-02 One combined draft and no setting when flow tolerance hides a thermal deficit",()=>{
+            var building=ParallelFixture();
+            var system=BuildingDistribution.Parallel(BuildingCalculation.Calculate(building));
+            var draft=ProcedureB.Create(building,system);
+            Check(draft.Status=="DRAFT" && draft.Circuit?.Level=="Gesamt" && draft.Outlets.Length==2);
+            Check(draft.Rooms.Select(r=>r.Level).ToHashSet().SetEquals(["U","EG"]));
+            Near(draft.Circuit!.SolvedLh,36,1e-5);
+            Near(draft.Circuit.ReturnC!.Value,35,1e-5);
+            Near(draft.Outlets.Sum(x=>x.PredictedWaterW!.Value),400,1e-5);
+            Check(draft.Outlets.All(o=>o.ProposedSetting=="A"));
+            Deny(()=>ProcedureB.Create(building with {FlowC=46},system));
+            var under=p with {Distribution=p.Distribution! with {
+                ShutoffPa=674.03718327158,Tolerance=.25,RadiatorSettings=[new("A",.18)]}};
+            var d=ProcedureB.Create(under,BuildingFloor.Calculate(under));
+            Check(d.Circuit!.HydraulicStatus==Status.FEASIBLE && d.Circuit.ThermalStatus==Status.NOT_VERIFIED &&
+                d.Circuit.ReturnC==null && d.Outlets.Single().ProposedSetting==null &&
+                d.Outlets.Single().PredictedWaterW==null && d.OpenItems.Any(x=>x.Contains("Wärmeabgabe")));
+        });
         test("EVD-02 Incomplete and infeasible hydraulics never imply an installed setting",()=>{
             var incomplete=p with {DistributionLeads=null,ProcedureB=null};
             var empty=ProcedureB.Create(incomplete,BuildingFloor.Calculate(incomplete));

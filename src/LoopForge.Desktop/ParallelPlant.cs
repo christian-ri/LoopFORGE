@@ -1,5 +1,5 @@
 using Avalonia.Controls;
-using Avalonia.Layout;
+using Avalonia.Platform.Storage;
 using LoopForge.Application;
 using LoopForge.Core;
 
@@ -52,6 +52,31 @@ internal sealed partial class Workspace
             }
             var window=new Window{Title="Gesamtanlage · Vorplanung",Width=800,Height=580,MinWidth=650,MinHeight=400,
                 WindowStartupLocation=WindowStartupLocation.CenterOwner,Background=B(Paper)};
+            var status=Note("");
+            var export=ButtonFor("Verfahren B · Entwurf exportieren");
+            export.Click+=async (_,_)=>{
+                export.IsEnabled=false;
+                try
+                {
+                    var picked=await window.StorageProvider.OpenFolderPickerAsync(new(){Title="Zielordner für Gesamtanlage wählen"});
+                    if(picked.FirstOrDefault()?.TryGetLocalPath() is not string folder)return;
+                    Guard();
+                    var output=Path.Combine(folder,"LoopFORGE-Gesamtanlage-"+DateTime.Now.ToString("yyyyMMdd-HHmmssfff"));
+                    var staging=output+"."+Guid.NewGuid().ToString("N")+".tmp";
+                    Directory.CreateDirectory(staging);
+                    try
+                    {
+                        await Task.Run(()=>ProcedureB.Write(staging,snapshot,design));
+                        Guard();
+                        LocalFiles.PublishDirectory(staging,output);
+                        status.Text="Gespeichert · "+output;
+                    }
+                    finally{if(Directory.Exists(staging))Directory.Delete(staging,true);}
+                }
+                catch(Exception e){status.Text=Describe(e);}
+                finally{export.IsEnabled=true;}
+            };
+            list.Children.Add(export);list.Children.Add(status);
             list.Margin=new(20);
             window.Content=new ScrollViewer{Content=list};
             await window.ShowDialog(owner);

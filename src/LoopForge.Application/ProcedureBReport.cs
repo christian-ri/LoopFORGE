@@ -59,10 +59,10 @@ public static partial class ProcedureB
         End();
         if(d.Outlets.Length>0)
         {
-            h.Append("<h2>Ventilvorschläge je Verbraucher</h2><p>Berechnete Betriebspunkte bei vorgegebener Wasserleistung. "+
+            h.Append("<h2>Ventilvorschläge je Verbraucher</h2><p>Soll und berechnete Wasserleistung am Betriebspunkt. Fehlende Rückläufe oder Stufen sind offen. "+
                 "Anschlussdruckverlust einschließlich Ventil, ohne gemeinsame Leitungen. Einstellungen am Gerät prüfen.</p>");
-            Table("Raum · Verbraucher","W","Soll [l/h]","Vorher [l/h]","Danach [l/h]","RL [°C]","Zweig [kPa]","Ventil [kPa]","Stufe vorher → Vorschlag");
-            foreach(var b in d.Outlets)Row(E(b.RoomId)+" · "+E(b.Id),N(b.DutyW),N(b.TargetLh),N(b.BeforeLh),N(b.SolvedLh),
+            Table("Raum · Verbraucher","Soll [W]","Berechnet [W]","Soll [l/h]","Vorher [l/h]","Danach [l/h]","RL [°C]","Zweig [kPa]","Ventil [kPa]","Stufe vorher → Vorschlag");
+            foreach(var b in d.Outlets)Row(E(b.RoomId)+" · "+E(b.Id),N(b.DutyW),N(b.PredictedWaterW),N(b.TargetLh),N(b.BeforeLh),N(b.SolvedLh),
                 N(b.ReturnC),N(b.BranchDropPa/1000),N(b.ValveDropPa/1000),E(b.BeforeSetting)+" → "+E(b.ProposedSetting));
             End();
         }
