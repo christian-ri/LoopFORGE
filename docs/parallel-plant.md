@@ -1,6 +1,6 @@
 # Common pump with parallel storey feeds
 
-HYD-009/010 and PLANT-001. In the desktop balancing panel, choose **Gemeinsame Anlage prüfen** only when all storeys have the same fluid, supply temperature and one pump and source. Enter each separate supply and return length from the plant including the vertical runs. A shared riser, multiple pumps or mixing valves require a different network. Closed-loop pressure loss excludes static fill pressure. No balancing reserve or valve authority is inferred.
+HYD-009/010 and PLANT-001. In the desktop balancing panel, choose **Gemeinsame Anlage prüfen** only when all storeys have the same fluid, supply temperature and one pump and source. Enter each separate supply and return length from the plant including the vertical runs. For a shared riser, multiple pumps or mixing valves, run the separate [plant duty study](plant-duty.md). Closed-loop pressure loss excludes static fill pressure. No balancing reserve or valve authority is inferred.
 
 The immutable storey designs share the same top-down floor transfer calculation. Level-qualified room, circuit, radiator and header identifiers isolate coincident names. Each floor has its own routed circuits and measured or declared leads. Long graph keys use a deterministic digest so that edge suffixes fit the existing 64-character limit. The compiled system has a single plant edge and pump edge. The original 256-node and 384-edge limits apply. Missing individual leads, duplicate IDs and invalid networks block the solution.
 

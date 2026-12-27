@@ -22,6 +22,16 @@ Download the two platform archives from a successful [main workflow](https://git
 
 ![Desktop with synthetic two-pipe study](docs/assets/desktop.png)
 
+### Generic 3D equipment and installation studies
+
+Use the [six-part equipment library](docs/generic-equipment.md) for the Revit 2027 placement workflow. To view it offline without Revit, run the following command and open the resulting HTML file.
+
+```sh
+dotnet run --project src/LoopForge.Cli -c Release -- library artifacts/library.html
+```
+
+[Floor layout and protection](docs/p1-routing.md) · [Local surface peaks](docs/surface-field.md) · [Risers and part load](docs/plant-duty.md) · [Device and fluid evidence](docs/local-controls.md) · [P1 verification and limits](docs/package-status.md#p1-verification)
+
 ## Run locally
 
 Use a [.NET 10 SDK](https://dotnet.microsoft.com/en-us/download/dotnet/10.0). Open `LoopFORGE.slnx` in a compatible Visual Studio release or run from the repository root.
