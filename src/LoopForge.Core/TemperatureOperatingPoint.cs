@@ -13,6 +13,7 @@ public sealed record ElectricDemand(double GeneratorW,double CirculatorW,int Ban
 public sealed record RoomDelivery(string Id,double TargetW,double UsefulW)
 {
     public double DeficitW=>Math.Max(0,TargetW-UsefulW);
+    public bool UnderTarget=>DeficitW>TemperatureOperatingPoint.ClosureW;
     public double SurplusW=>Math.Max(0,UsefulW-TargetW);
     public double? Coverage=>TargetW>0?UsefulW/TargetW:null;
 }
@@ -28,7 +29,7 @@ public sealed record TemperatureDuty(string Level,double SupplyC,double MixedRet
 // RAD-07. User-qualified design-point cells for one air-to-water plant. Never interpolate.
 public static class TemperatureOperatingPoint
 {
-    const double ClosureW=1e-5; // THM-001, same absolute energy closure as Thermal.Evaluate.
+    internal const double ClosureW=1e-5; // THM-001, same absolute energy closure as Thermal.Evaluate.
     public static void Validate(HeatPumpMap map,Fluid fluid)
     {
         if(string.IsNullOrWhiteSpace(map.Reference) || string.IsNullOrWhiteSpace(map.Reviewer) ||
@@ -92,7 +93,7 @@ public static class TemperatureOperatingPoint
             throw new InvalidDataException($"Abgleich {result.MaxRelativeError:P2} Abweichung · Ziel {p.Distribution!.Tolerance:P2} · Wärmebilanz {solved.Heat.Status}.");
         var point=Resolve(design,result);
         foreach(var r in point.Duty.Rooms)
-            if(r.DeficitW>ClosureW)
+            if(r.UnderTarget)
                 throw new InvalidDataException($"{r.Id} · Am Betriebspunkt fehlen {r.DeficitW:G5} W.");
         return point;
     }

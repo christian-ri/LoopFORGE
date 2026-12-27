@@ -207,19 +207,28 @@ internal sealed partial class Workspace
                 return Box(Stack(10,T("Heizlast noch offen",18,Ink,true),
                     Note(scheduled!=null?"Die Berechnung läuft.":guideProblem??"Eingaben prüfen."),
                     StudioAction("Eingaben öffnen",()=>GoTo(attention))));
+            var review=PlanningGuide.Delivery(study);
+            bool predicted=review.Point!=null;
+            double Missing(RoomFloor room)=>review.Find(room.Input.Id)?.DeficitW??room.DeficitW;
             var header=Metrics(Metric("Heizlast · "+ActiveLevel.Name,$"{study.Rooms.Sum(x=>x.DesignLoadW)/1000:N2} kW",
                     $"{study.Rooms.Length} Räume"),
-                Metric("Fehlleistung",routed?$"{study.Rooms.Sum(x=>x.DeficitW):N0} W":"offen","Auslegung der Heizflächen"),
+                Metric("Fehlleistung",routed?$"{study.Rooms.Sum(Missing):N2} W":"offen",
+                    predicted?"Am berechneten Durchfluss":"Auslegung der Heizflächen"),
                 Metric("Volumenstrom",study.Hydraulics?.Links.Single(x=>x.Id=="pump") is {} pump?$"{pump.FlowM3S*3600000:N1} l/h":"offen","Berechneter Pumpenbetrieb"));
             var rooms=Stack(8,T("Deckung je Raum",17,Ink,true),
-                Note("Kapazität bei Auslegungstemperaturen · Die tatsächliche Wärmeabgabe hängt vom Betriebspunkt ab."));
-            foreach(var r in study.Rooms.OrderByDescending(x=>x.DeficitW))
+                Note(predicted?"Abgabe am berechneten Durchfluss · Fehlleistung und Überschuss je Raum":
+                    "Kapazität bei Auslegungstemperaturen · Die Abgabe am Betriebspunkt ist noch offen."));
+            foreach(var r in study.Rooms.OrderByDescending(Missing))
             {
+                var point=review.Find(r.Input.Id);
+                bool shortfall=point?.UnderTarget??(r.DeficitW>0);
+                string value=!routed?"offen":shortfall?$"{Missing(r):N2} W fehlen":
+                    point!=null?$"{point.SurplusW:N2} W Überschuss":$"{r.CombinedReserveW:N1} W Reserve";
                 var button=ButtonFor("",()=>{roomId=r.Input.Id;GoTo(PlanningStage.Emitters);});
                 button.HorizontalAlignment=button.HorizontalContentAlignment=HorizontalAlignment.Stretch;
                 button.Content=GridOf("*,110,140",T(r.Input.Name,13,Ink,true),T($"{r.DesignLoadW:N0} W Last",12,Muted),
-                    T(!routed?"offen":r.DeficitW>0?$"{r.DeficitW:N1} W fehlen":$"{r.CombinedReserveW:N1} W Reserve",
-                        13,routed && r.DeficitW>0?"#A44121":StudioAccent,true));
+                    T(value,13,routed && shortfall?"#A44121":StudioAccent,true));
+                if(point!=null)ToolTip.SetTip(button,$"{point.UsefulW:N2} W von {point.TargetW:N2} W · Deckung {point.Coverage?.ToString("P2")??"–"}");
                 rooms.Children.Add(button);
             }
             var checks=Stack(10,T("Prüfungen",17,Ink,true),
@@ -232,6 +241,8 @@ internal sealed partial class Workspace
             if(study.DistributionStudy is {} network)checks.Children.Add(Note(BuildingCalculation.DistributionLabel(network)));
             checks.Children.Add(StudioAction("Heizlast im Grundriss",()=>Navigate(LoadsView)));
             checks.Children.Add(StudioAction("Rohrnetz und Hydraulik",()=>Navigate(GraphView)));
+            if(project.Layout?.Levels.Length>1 && routed)
+                checks.Children.Add(StudioAction("Gemeinsame Anlage prüfen",()=>_=Try(CheckParallelPlant)));
             checks.Children.Add(StudioAction("Abgleich und Varianten",()=>Navigate(OptimizeView)));
             checks.Children.Add(StudioAction("Vorlauf vergleichen",()=>_=Try(CompareTemperatures)));
             return new ScrollViewer{Content=Stack(12,header,GridOf("*,12,290",Box(rooms),new Border(),Box(checks)))};
@@ -249,6 +260,8 @@ internal sealed partial class Workspace
                     "Heizlast aller Geschosse mit raumweiser Aufschlüsselung."),
                 Note("Jede Ausgabe enthält den Verfahren-B-Entwurf und das Eingabeverzeichnis. Personenbezogene Angaben vor Weitergabe prüfen."),
                 WrapPanelFor(exportStudy,loads));
+            if(routed && result is {} design && PlanningGuide.Delivery(design).Problem is {} problem)
+                info.Children.Add(Note(problem,"#954315"));
             if(routed && result?.CalculationState!="Calculated")
                 info.Children.Add(Note("Auslegung unvollständig · Die Unterlagen enthalten offene Prüfpunkte.","#954315"));
             return new ScrollViewer{Content=Stack(12,Box(info),EvidencePanel(),

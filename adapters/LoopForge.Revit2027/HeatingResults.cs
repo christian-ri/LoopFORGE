@@ -32,6 +32,7 @@ internal sealed partial class HeatingWindow
     void Display(BuildingFloorResult result,bool design)
     {
         export.IsEnabled=true;
+        var prediction=PlanningGuide.Delivery(result);
         rooms.ItemsSource=result.Rooms.Select(r=>new { Raum=r.Input.Name,Abschätzung_W=r.EstimateAvailable?Math.Round(r.Loss.LoadW):(double?)null,Hinweis=r.EnvelopeWarning,
             Heizlast_W=Math.Round(r.DesignLoadW),Ziel_W=Math.Round(r.EmitterTargetW),Bedarf_HK_W=design?r.RadiatorTargetW:(double?)null,Kreise=r.Runs.Length,
             Boden_W=design?Math.Round(r.AvailableW):(double?)null,
@@ -41,9 +42,11 @@ internal sealed partial class HeatingWindow
             Bodenanteil_W=design?r.FloorCreditedW:(double?)null,
             Heizkörperbeitrag_W=design?r.RadiatorContributionW:(double?)null,
             Deckung_Prozent=design?r.CoverageFraction*100:null,
+            Betriebspunkt_W=prediction.Find(r.Input.Id)?.UsefulW,
+            Betriebspunkt_Fehlleistung_W=prediction.Find(r.Input.Id)?.DeficitW,
             Reserve_W=design?r.CombinedReserveW:(double?)null,
             Fehlleistung_W=design?Math.Round(r.DeficitW):(double?)null }).ToArray();
-        notice.Text=BuildingCalculation.StatusLabel(result)+" · Berechnungsergebnisse dienen der Vorplanung.";
+        notice.Text=(prediction.Problem??BuildingCalculation.StatusLabel(result))+" · Berechnungsergebnisse dienen der Vorplanung.";
     }
 
     async Task CompareTemperature()

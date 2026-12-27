@@ -2,6 +2,11 @@ using LoopForge.Core;
 
 namespace LoopForge.Application;
 
+public sealed record DeliveryReview(TemperatureDuty? Point,string? Problem)
+{
+    public RoomDelivery? Find(string roomId)=>Point?.Rooms.Single(x=>x.Id==roomId);
+}
+
 public enum PlanningStage { Building, Rooms, Emitters, Results, Documents }
 public sealed record GuideState(FloorBuilding Input,string Level,BuildingHeatLoadResult? Loads,
     BuildingFloorResult? Design,PlanningStage Attention,string? Reason)
@@ -60,6 +65,22 @@ public static class PlanningGuide
         return new(input,level,loads,design,attention.Step,attention.Reason);
     }
 
+    // A guide render must not rerun the energy balance for every row or stage.
+    static readonly System.Runtime.CompilerServices.ConditionalWeakTable<BuildingFloorResult,DeliveryReview> Reviews=new();
+    public static DeliveryReview Delivery(BuildingFloorResult design)=>Reviews.GetValue(design,snapshot=>{
+        if(snapshot.DistributionStudy is not {} study)return new(null,snapshot.DistributionIssue);
+        try
+        {
+            var point=TemperatureOperatingPoint.Resolve(snapshot,study.Balance.Result).Duty;
+            var missing=point.Rooms.Where(r=>r.UnderTarget).OrderByDescending(r=>r.DeficitW).FirstOrDefault();
+            if(missing==null)return new(point,null);
+            var name=snapshot.Rooms.Single(r=>r.Input.Id==missing.Id).Input.Name;
+            return new(point,$"{name} · Am Betriebspunkt fehlen {missing.DeficitW:G5} W. Durchfluss und Heizfläche prüfen.");
+        }
+        catch(Exception e) when(e is InvalidDataException or EngineeringException or ArgumentOutOfRangeException)
+        {return new(null,"Wärmeabgabe offen · "+e.Message);}
+    });
+
     static bool RoutingOpen(RoomFloor room)=>room.UnroutedM2>0 || room.Runs.Any(c=>!c.CorridorRouted);
     public static RoomFloor? FirstEmitterIssue(BuildingFloorResult design)=>
         design.Rooms.FirstOrDefault(RoutingOpen)??design.Rooms.FirstOrDefault(r=>r.DeficitW>0);
@@ -72,6 +93,7 @@ public static class PlanningGuide
                 $"{issue.Input.Name} · {issue.DeficitW:N1} W fehlen. Heizflächen prüfen.");
         if(design.DistributionStudy==null)return (PlanningStage.Emitters,design.DistributionIssue??"Anlage und Anbindungen ergänzen.");
         if(design.CalculationState!="Calculated")return (PlanningStage.Results,BuildingCalculation.DistributionLabel(design.DistributionStudy));
+        if(Delivery(design).Problem is {} problem)return (PlanningStage.Results,problem);
         return (PlanningStage.Documents,null);
     }
 }

@@ -20,6 +20,8 @@ While a calculated building stays open, Desktop checks the saved file revision a
 
 The Revit 2027 planning window has five shortcuts above the existing expert commands. The review entry opens the guide. It uses the captured single level after host preflight, checks project and zone revisions and runs the same use cases on project data. Auto-update occurs on opening the guide and after accepted changes while it is visible. The host actions are serialized. A separate write preview is still required. Desktop handles detailed evidence editing.
 
+For a solved network the results step shows predicted useful output, shortfall and surplus at the actual calculated flow. Select a room or inspect the tooltip to compare the delivered and target duties. When the receiver model cannot be evaluated the capacity overview stays visible and the delivery check remains open. A passing flow tolerance with unmet demand keeps attention on the results step. The documents step still permits a diagnostic draft. The same guard suppresses proposed settings in the worksheet. In a multi-storey building, choose the separate common plant action to check independent parallel feeds. The normal room display remains scoped to the current level.
+
 ## Acceptance
 
 - [Portable cases](../tests/LoopForge.Tests/GuideCases.cs) compare both workflows on identical input and independently check 200 W divided by 1000 kg/m³, 4000 J/(kg·K) and 10 K, giving 0.000005 m³/s or 18 l/h. They also cover cancellation, incomplete inputs, a 275 W load-only result, 25% of a 220 W target and 200 + 420 W across separate storeys.

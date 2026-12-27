@@ -21,6 +21,19 @@ internal static partial class Program
             Check(Enum.GetValues<PlanningStage>().Select(PlanningGuide.Label).SequenceEqual(
                 ["Gebäude","Räume","Heizflächen","Ergebnisse","Dokumente"]));
         });
+        test("UX-07 Guide and expert graph agree on a hidden 200/21 W deficit",()=>{
+            var p=TemperatureFixture();
+            var state=PlanningGuide.Evaluate(p with {Distribution=p.Distribution! with {
+                ShutoffPa=674.03718327158,Tolerance=.25,RadiatorSettings=[new("A",.18)]}},"EG");
+            Check(state.Attention==PlanningStage.Results && state.Reason!.Contains("Betriebspunkt"));
+            var study=state.Design!;
+            var predicted=PlanningGuide.Delivery(study).Find("R")!;
+            Near(study.Rooms.Single().DeficitW,0,1e-12);
+            Near(predicted.DeficitW,200d/21,1e-5);
+            Near(predicted.UsefulW,4000d/21,1e-5);
+            Check(new BuildingGraph(study).After.Delivery!.Rooms.Single()==predicted);
+            Check(ProcedureB.Create(state.Input,study).Outlets.Single().ProposedSetting==null);
+        });
         test("UX-07 Missing geometry, site, failed emission and changed room never reuse old results",()=>{
             var p=TemperatureFixture();
             var empty=PlanningGuide.Evaluate(p with {Rooms=[]},"EG");
