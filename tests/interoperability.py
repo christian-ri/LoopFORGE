@@ -58,9 +58,12 @@ if len(sys.argv) > 2:
         path = Path(work) / 'external.ifc'
         ifc.by_type('IfcSIUnit')[0].Prefix = 'MILLI'
         child = ifc.by_type('IfcAnnotation')[0]
-        axis = ifc.createIfcAxis2Placement3D(ifc.createIfcCartesianPoint((3000.,4000.,0.)),None,
+        axis = ifc.createIfcAxis2Placement3D(ifc.createIfcCartesianPoint((3000.,4000.,0.)),ifc.createIfcDirection((0.,0.,1.)),
                                             ifc.createIfcDirection((0.,1.,0.)))
         child.ObjectPlacement = ifc.createIfcLocalPlacement(child.ObjectPlacement, axis)
+        log = validation.json_logger()
+        validation.validate(ifc, log, express_rules=True)
+        assert not log.statements, log.statements[:3]
         ifc.write(str(path))
         trace = next(row for row in convert(path)['lines'] if row['id']==child.GlobalId)
         p, q = trace['points'][:2]

@@ -16,6 +16,10 @@ Scope is the eleven requested work packages on the development branches. Numbers
 | 10 · IFC (#13, #21) | [Standalone building import](ifc-buildings.md), source review and geometry identity, rigid mapped and closed faceted prisms, SI declaration checks and ordered layers. | Independent authoring-tool samples, sloped and non-prismatic shapes, arbitrary meshes, complex roof and slab boundaries and thermal applicability need separate verification. |
 | 11 · Structure (#14) | Separate UI, adapter, smoke and reference test groups. All 111 checks ran in the same order before and after the split. 47 of 48 Mac captures matched byte for byte. The recent-files view contained different paths and timestamps. | No functional change intended. Later follow-ups intentionally add new checks and displays. |
 
+## Verified snapshot
+
+The application revision `560037b` passed 120 portable checks, the CLI/Python comparison, the packaged Mac smoke locally and the [Windows desktop job](https://github.com/christian-ri/LoopFORGE/actions/runs/52028942842/job/160870919798). The subsequent test-only correction supplies the explicit Z axis in the synthetic quarter-turn fixture. [Independent validation](verification.md) checks both the corrected fixture and an IfcOpenShell-authored building. The seven-room bungalow remains an intentionally constrained preliminary study. The example has incomplete routing, unresolved allowances and insufficient generator capacity. Never treat its output as an installation proposal.
+
 ## Acceptance and release
 
 - Run the Release build, full Release tests, CLI balance and independent Python reference. Run the packaged app smoke on both native platforms. It checks IFC review and undo, all five steps, stale revisions, comparisons, diagram selection and the synthetic parallel-plant draft. Only matching source revisions can be compared.
