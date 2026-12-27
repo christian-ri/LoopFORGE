@@ -160,7 +160,8 @@ internal sealed partial class Workspace
                         loop.SurfaceCalculation is {} thermal
                             ?Note($"{(thermal.Case.Mode==SurfaceCircuitMode.TargetUsefulPower?"Raumbedarf":"Fester Rücklauf")} · {thermal.Case.Input.Characteristic.Assembly}\n{thermal.Case.Input.Characteristic.Source}\n"+
                                 $"Log. Übertemperatur {thermal.Point.Water.ExcessK:N2} K · Rücklauf {thermal.Point.Water.ReturnK-273.15:N1} °C")
-                            :Note("Kein Betriebspunkt belegt")),pad:11));
+                            :Note("Kein Betriebspunkt belegt"),
+                        ButtonFor("Temperaturfeld prüfen",async()=>await Try(()=>SurfaceDialog(loop)))),pad:11));
                 }
             }
             return body;

@@ -49,6 +49,7 @@ public static partial class Engine
         loopforge ports <snapshot.json>
         loopforge compile <snapshot.json> <enrichment.json> <new-network.json>
         loopforge products <radiators.csv|xml> <evidence.json> <YYYY-MM-DD> <new-batch.json>
+        loopforge field <building.lpfg> <storey> <circuit> <local.surface.json> <new-study.json>
         loopforge library <new-gallery.html|new-library.json>
         loopforge plant <network.json|building.lpfg> <local-duty.json> <new-study.json>
         loopforge transfer <domains.json> <new-study.json>
@@ -93,6 +94,15 @@ public static partial class Engine
         return bytes;
     }
 
+    public static FieldCheck Field(BuildingFloorResult design,FloorRun run,FieldAssembly data)
+    {
+        var room=design.Rooms.Single(r=>r.Runs.Contains(run));
+        double? solved=design.DistributionStudy?.Balance.Result.Links.Single(l=>l.Id==run.Id+"-load").FlowM3S;
+        double flow=solved??run.DesignFlowM3S;
+        return SurfaceField.Evaluate(run,data,room.Input.SurfaceLimitC+273.15,flow) with
+            {SolvedFlow=solved.HasValue,FlowM3S=flow,Assembly=data};
+    }
+
     public static PlantResult LocalPlant(Network network,string path)
     {
         var request=Parse<PlantRequest>(Read(path));
@@ -120,6 +130,17 @@ public static partial class Engine
         if (args is ["--help"] or ["-h"]) { Console.WriteLine(Usage); return 0; }
         try
         {
+            if(args is ["field",var fieldModel,var fieldLevel,var fieldId,var fieldProfile,var fieldOutput])
+            {
+                var design=BuildingCalculation.Design(BuildingCalculation.Calculate(Parse<FloorBuilding>(Read(fieldModel))),fieldLevel);
+                var fieldRun=design.Rooms.SelectMany(r=>r.Runs).SingleOrDefault(r=>r.Id==fieldId)??
+                    throw new InvalidDataException("Unknown circuit.");
+                var data=Parse<FieldAssembly>(Read(fieldProfile));
+                var check=Field(design,fieldRun,data);
+                WriteNew(fieldOutput,JsonSerializer.Serialize(check,Json));
+                Console.WriteLine($"{check.Status} · {check.Fine.PeakK-273.15:F2} °C peak · {check.PeakChangeK:F3} K mesh change");
+                return 0;
+            }
             if(args is ["library",var libraryPath])
             {
                 var data=JsonSerializer.Serialize(GenericEquipment.Gallery(),Json);
