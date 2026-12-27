@@ -13,8 +13,14 @@ public record PlantRequest(string Evidence,Riser[] Risers,ControlSection[] Contr
 public record ControlBudget(string ValveId,string Emitter,string Preset,double TargetM3S,double OtherPa,
     double ValvePa,double AvailableForValvePa,double ResidualPa,double? DesignAuthority,double? MeasuredDeviationM3S);
 public record MixerState(string Id,double? MixedK,double TargetK,double? HotFraction,bool WithinTolerance);
-public record PlantPoint(string Name,Solution Solution,HeatBalance Heat,MixerState[] Mixing,Violation[] Violations);
-public record PlantResult(Status Status,Network Network,ControlBudget[] Budgets,PlantPoint Design,PlantPoint[] Partial);
+public record PlantPoint(string Name,Solution Solution,HeatBalance Heat,MixerState[] Mixing,Violation[] Violations)
+{
+    public Dictionary<string,double> PumpInputW {get;init;}=[];
+}
+public record PlantResult(Status Status,Network Network,ControlBudget[] Budgets,PlantPoint Design,PlantPoint[] Partial)
+{
+    public Qualification? Evidence {get;init;}
+}
 
 // HYD-007/009/010, PLANT-001..004. A side study never mutates the accepted building.
 public static class PlantDuty
@@ -97,26 +103,36 @@ public static class PlantDuty
             available>0?best.Pa/(best.Pa+other):null,spec.MeasuredM3S-target);
     }
 
-    public static PlantResult Evaluate(Network input,PlantRequest request)
+    public static PlantResult Evaluate(Network input,PlantRequest request,LocalControls? controls=null,DateOnly? date=null)
     {
         Require(!string.IsNullOrWhiteSpace(request.Evidence)&&request.Controls.DistinctBy(c=>c.ValveId).Count()==request.Controls.Length&&
             request.Partial.Length<=100&&request.Partial.DistinctBy(p=>p.Name).Count()==request.Partial.Length&&
             request.Limits is null or {Properties:null,Loads:null,LoadFactor:1},"Supply evidence and distinct controls and duty points. Only rules belong in limits.");
         var connected=Connect(input,request.Risers);
+        if(controls!=null)
+        {
+            controls.Validate(connected,date??DateOnly.FromDateTime(DateTime.UtcNow));
+            connected=controls.Apply(connected);
+        }
         var budgets=request.Controls.Select(s=>Budget(connected,s)).ToArray();
         var chosen=budgets.Where(b=>b.AvailableForValvePa>0).ToDictionary(b=>b.ValveId,b=>b.Preset);
         var design=connected with {Links=connected.Links.Select(l=>l is Valve v&&chosen.TryGetValue(v.Id,out var setting)?
             v with {Selected=setting}:l).ToArray()};
         PlantPoint Run(string name,Network n)
         {
+            if(controls!=null)n=controls.Apply(n);
             var solution=NetworkSolver.Solve(n);
             var heat=Thermal.Evaluate(n,solution);
             var review=Review.Inspect(new(n,new(Status.REVIEW_REQUIRED,null,solution,1,[]),heat,[],1),request.Limits,null);
             var issues=review.Violations.ToList();
+            if(controls!=null)issues.AddRange(controls.Inspect(solution,heat));
+            var power=new Dictionary<string,double>();
             var flows=solution.Links.ToDictionary(x=>x.Id);
             foreach(var pump in n.Links.OfType<Pump>())
             {
                 var point=flows[pump.Id];
+                if(point.FlowM3S>0&&point.DropPa<0&&pump.Efficiency is {} efficiency)
+                    power.Add(pump.Id,-point.DropPa*point.FlowM3S/efficiency);
                 if(point.FlowM3S<=0 || point.DropPa>=0)
                     issues.Add(new(pump.Id,"hydraulicPowerW",-point.FlowM3S*point.DropPa,0,Math.Abs(point.FlowM3S*point.DropPa),
                         "Check pump direction, speed and available head."));
@@ -129,7 +145,7 @@ public static class PlantDuty
                 return new MixerState(g.Id,mixed,m.TargetK,positive?hot/(hot+rec):null,
                     mixed is double actual&&Math.Abs(actual-m.TargetK)<=m.ToleranceK);
             }).ToArray();
-            return new(name,solution,heat,mixers,[..issues]);
+            return new(name,solution,heat,mixers,[..issues]){PumpInputW=power};
         }
         PlantPoint Change(DutyChange d)
         {
@@ -140,7 +156,7 @@ public static class PlantDuty
                 d.Presets.Keys.All(Is<Valve>),"Unknown change or invalid duty value.");
             Link Update(Link e)=>e switch {
                 Emitter {Design:{} load} x when d.LoadFractions.TryGetValue(e.Id,out double f)=>x with {Design=load with {LoadW=load.LoadW*f}},
-                Pump p when d.PumpSpeeds.TryGetValue(e.Id,out double s)=>p with {Speed=s},
+                Pump p when d.PumpSpeeds.TryGetValue(e.Id,out double s)=>p with {Speed=s,Efficiency=s==p.Speed?p.Efficiency:null},
                 Valve v when d.Presets.TryGetValue(e.Id,out string? stage)=>v with {Selected=stage},
                 _=>e};
             Require(d.LoadFractions.Keys.All(k=>design.Links.OfType<Emitter>().Single(e=>e.Id==k).Design!=null),"Missing emitter duty.");

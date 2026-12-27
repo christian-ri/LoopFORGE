@@ -12,6 +12,11 @@ TestResults/
 
 # Private supplier inputs, generated catalogs and project snapshots
 *.heatpump.json
+*.plant.json
+*.qualification.json
+*.devices.json
+*.duty.json
+*.surface.json
 catalog-sources.json
 panel-grids.json
 panel-audit.json

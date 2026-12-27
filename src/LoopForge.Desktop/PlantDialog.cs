@@ -16,12 +16,11 @@ internal sealed partial class Workspace
                 Title="Lokales Anlagenprofil wählen · Steigleitungen, Mischer und Lastfälle",
                 FileTypeFilter=[new FilePickerFileType("Anlagenprofil"){Patterns=["*.json"]}]});
             if(files.FirstOrDefault()?.TryGetLocalPath() is not string path)return;
-            var request=Engine.Parse<PlantRequest>(await File.ReadAllBytesAsync(path));
-            var report=await Task.Run(()=>PlantDuty.Evaluate(Engine.PlantNetwork(snapshot),request));
+            var report=await Task.Run(()=>Engine.LocalPlant(Engine.PlantNetwork(snapshot),path));
             if(!ReferenceEquals(project,snapshot))throw new InvalidDataException("Projekt wurde geändert. Erneut prüfen.");
             ProjectFiles.CheckRevision(location,savedHash);
             ModelNotices.Local.Check(snapshot);
-            var view=Stack(10,T("Anlage · alle Geschosse",20,Ink,true),Note(request.Evidence),
+            var view=Stack(10,T("Anlage · alle Geschosse",20,Ink,true),Note(report.Evidence?.VerificationReference??"Projektkennwerte · ohne Geräteprüfung"),
                 Note("Vorgegebene Wärmeentnahme je Lastfall. Die Prüfung verändert keine Einstellungen im Projekt. Keine Freigabe."),
                 Note(report.Status==Status.INFEASIBLE?"Mindestens ein Grenzwert oder Sollwert wurde verfehlt.":"Vorplanung · Betriebsgrenzen und Leistung prüfen.","#945017"));
             foreach(var b in report.Budgets)
@@ -32,7 +31,8 @@ internal sealed partial class Workspace
                 foreach(var pump in report.Network.Links.OfType<Pump>())
                 {
                     var q=point.Solution.Links.Single(l=>l.Id==pump.Id);
-                    view.Children.Add(Note($"{pump.Id} · {q.FlowM3S*3600000:N1} l/h · {-q.DropPa/1000:N2} kPa"));
+                    string power=point.PumpInputW.TryGetValue(pump.Id,out var watts)?$" · {watts:N2} W elektrisch":"";
+                    view.Children.Add(Note($"{pump.Id} · {q.FlowM3S*3600000:N1} l/h · {-q.DropPa/1000:N2} kPa{power}"));
                 }
                 foreach(var m in point.Mixing)
                     view.Children.Add(Note($"{m.Id} · Mischtemperatur {m.MixedK-273.15:N2} °C · Soll {m.TargetK-273.15:N2} °C",m.WithinTolerance?Blue:"#945017"));

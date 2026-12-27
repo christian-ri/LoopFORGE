@@ -27,6 +27,39 @@ internal static partial class Program
             Check(failed.Status==Status.INFEASIBLE&&failed.Budgets.Single().DesignAuthority==null);
             Reject("plant.input",()=>PlantDuty.Budget(FixturePlant(),section with {Path=["e","v"]}));
         });
+        Test("FLU-001 piecewise heat capacity integration and liquid limits",()=>{
+            var table=new LiquidTable("Synthetic", "mass",100000,300,280,340,true,
+                new("synthetic",0,[new(280,0,new(1000,.001,3800)),new(300,0,new(1000,.001,4200)),
+                    new(340,0,new(1000,.001,4200))]));
+            Near(table.DeltaHJKg(280,340),248000,1e-8);
+            Near(table.DeltaHJKg(340,280),-248000,1e-8);
+            Reject("fluid.envelope",()=>table.At(341));
+            Reject("fluid.envelope",()=>(table with {LinearInterpolation=false}).At(310));
+        });
+        Test("PLANT-002 supplied speed fits replace affinity exactly once and enforce equipment bounds",()=>{
+            var network=FixturePlant();
+            var date=new DateOnly(2026,1,1);
+            var meta=new Qualification(new string('F',64),"1",date,date,"synthetic",true,false,"test","fixture",
+                "SI;Kv=m3/h",DataOrigin.Synthetic);
+            var table=new LiquidTable("Synthetic","volume",100000,300,280,340,true,
+                new("synthetic",0,[new(280,0,network.Fluid),new(340,0,network.Fluid)]));
+            var controls=new LocalControls(meta,table,
+                [new("primary","Pump","P","1",0,.001,0,2500,280,340),
+                 new("v","Valve","V","1",0,.001,0,2000,280,340),
+                 new("generator","Source","G","1",0,.001,0,500,280,340)],
+                [new("primary",1,2100,0,.7),new("primary",.5,756,0,.42)],[new("v",[new("A",.36)])]);
+            var request=new PlantRequest("test",[],[],[new("trial",new(){{"e",.6}},new(){{"primary",.5}},new())]);
+            var study=PlantDuty.Evaluate(network,request,controls,date);
+            // 756/2100 = .36, hence flow .6 of nominal even though the supplied speed is .5.
+            Near(study.Partial.Single().PumpInputW["primary"],.0108,1e-9);
+            Near(study.Design.PumpInputW["primary"],.03,1e-9);
+            Reject("controls.evidence",()=>PlantDuty.Evaluate(network,request,controls,date.AddDays(1)));
+            Reject("controls.evidence",()=>PlantDuty.Evaluate(network,request,controls with {Qualification=meta with {Revoked=true}},date));
+            Reject("controls.speed",()=>PlantDuty.Evaluate(network,request,controls with {Curves=[controls.Curves[0]]},date));
+            var limited=controls with {Devices=controls.Devices.Select(d=>d.Id=="primary"?d with {MaxDropPa=2000}:d).ToArray()};
+            var problem=PlantDuty.Evaluate(network,request,limited,date);
+            Near(problem.Design.Violations.Single().Difference,100,1e-7);
+        });
         Test("PLANT-003 secondary pump recirculates three quarters at 35 C",()=>{
             // Hot 10 ml/s at 50 C, return 30 ml/s at 30 C. Both mixing valves drop 1000 Pa.
             // Two 1 m laminar pipes plus 100 Pa source loss. Secondary duty 32 kPa + 1 kPa bypass.

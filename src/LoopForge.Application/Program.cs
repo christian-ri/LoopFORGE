@@ -8,6 +8,7 @@ using LoopForge.Core;
 
 namespace LoopForge.Application;
 
+public record DeviceFile(LiquidTable Liquid,DeviceRange[] Devices,SpeedFit[] Curves,ValveStages[] Valves);
 public record Project(Network Network, bool Balance, DesignInput? Catalog = null, FloorInput? Panel = null,
     WorkPlan? Plan = null, Scenario? Scenario = null, double? AcceptedDiameterM = null)
 {
@@ -92,6 +93,20 @@ public static partial class Engine
         return bytes;
     }
 
+    public static PlantResult LocalPlant(Network network,string path)
+    {
+        var request=Parse<PlantRequest>(Read(path));
+        if(!path.EndsWith(".plant.json",StringComparison.OrdinalIgnoreCase))return PlantDuty.Evaluate(network,request);
+        string prefix=path[..^".plant.json".Length];
+        var bytes=Read(prefix+".devices.json");
+        var qualification=Parse<Qualification>(Read(prefix+".qualification.json"));
+        if(!string.Equals(Convert.ToHexString(SHA256.HashData(bytes)),qualification.Sha256,StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Device file digest differs from its qualification.");
+        var data=Parse<DeviceFile>(bytes);
+        var controls=new LocalControls(qualification,data.Liquid,data.Devices,data.Curves,data.Valves);
+        return PlantDuty.Evaluate(network,request,controls) with {Evidence=qualification};
+    }
+
     public static Network PlantNetwork(FloorBuilding snapshot)
     {
         var loads=BuildingCalculation.Calculate(snapshot);
@@ -123,7 +138,7 @@ public static partial class Engine
                 var bytes=Read(modelPath);
                 var dutyNetwork=ProjectFormat.IsCurrent(modelPath)
                     ?PlantNetwork(Parse<FloorBuilding>(bytes)):Parse<Network>(bytes);
-                var report=PlantDuty.Evaluate(dutyNetwork,Parse<PlantRequest>(Read(dutyPath)));
+                var report=LocalPlant(dutyNetwork,dutyPath);
                 WriteNew(studyPath,JsonSerializer.Serialize(report,Json));
                 Console.WriteLine($"{report.Status} · {report.Partial.Length} part-load trials · imposed duty, no approval");
                 return 0;
