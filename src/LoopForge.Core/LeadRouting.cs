@@ -8,20 +8,23 @@ internal sealed class LeadRouting
     const int SearchLimit=60000;
     readonly FloorBuilding building;
     readonly PlanBox[] corridors;
+    readonly bool exploring;
     readonly BuildingPlan plan;
     readonly HashSet<Cell> reserved=[];
     readonly Dictionary<string,Dictionary<Cell,bool>> masks=[];
     readonly List<Point[]> installed=[];
-    public bool Full=>installed.Count>=2*(building.Installation?.OutletPairs??60);
+    int Capacity=>Math.Min(building.Installation?.OutletPairs??60,plan.OutletPairs??60);
+    public bool Full=>installed.Count>=2*Capacity;
 
     readonly record struct Cell(int X,int Y);
     readonly record struct Step(Cell At,int Direction);
     internal sealed record Pair(Point[] Supply,Point[] Return,Action Reserve);
     static readonly (int X,int Y)[] directions=[(1,0),(0,1),(-1,0),(0,-1)];
 
-    public LeadRouting(FloorBuilding building)
+    public LeadRouting(FloorBuilding building,bool explore=false)
     {
         this.building=building;
+        exploring=explore;
         plan=building.Plan!;
         corridors=plan.Zones.Where(z=>z.Kind==FloorZoneKind.Corridor).SelectMany(z=>z.Regions).ToArray();
     }
@@ -55,8 +58,12 @@ internal sealed class LeadRouting
 
     public Pair? TryPair(FloorRoom room,Point supply,Point ret)
     {
-        var usable=corridors.Concat(room.Contour!=null?[]:room.Outline).ToArray();
-        var blocked=plan.Zones.Where(z=>z.Kind==FloorZoneKind.Exclusion&&(z.RoomId==null||z.RoomId==room.Id))
+        var usable=exploring
+            ?building.Rooms.SelectMany(r=>r.Outline.Length==0&&r.Contour!=null?
+                PanelGeometry.Inscribe(r.Contour,building.PitchM.Min()*4):r.Outline).ToArray()
+            :corridors.Concat(room.Contour!=null?[]:room.Outline).ToArray();
+        var blocked=plan.Zones.Where(z=>exploring?z.Kind!=FloorZoneKind.Corridor:
+            z.Kind==FloorZoneKind.Exclusion&&(z.RoomId==null||z.RoomId==room.Id))
             .SelectMany(z=>z.Regions).ToArray();
         var walls=plan.Walls.Where(w=>w.Form!=WallForm.OpenBoundary).Select(w=>(Wall:w,Depth:plan.WallDepth(w)/2,
             Length:BuildingGeometry.Distance(w.Start,w.End),
@@ -64,7 +71,7 @@ internal sealed class LeadRouting
         bool Allowed(Point p)
         {
             if(blocked.Any(b=>In(b,p,-Buffer)))return false;
-            bool allowed=room.Contour is {} contour && RoomContour.Contains(contour,p) &&
+            bool allowed=!exploring && room.Contour is {} contour && RoomContour.Contains(contour,p) &&
                 RoomContour.Edges(contour).All(e=>BuildingGeometry.Distance(p,RoomContour.Closest(p,e.Start,e.End))>=Buffer)
                 || usable.Any(b=>In(b,p,Buffer)) ||
                 usable.Any(b=>In(b,p,0)) &&
@@ -151,7 +158,7 @@ internal sealed class LeadRouting
             return seen.Count>=SearchLimit;
         }
 
-        var ports=Enumerable.Range(0,building.Installation?.OutletPairs??60).Select(i=>new Cell(manifold.X+i*2,manifold.Y))
+        var ports=Enumerable.Range(0,Capacity).Select(i=>new Cell(manifold.X+i*2,manifold.Y))
             .TakeWhile(c=>corridors.Any(b=>In(b,At(c),Buffer)&&In(b,At(new(c.X+1,c.Y)),Buffer)))
             .Where(c=>!reserved.Contains(c)&&!reserved.Contains(new(c.X+1,c.Y)) &&
                 AllowedCell(c)&&AllowedCell(new(c.X+1,c.Y)))

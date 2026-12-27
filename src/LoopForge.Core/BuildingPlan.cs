@@ -69,6 +69,8 @@ public record BuildingPlan(WallType[] WallTypes,PlanWall[] Walls,WallOpening[] O
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public string? ZoneViewId {get;init;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public int? OutletPairs {get;init;}
     public double WallDepth(PlanWall wall)
     {
         var type=WallTypes.Single(t=>t.Id==wall.TypeId);
@@ -136,7 +138,7 @@ public static class BuildingGeometry
             var set=new HashSet<string>();
             return names.All(id=>Validation.Key(id)&&set.Add(id));
         }
-        if(p.WallTypes.Length>64 || p.Walls.Length>300 || p.Openings.Length>300 || p.Zones.Length>150 ||
+        if(p.OutletPairs is <1 or >60 || p.WallTypes.Length>64 || p.Walls.Length>300 || p.Openings.Length>300 || p.Zones.Length>150 ||
             !ids(p.WallTypes.Select(t=>t.Id)) || !ids(p.Walls.Select(w=>w.Id)) ||
             !ids(p.Openings.Select(o=>o.Id)) || !ids(p.Zones.Select(z=>z.Id)))
             throw new InvalidDataException("IDs und Anzahl der Bauteile prüfen.");

@@ -29,6 +29,23 @@ internal static partial class Program
             Near(pieces.Sum(p=>p.Area.Area),24-.2*2.2,1e-10);
             Check(pieces.All(p=>p.Area.Overlap(new(2.9,.9,.2,2.2))<1e-10));
         });
+        Test("UFH-010 Auto zones preserve exclusion and a door controls access to the second room",()=>{
+            FloorRoom Room(string id,double x)=>FloorRoom.Sketch(id,id,RoomContour.Rectangle(new(x,0,4,4)),3,false);
+            var input=BuildingFloor.Empty("Study") with {Rooms=[Room("A",0),Room("B",4)],Manifold=new(1,1)};
+            var plan=RoomWalls.Rebuild(input);
+            var wall=plan.Walls.Single(w=>w.AdjacentId!=null);
+            var hole=new FloorZone("Hole",FloorZoneKind.Exclusion,new(.3,.3,.2,.3),"A");
+            input=input with {Plan=plan with {Zones=[hole]}};
+            var request=new ZoneRequest(.5,.15,.4,4);
+            var closed=ZoneProposal.Create(input,request);
+            Check(closed.Unreachable.SequenceEqual(new[]{"B"}));
+            var open=ZoneProposal.Create(input with {Plan=input.Plan with {
+                Openings=[new("Door",wall.Id,OpeningKind.Door,1.5,1,2,1)]}},request);
+            Check(open.Unreachable.Length==0&&open.Plan.Zones.First()==hole&&open.Plan.OutletPairs==4,string.Join(",",open.Unreachable));
+            Check(open.Plan.Zones.Any(z=>z.Kind==FloorZoneKind.Perimeter)&&open.Plan.Zones.Any(z=>z.Kind==FloorZoneKind.Corridor));
+            foreach(var (a,i) in open.Plan.Zones.Select((z,i)=>(z,i)))
+                foreach(var b in open.Plan.Zones.Skip(i+1))Near(a.Area.Overlap(b.Area),0,1e-8);
+        });
         Test("UFH-010 Outlet capacity is shared by the entire storey",()=>{
             var sample=Read<FloorBuilding>("bungalow.floor") with {
                 Installation=new(1,.01,.5,[.15],"synthetic fixture")};

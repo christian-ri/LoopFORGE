@@ -141,6 +141,8 @@ internal sealed partial class Workspace
                                 t.Id==type.Id?t with {Assembly=value}:t).ToArray()}}))),
                         selected.FromContour?new Panel():ButtonFor("Wand entfernen",async()=>await Try(()=>DeleteWall(selected))))),pad:10));
             }
+            if(surfaces&&modelPlan.Walls.Length>0)
+                toolset.Children.Add(ButtonFor("Zonen vorschlagen",async()=>await Try(ProposeZones)));
             if(modelPlan.Zones.Length>0)toolset.Children.Add(ButtonFor("Zonen verwalten",async()=>await Try(EditZones)));
             if(modelPlan.Zones.Any(z=>z.Kind==FloorZoneKind.Corridor))
                 toolset.Children.Add(Note("Zuleitungszone in Blau. Der Verteiler wird vom gesetzten Ursprung aus nach rechts belegt."));
