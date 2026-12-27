@@ -160,6 +160,21 @@ internal static partial class Program
                     Near(p.IfcSource.OffsetM.Y,-27.2,1e-8);
                     Check(p.Plan!.Openings.Length==2 && p.Plan.Walls.Length==7);
                 }
+                // 4 x 3 m, eaves 2.7 and 2.1 m. Roof climbs 0.6 m over the four-metre run.
+                var sloped=Import(brep.Replace("4000.,0.,2700.","4000.,0.,2100.")
+                    .Replace("4000.,3000.,2700.","4000.,3000.,2100."));
+                var captured=sloped.IfcSource!.Elements.Single(o=>o.Kind=="Space"&&o.Shell!=null);
+                Near(captured.Shell!.VolumeM3,28.8,1e-8);
+                Near(captured.Shell.UpperM2,3*Math.Sqrt(16+.36),1e-8);
+                Near(captured.Shell.AreaM2,12+3*Math.Sqrt(16+.36)+14*2.4,1e-8);
+                var upperRoom=sloped.Rooms.Single(r=>sloped.IfcSource.Links.Any(l=>l.Target==r.Id&&l.GlobalId==captured.GlobalId));
+                var detached=sloped with {Rooms=[upperRoom],Layout=BuildingLayout.Default(),Plan=null,OutsideC=-10};
+                detached=detached with {Plan=RoomWalls.Rebuild(detached)};
+                var loss=BuildingHeatLoad.Calculate(detached).Storeys.Single().Study.Rooms.Single().Loss;
+                Near(loss.AirW,.34*28.8*.5*30,1e-7);
+                Near(loss.RoofW,3*Math.Sqrt(16+.36)*30/detached.Roof.Resistance,1e-7);
+                double wallResistance=detached.Plan!.WallTypes.First(t=>t.Category==WallCategory.Exterior).Assembly.Resistance;
+                Near(loss.WallW,14*2.4*30/wallResistance,1e-6);
                 Invalid(()=>Import(mapped.Replace("#903,1.","#903,2.")),"Maßstab");
                 Invalid(()=>Import(mapped.Replace("#2,#28","#2,#909")),"Zyklische");
                 Invalid(()=>Import(brep.Replace(",#836","")),"Prisma");

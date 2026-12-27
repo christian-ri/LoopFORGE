@@ -1,0 +1,7 @@
+# Faceted IFC rooms and roof solids
+
+GEO-001/002, LOAD-001. A faceted space may have one horizontal floor, vertical walls and several planar upper faces. Each face has one simple polygon. Opposite oriented edge pairs, a connected shell, Euler characteristic two and planar faces are required. The summed projected upper area must equal the footprint. Coordinates are transformed into the building frame once. Face coordinates, eaves, volume and surface areas remain part of the reviewed IFC capture. Tilted extruded roofs and slabs retain separate geometry evidence. They cannot silently supply an assembly or a U-value.
+
+Volume is the absolute sum of oriented tetrahedra with a common local reference. Each triangle contributes the scalar triple product divided by six. A face contributes half the norm of its cross-product sum. For the ventilation default use the enclosed volume. For roof transmission use the actual upper area and independently entered construction. Wall area integrates each linear eaves interval as a trapezoid. Openings must fit below the roof throughout their width.
+
+A 4 m by 3 m test room falling from 2.7 m to 2.1 m has volume 28.8 m³, wall area 33.6 m² and upper area 3√16.36 m². Tests check these quantities and the resulting heat-loss terms. The geometry is preliminary. Open, nonplanar, multiply bounded and detached shells are unsupported. A changed footprint, sloping ceiling with an occupied room above, ambiguous shared wall or terrain intersection requires an explicit envelope model. Roof intent alone supplies no thermal geometry.

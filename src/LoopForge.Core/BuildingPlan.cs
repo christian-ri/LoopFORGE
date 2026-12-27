@@ -293,6 +293,16 @@ public static class BuildingGeometry
             }
 
             double height=Math.Min(r.HeightM,neighbour?.HeightM??r.HeightM);
+            var first=SlopingRoom.Space(b,r);
+            var second=neighbour==null?null:SlopingRoom.Space(b,neighbour);
+            if(first!=null||second!=null)
+            {
+                double here=first!=null?SlopingRoom.Height(first,wall,r,openings):r.HeightM;
+                double there=second!=null?SlopingRoom.Height(second,wall,neighbour!,openings):neighbour?.HeightM??here;
+                if(Math.Abs(here-there)>1e-7)
+                    throw new InvalidDataException("Unterschiedliche Deckenkanten an gemeinsamer Wand · "+wall.Id);
+                height=here;
+            }
             double length=Distance(wall.Start,wall.End);
             double openingArea=openings.Sum(o=>o.WidthM*o.HeightM);
             double heatTransfer=openings.Sum(o=>o.U*o.WidthM*o.HeightM);

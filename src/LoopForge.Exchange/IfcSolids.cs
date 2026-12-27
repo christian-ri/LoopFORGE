@@ -6,7 +6,7 @@ namespace LoopForge.Exchange;
 public static partial class Ifc
 {
     // GEO-001. Decode the actual section of a straight prism. Never turn its bounds into a room.
-    readonly record struct Prism(Point[] Loop,double Base,double Height);
+    readonly record struct Prism(Point[] Loop,double Base,double Height,IfcShell? Shell=null);
     const double GeometryEpsilon=1e-8;
 
     static IEnumerable<Vertex> Straight(IIfcCurve curve)
@@ -43,7 +43,7 @@ public static partial class Ifc
         if(bodies.Length==0 && reps.Count==1)bodies=[reps[0]];
         if(bodies.Length!=1)throw new InvalidDataException("Eindeutige Körperdarstellung erforderlich.");
         var (shapeItem,local)=Instance(bodies[0],Placement(item.ObjectPlacement));
-        if(shapeItem is IIfcFacetedBrep facets)return Facets(facets,local,unit);
+        if(shapeItem is IIfcFacetedBrep facets)return Facets(facets,local,unit,item is IIfcSpace,item is IIfcRoof or IIfcSlab);
         if(shapeItem is not IIfcExtrudedAreaSolid solid)
             throw new InvalidDataException("Extrusion oder geschlossenes Flächenprisma erforderlich.");
         var basis=local.Place(solid.Position);
@@ -73,6 +73,17 @@ public static partial class Ifc
         var all=basePoints.Concat(basePoints.Select(v=>v+delta)).ToArray();
         if(all.Any(v=>!double.IsFinite(v.Length)))throw new InvalidDataException("Ungültige Koordinaten.");
         double bottom=all.Min(v=>v.Z),top=all.Max(v=>v.Z);
+        if(item is IIfcRoof or IIfcSlab && all.Any(v=>v.Z-bottom>GeometryEpsilon&&top-v.Z>GeometryEpsilon))
+        {
+            var lid=basePoints.Select(p=>p+delta).ToArray();
+            var faces=new List<Vertex[]>{basePoints.Reverse().ToArray(),lid};
+            for(int i=0;i<lid.Length;i++)
+            {
+                int j=(i+1)%lid.Length;
+                faces.Add([basePoints[i],basePoints[j],lid[j],lid[i]]);
+            }
+            return Shell(faces,false);
+        }
         // Horizontal sweeps of rectangles are common for window and door recesses.
         if(top-bottom<=GeometryEpsilon || all.Any(v=>v.Z-bottom>GeometryEpsilon && top-v.Z>GeometryEpsilon))
             throw new InvalidDataException("Geneigter oder nicht prismatischer Körper.");

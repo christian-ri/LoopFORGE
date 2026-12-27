@@ -95,6 +95,7 @@ public static partial class Ifc
             string? level=Level(p);
             double? z=null,height=null;
             Point[] loop=[];
+            IfcShell? shell=null;
             if(p is IIfcBuildingStorey storey)
             {
                 z=storey.ObjectPlacement!=null?Placement(storey.ObjectPlacement).O.Z*unit:
@@ -111,7 +112,8 @@ public static partial class Ifc
                 try
                 {
                     var solid=Body(p,unit);
-                    z=solid.Base;height=solid.Height;loop=solid.Loop;
+                    z=solid.Base;height=solid.Height;loop=solid.Loop;shell=solid.Shell;
+                    if(shell!=null)notes.Add($"{name} · Volumen {shell.VolumeM3:N2} m³ · obere Flächen {shell.UpperM2:N2} m² · Hülle prüfen.");
                 }
                 catch(Exception e) when(e is InvalidDataException or NotSupportedException)
                 {
@@ -128,7 +130,7 @@ public static partial class Ifc
             var raw=declarations.Select(v=>Convert.ToString(v.NominalValue.Value,System.Globalization.CultureInfo.InvariantCulture)).ToArray();
             objects.Add(new(id,kind,name,level,voids.GetValueOrDefault(p.EntityLabel)??fills.GetValueOrDefault(p.EntityLabel),
                 boundaries[p.EntityLabel].Distinct().Order(StringComparer.Ordinal).ToArray(),loop,z,height,
-                raw.Length==0?null:string.Join(" / ",raw)){DeclaredUWM2K=DeclaredU(declarations,defaults),Layers=layers(p)});
+                raw.Length==0?null:string.Join(" / ",raw)){Shell=shell,DeclaredUWM2K=DeclaredU(declarations,defaults),Layers=layers(p)});
         }
         var spaces=objects.Where(o=>o.Kind=="Space").ToArray();
         var used=objects.Where(o=>o.Kind=="Storey" && spaces.Any(s=>s.StoreyId==o.GlobalId)).ToArray();
@@ -136,7 +138,11 @@ public static partial class Ifc
         double datum=used.OrderBy(l=>Math.Abs(l.BaseM!.Value)).ThenBy(l=>l.BaseM).First().BaseM!.Value;
         var offset=new Point(spaces.Min(r=>r.Footprint.Min(p=>p.X)),spaces.Min(r=>r.Footprint.Min(p=>p.Y)));
         // Suppress transform round-off at a nanometre, below the core's 1e-8 m edge tolerance.
-        var local=objects.Select(o=>o with {Footprint=o.Footprint.Select(p=>
+        Position Shift(Position v)=>new(v.X-offset.X,v.Y-offset.Y,v.Z-datum);
+        var local=objects.Select(o=>o with {Shell=o.Shell is {} shell?shell with {
+            Faces=shell.Faces.Select(f=>f.Select(Shift).ToArray()).ToArray(),
+            Eaves=shell.Eaves.Select(e=>new RoofEdge(Shift(e.Start),Shift(e.End))).ToArray()}:null,
+            Footprint=o.Footprint.Select(p=>
             new Point(Math.Round(p.X-offset.X,9),Math.Round(p.Y-offset.Y,9))).ToArray(),
             BaseM=o.BaseM is {} bottom?Math.Round(bottom-datum,9):null,
             HeightM=o.HeightM is {} h?Math.Round(h,9):null}).ToArray();

@@ -43,7 +43,7 @@ public static partial class Ifc
 
     // Only closed straight prisms. Validate cap correspondence and all side faces.
     // The ordered cap retains concavities. A bounding box is never substituted.
-    static Prism Facets(IIfcFacetedBrep body,Frame frame,double unit)
+    static Prism Facets(IIfcFacetedBrep body,Frame frame,double unit,bool space,bool roof)
     {
         static InvalidDataException Invalid()=>new("Geschlossenes Prisma mit deckungsgleichen, ebenen Flächen erforderlich.");
         if(body is IIfcFacetedBrepWithVoids || body.Outer.CfsFaces.Count is <5 or >102)throw Invalid();
@@ -60,6 +60,8 @@ public static partial class Ifc
         var min=faces.Min(f=>f.Min(v=>v.Z));
         var max=faces.Max(f=>f.Max(v=>v.Z));
         if(max-min<=2*GeometryEpsilon)throw Invalid();
+        if(roof || space&&faces.SelectMany(f=>f).Any(p=>p.Z-min>GeometryEpsilon&&max-p.Z>GeometryEpsilon))
+            return Shell(faces,space);
         var caps=faces.Where(f=>f.All(v=>Math.Abs(v.Z-min)<=GeometryEpsilon)).ToArray();
         if(caps.Length!=1 || faces.Count!=caps[0].Length+2)throw Invalid();
         var bottom=caps[0];

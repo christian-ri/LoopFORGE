@@ -303,6 +303,13 @@ public static class BuildingFloor
     internal static RoomLoss ScreeningLoss(FloorBuilding b,FloorRoom r,double baseM,
         double roofM2,double groundM2,double exposedM2,double verticalW)
     {
+        var shell=SlopingRoom.Space(b,r)?.Shell;
+        if(shell!=null)
+        {
+            if(Math.Abs(roofM2-r.FloorAreaM2)>1e-7 || r.Above!=null)
+                throw new InvalidDataException("Geneigte Decke mit angrenzendem Geschoss oder Pufferraum prüfen · "+r.Name);
+            roofM2=shell.UpperM2;
+        }
         var (wall,openings,adjacent,soil,unheated)=BuildingGeometry.Transmission(b,r,baseM);
         double outdoor=r.SetpointC-b.OutsideC;
         // Only residual surfaces remain after inter-storey contact has been removed.
@@ -321,7 +328,7 @@ public static class BuildingFloor
         if(exposedM2>1e-8 && b.ExposedFloorU==null)
             throw new InvalidDataException($"„{r.Name}“ hat {exposedM2:N2} m² Boden gegen Außenluft. Unter Eingaben den U-Wert für diesen Boden ergänzen.");
         var inputs = r.LoadInputs;
-        var flow = inputs?.Air?.EffectiveM3H ?? r.FloorAreaM2*r.HeightM*r.AirChangesPerHour;
+        var flow = inputs?.Air?.EffectiveM3H ?? (shell?.VolumeM3??r.FloorAreaM2*r.HeightM)*r.AirChangesPerHour;
         var loss = new RoomLoss(wall,openings,
             roofM2*outdoor/b.Roof.Resistance,groundM2*(r.SetpointC-b.GroundC)/b.Ground.Resistance,
             adjacent+verticalW,.34*flow*outdoor)
