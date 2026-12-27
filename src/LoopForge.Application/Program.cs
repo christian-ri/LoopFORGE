@@ -48,6 +48,7 @@ public static partial class Engine
         loopforge ports <snapshot.json>
         loopforge compile <snapshot.json> <enrichment.json> <new-network.json>
         loopforge products <radiators.csv|xml> <evidence.json> <YYYY-MM-DD> <new-batch.json>
+        loopforge plant <network.json|building.lpfg> <local-duty.json> <new-study.json>
         loopforge transfer <domains.json> <new-study.json>
         loopforge manifold <zones.json> <new-network.json>
         loopforge slab <assembly.json> <new-study.json>
@@ -90,12 +91,29 @@ public static partial class Engine
         return bytes;
     }
 
+    public static Network PlantNetwork(FloorBuilding snapshot)
+    {
+        var loads=BuildingCalculation.Calculate(snapshot);
+        var design=loads.Storeys.Length>1?BuildingDistribution.Parallel(loads):BuildingCalculation.Design(loads,null);
+        return design.DistributionStudy?.Network??throw new InvalidDataException(design.DistributionIssue??"Missing distribution data.");
+    }
+
     public static int Execute(string[] args)
     {
         CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
         if (args is ["--help"] or ["-h"]) { Console.WriteLine(Usage); return 0; }
         try
         {
+            if(args is ["plant",var modelPath,var dutyPath,var studyPath])
+            {
+                var bytes=Read(modelPath);
+                var dutyNetwork=ProjectFormat.IsCurrent(modelPath)
+                    ?PlantNetwork(Parse<FloorBuilding>(bytes)):Parse<Network>(bytes);
+                var report=PlantDuty.Evaluate(dutyNetwork,Parse<PlantRequest>(Read(dutyPath)));
+                WriteNew(studyPath,JsonSerializer.Serialize(report,Json));
+                Console.WriteLine($"{report.Status} · {report.Partial.Length} part-load trials · imposed duty, no approval");
+                return 0;
+            }
             if (args is ["surface", var surfaceInput, var surfaceOutput])
             {
                 var circuit = Parse<SurfaceCircuitCase>(Read(surfaceInput));

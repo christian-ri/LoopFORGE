@@ -42,7 +42,7 @@ internal sealed partial class Workspace
         }
         foreach(var p in run.Review.Paths)
             body.Children.Add(Box(Stack(6,T($"{p.Pump}   →   {p.Emitter}     {(p.Critical?"·   Kritischer Pfad":"")}",15,Blue,true),
-                Note(string.Join("   /   ",p.Links)),T($"Druckverlust   {p.PassivePa:N0} Pa     ·     Ventilautorität   {p.Authority:P1}"))));
+                Note(string.Join("   /   ",p.Links)),T($"Druckverlust   {p.PassivePa:N0} Pa     ·     Ventilanteil   {p.OperatingValveShare:P1}"))));
         return body;
     }
     Control PanelPage()

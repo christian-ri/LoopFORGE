@@ -95,7 +95,7 @@ internal static partial class Program
             var date = new DateOnly(2026, 1, 1);
             var rule = new Profile("test", "synthetic", date, date, "fixture", "test", [new("P-01", "flowM3S", .001, null, "project", "fixture")]);
             var r = EntryPoint.Calculate(Full() with { Scenario = new(date, Rules: rule) });
-            Check(r.Review.Paths.Count(x => x.Critical) == 1 && r.Review.Paths.All(x => x.Authority is > 0 and < 1));
+            Check(r.Review.Paths.Count(x => x.Critical) == 1 && r.Review.Paths.All(x => x.OperatingValveShare is > 0 and < 1));
             Near(r.Review.Violations.Single().Difference, .001 - r.Hydraulic.Result.Links.Single(f => f.Id == "P-01").FlowM3S, 1e-12);
             Check(r.Status == Status.INFEASIBLE && r.Work is { Blocked: true } && r.Work.Reasons!.Any(x => x.Contains("P-01")));
             Check(Report.Render(r, true).Contains("Gesamt · INFEASIBLE"));

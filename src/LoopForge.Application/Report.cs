@@ -80,7 +80,7 @@ public static class Report
             Header(L("Operating paths","Fließwege am Betriebspunkt"));
             Table("ID",L("Passive Pa","Passiv Pa"),L("Valve Pa","Ventil Pa"),L("Valve share","Ventilanteil"),L("Highest passive loss","Höchster passiver Verlust"));
             foreach (var p in run.Review.Paths) Row(p.Emitter,p.PassivePa.ToString("F1"),p.ValvePa.ToString("F1"),
-                p.Authority?.ToString("P2"),p.Critical ? "●" : "");
+                p.OperatingValveShare?.ToString("P2"),p.Critical ? "●" : "");
             End();
         }
 

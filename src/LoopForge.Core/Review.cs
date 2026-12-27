@@ -27,7 +27,7 @@ public record Scenario(DateOnly Date, LoadCase[]? Loads = null, FluidGrid? Prope
     double LoadFactor = 1);
 public record Violation(string Component, string Quantity, double Actual, double Limit, double Difference, string Remedy);
 public record PathCheck(string Pump, string Emitter, string[] Links, double PassivePa, double ValvePa,
-    double RequiredPa, double AvailablePa, double? Authority, bool Critical);
+    double RequiredPa, double AvailablePa, double? OperatingValveShare, bool Critical);
 public record PlantReview(Status RulesStatus, Violation[] Violations, PathCheck[] Paths, LoadBreakdown[] Loads);
 
 public static class Review
@@ -80,6 +80,11 @@ public static class Review
             var edge = n.Links.Single(e => e.Id == f.Id);
             (double actual, string remedy) = bound.Quantity switch
             {
+                "inletK" when temps.ContainsKey(f.Id) => (temps[f.Id].InletK, "Check return and mixing temperatures."),
+                "speedRatio" when edge is Pump motor => (motor.Speed, "Select a documented pump setting."),
+                "valveKvM3H" when edge is Valve v => (v.Settings.Single(s=>s.Name==v.Selected).KvM3H,"Review the selected preset and controller range."),
+                "densityKgM3" => (n.Fluid.DensityKgM3, "Check fluid compatibility."),
+                "viscosityPaS" => (n.Fluid.ViscosityPaS, "Check fluid formulation and operating temperature."),
                 "flowM3S" => (Math.Abs(f.FlowM3S), "Review balancing, bypass and source flow."),
                 "dropPa" => (Math.Abs(f.DropPa), "Review differential pressure and available pump head."),
                 "velocityMS" when edge is Pipe => (Math.Abs(f.VelocityMS!.Value), "Review bore and design flow."),

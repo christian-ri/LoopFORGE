@@ -1,0 +1,48 @@
+using Avalonia.Controls;
+using Avalonia.Platform.Storage;
+using LoopForge.Application;
+using LoopForge.Core;
+
+namespace LoopForge.Desktop;
+
+internal sealed partial class Workspace
+{
+    internal sealed partial class FloorStudyWindow
+    {
+        async Task CheckPlantDuty()
+        {
+            var snapshot=project;
+            var files=await owner.StorageProvider.OpenFilePickerAsync(new(){
+                Title="Lokales Anlagenprofil wählen · Steigleitungen, Mischer und Lastfälle",
+                FileTypeFilter=[new FilePickerFileType("Anlagenprofil"){Patterns=["*.json"]}]});
+            if(files.FirstOrDefault()?.TryGetLocalPath() is not string path)return;
+            var request=Engine.Parse<PlantRequest>(await File.ReadAllBytesAsync(path));
+            var report=await Task.Run(()=>PlantDuty.Evaluate(Engine.PlantNetwork(snapshot),request));
+            if(!ReferenceEquals(project,snapshot))throw new InvalidDataException("Projekt wurde geändert. Erneut prüfen.");
+            ProjectFiles.CheckRevision(location,savedHash);
+            ModelNotices.Local.Check(snapshot);
+            var view=Stack(10,T("Anlage · alle Geschosse",20,Ink,true),Note(request.Evidence),
+                Note("Vorgegebene Wärmeentnahme je Lastfall. Die Prüfung verändert keine Einstellungen im Projekt. Keine Freigabe."),
+                Note(report.Status==Status.INFEASIBLE?"Mindestens ein Grenzwert oder Sollwert wurde verfehlt.":"Vorplanung · Betriebsgrenzen und Leistung prüfen.","#945017"));
+            foreach(var b in report.Budgets)
+                view.Children.Add(Note($"{b.ValveId} · {b.Preset} · Autorität {b.DesignAuthority?.ToString("P1")??"offen"} · verfügbar {b.AvailableForValvePa:N0} Pa · Rest {b.ResidualPa:N0} Pa"));
+            foreach(var point in report.Partial.Prepend(report.Design))
+            {
+                view.Children.Add(T(point==report.Design?"Auslegung":point.Name,17,Ink,true));
+                foreach(var pump in report.Network.Links.OfType<Pump>())
+                {
+                    var q=point.Solution.Links.Single(l=>l.Id==pump.Id);
+                    view.Children.Add(Note($"{pump.Id} · {q.FlowM3S*3600000:N1} l/h · {-q.DropPa/1000:N2} kPa"));
+                }
+                foreach(var m in point.Mixing)
+                    view.Children.Add(Note($"{m.Id} · Mischtemperatur {m.MixedK-273.15:N2} °C · Soll {m.TargetK-273.15:N2} °C",m.WithinTolerance?Blue:"#945017"));
+                foreach(var f in point.Solution.Links.Where(f=>f.TargetM3S.HasValue))
+                    view.Children.Add(Note($"{f.Id} · Soll {f.TargetM3S*3600000:N1} l/h · Ist {f.FlowM3S*3600000:N1} l/h · Abweichung {f.RelativeError:P1}"));
+                foreach(var issue in point.Violations)
+                    view.Children.Add(Note($"{issue.Component} · {issue.Quantity} · {issue.Actual:G5} · Grenze {issue.Limit:G5}","#945017"));
+                foreach(var issue in point.Heat.Diagnostics)view.Children.Add(Note(issue.Message,"#945017"));
+            }
+            await Form("Steigleitungen und Teillast",view,()=>Task.FromResult(true),"Schließen");
+        }
+    }
+}
