@@ -12,6 +12,7 @@ internal sealed class LeadRouting
     readonly BuildingPlan plan;
     readonly HashSet<Cell> reserved=[];
     readonly Dictionary<string,Dictionary<Cell,bool>> masks=[];
+    readonly Dictionary<string,Dictionary<Cell,int>> components=[];
     readonly List<Point[]> installed=[];
     int Capacity=>Math.Min(building.Installation?.OutletPairs??60,plan.OutletPairs??60);
     public bool Full=>installed.Count>=2*Capacity;
@@ -110,17 +111,17 @@ internal sealed class LeadRouting
             if(reserved.Contains(source)||reserved.Contains(target)||other.Contains(source)||other.Contains(target))return null;
             var queue=new PriorityQueue<Step,(int Cost,int Remaining)>();
             var start=new Step(source,4);
-            var prior=new Dictionary<Step,Step>();
-            var cost=new Dictionary<Step,int>{{start,0}};
+            var prior=new Dictionary<Cell,Cell>();
+            var cost=new Dictionary<Cell,int>{{source,0}};
             queue.Enqueue(start,(Manhattan(source,target)*10,0));
             int steps=0;
             while(queue.TryDequeue(out var here,out var priority) && ++steps<SearchLimit)
             {
-                if(priority.Cost!=cost[here]+Manhattan(here.At,target)*10)continue;
+                if(priority.Cost!=cost[here.At]+Manhattan(here.At,target)*10)continue;
                 if(here.At==target)
                 {
                     var path=new List<Cell>{target};
-                    while(prior.TryGetValue(here,out var parent)){path.Add(parent.At);here=parent;}
+                    while(prior.TryGetValue(path[^1],out var parent))path.Add(parent);
                     path.Reverse();return path;
                 }
                 for(int direction=0;direction<4;direction++)
@@ -131,33 +132,40 @@ internal sealed class LeadRouting
                     if(reserved.Contains(cell)||other.Contains(cell)||!AllowedCell(cell))continue;
                     if(!AllowedHalf(new(here.At.X+cell.X,here.At.Y+cell.Y)))continue;
                     var next=new Step(cell,direction);
-                    int candidate=cost[here]+10+(here.Direction==direction||here.Direction==4?0:7);
-                    if(cost.TryGetValue(next,out var former)&&former<=candidate)continue;
-                    cost[next]=candidate;prior[next]=here;queue.Enqueue(next,(candidate+Manhattan(cell,target)*10,Manhattan(cell,target)));
+                    int candidate=cost[here.At]+10+(here.Direction==direction||here.Direction==4?0:7);
+                    if(cost.TryGetValue(cell,out var former)&&former<=candidate)continue;
+                    cost[cell]=candidate;prior[cell]=here.At;queue.Enqueue(next,(candidate+Manhattan(cell,target)*10,Manhattan(cell,target)));
                 }
             }
             return null;
         }
         List<Cell>? inlet=null,outlet=null;
         // Filter unreachable components before the more expensive direction-aware search.
-        bool Connected(Cell start,Cell target)
+        if(!components.TryGetValue(room.Id,out var regions))
+        {regions=[];components.Add(room.Id,regions);}
+        int Component(Cell start)
         {
+            if(regions.TryGetValue(start,out int known))return known;
+            if(reserved.Contains(start)||!AllowedCell(start))return -1;
             var queue=new Queue<Cell>();queue.Enqueue(start);
-            var seen=new HashSet<Cell>{start};
-            while(queue.TryDequeue(out var a)&&seen.Count<SearchLimit)
+            int index=regions.Count+1;
+            int visited=0;
+            regions.Add(start,index);
+            while(queue.TryDequeue(out var a))
             {
-                if(a==target)return true;
+                if(++visited>SearchLimit){regions.Clear();return 0;}
                 foreach(var (dx,dy) in directions)
                 {
                     var b=new Cell(a.X+dx,a.Y+dy);
-                    if(reserved.Contains(b)||seen.Contains(b)||!AllowedCell(b)||
+                    if(reserved.Contains(b)||regions.ContainsKey(b)||!AllowedCell(b)||
                         !AllowedHalf(new(a.X+b.X,a.Y+b.Y)))continue;
-                    seen.Add(b);queue.Enqueue(b);
+                    regions.Add(b,index);queue.Enqueue(b);
                 }
             }
-            return seen.Count>=SearchLimit;
+            return index;
         }
-
+        int destination=Component(s);
+        if(destination<0||destination>0&&Component(r)!=destination)return null;
         var ports=Enumerable.Range(0,Capacity).Select(i=>new Cell(manifold.X+i*2,manifold.Y))
             .TakeWhile(c=>corridors.Any(b=>In(b,At(c),Buffer)&&In(b,At(new(c.X+1,c.Y)),Buffer)))
             .Where(c=>!reserved.Contains(c)&&!reserved.Contains(new(c.X+1,c.Y)) &&
@@ -166,16 +174,24 @@ internal sealed class LeadRouting
         foreach(var port in ports)
         {
             var next=new Cell(port.X+1,port.Y);
-            if(!Connected(port,s)||!Connected(port,r))continue;
+            if(destination>0&&Component(port)!=destination)continue;
+            int lower=Manhattan(port,s)+Manhattan(next,r)+2;
+            void Consider(List<Cell>? first,List<Cell>? second)
+            {
+                if(first==null||second==null || inlet!=null&&outlet!=null&&first.Count+second.Count>=inlet.Count+outlet.Count)return;
+                var lead=Simplify(first,supply);var back=Simplify(second,ret);
+                if(!Separated(lead,back)||installed.Any(l=>!Separated(l,lead)||!Separated(l,back)))return;
+                inlet=first;outlet=second;
+            }
             foreach(bool swapped in new[]{false,true})
             {
                 Cell left=swapped?next:port,right=swapped?port:next;
-                inlet=Find(left,s,[right,r]);
-                outlet=inlet==null?null:Find(right,r,[..inlet]);
-                if(inlet!=null&&outlet!=null)break;
-                outlet=Find(right,r,[left,s]);
-                inlet=outlet==null?null:Find(left,s,[..outlet]);
-                if(inlet!=null&&outlet!=null)break;
+                var first=Find(left,s,[right,r]);
+                Consider(first,first==null?null:Find(right,r,[..first]));
+                if(inlet!=null&&outlet!=null&&inlet.Count+outlet.Count<=lower+2)break;
+                var second=Find(right,r,[left,s]);
+                Consider(second==null?null:Find(left,s,[..second]),second);
+                if(inlet!=null&&outlet!=null&&inlet.Count+outlet.Count<=lower+2)break;
             }
             if(inlet!=null&&outlet!=null)break;
         }
@@ -196,6 +212,7 @@ internal sealed class LeadRouting
             return null;
         return new(supplyLine,returnLine,()=>{
             reserved.UnionWith(inlet);reserved.UnionWith(outlet);
+            components.Clear();
             installed.Add(supplyLine);installed.Add(returnLine);
         });
     }

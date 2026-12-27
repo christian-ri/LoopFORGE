@@ -18,6 +18,19 @@ internal static partial class Program
             Check(loadOnly.Hydraulics==null && loadOnly.Rooms.All(r=>r.Runs.Length==0));
             Check(study.Rooms.Single(r=>r.Input.Id=="BAD").Input.Name=="Bad");
             Check(study.Rooms.Sum(r=>r.Runs.Length)>0);
+            var unused=study.Rooms.Sum(r=>r.UnroutedM2);
+            // The two unqualified 120 mm perimeter regions are never counted as installed.
+            double missing=(1.04637-.35084)*(9.14481-6.1)+.81563*3.37099;
+            Check(unused>=missing-1e-8,"Perimeter data regression");
+            // Three connected living-room regions, independently measured from the drawing.
+            double living=4.87044*(4.12-.35248)+(5.09745-1.04637)*(9.14481-6.1)+3.38454*1.01827;
+            Check(study.Rooms.Single(r=>r.Input.Id=="W").Runs.Sum(c=>c.Panel.Area)>=living-1e-7,"Feed access regression");
+            foreach(var r in study.Rooms.Where(r=>r.FloorTargetW>0))
+                Near(r.Runs.Sum(c=>c.Panel.Area)+r.UnroutedM2,
+                    BuildingGeometry.HeatingPieces(input,r.Input).Sum(a=>a.Area.Area),1e-7);
+            var portLocations=study.Rooms.SelectMany(r=>r.Runs)
+                .SelectMany(c=>new[]{c.Supply[0],c.Return[0]}).ToArray();
+            Check(portLocations.Distinct().Count()==portLocations.Length);
             Check(study.Rooms.SelectMany(r=>r.Runs).All(r=>r.CorridorRouted));
             Check(study.Rooms.All(r=>r.UnroutedM2==0 || r.RoutingIssue!=null));
             Check(study.Rooms.Select(r=>r.Loss).SequenceEqual(loadOnly.Rooms.Select(r=>r.Loss)));

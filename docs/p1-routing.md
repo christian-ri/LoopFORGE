@@ -17,3 +17,9 @@ The desktop pattern chooser stores a pattern and reference per storey. Supply pr
 GEO-004/006 and HYD-003. The double meander connects two opposing banks. The rectangular bifilar pattern winds in and out in concentric pairs. The hybrid uses an exterior pair and a meandering centre. A grid with even column count allows an adjacent inlet and outlet in a filled inner core. Insufficient lanes reject a candidate. Variable spacing between perimeter and interior panels requires matching characteristics for each pitch. A single mixed-pitch thermal characteristic is never inferred.
 
 Round each orthogonal corner at half pitch. Consecutive turns with the same centre combine into a semicircle. The physical length includes circular lengths rθ, the segment losses sum the supplied coefficients and the network uses the same sum. The IFC and DXF drawing uses a maximum chord error of 0.1 mm. The native sweep uses the analytic arc midpoint. The four-by-four reference replaces twelve corner lengths of 0.2 m with twelve arcs of length π × 0.05 m. Test all orientations and multiple inner shapes for endpoint and tangent continuity.
+
+## Paired feed search
+
+Within a room, the panel furthest from the manifold is reserved first. Test both lead orders and compare combined grid length. If the assigned ends are inaccessible, reflect the panel and test the resulting terminals. Keep the actual inlet and outlet orientation with the selected coil. The search stores one best cost per grid cell including a turn preference. An alternative direction at that same cell can be lost. This procedure does not establish a global optimum.
+
+On the unchanged synthetic bungalow the regression fixture produces 14 circuits. About 7.1 m² remain without a panel. A tighter perimeter still needs matching data. The example remains infeasible and no area is credited with output from an unplaced panel.

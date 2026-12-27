@@ -384,42 +384,44 @@ public static class BuildingFloor
                         Start=Map(s.Start),End=Map(s.End),Centre=s.Centre==null?null:Map(s.Centre),Clockwise=s.Clockwise^flipX^flipY }).ToArray() };
                 }
                 if(layout.LengthM>b.MaxLengthM)continue;
-                var coil = PlaceCoil(false,false);
-                if(routing!=null)
+                var choices=routing==null?[PlaceCoil(false,false)]:
+                    new[]{PlaceCoil(false,false),PlaceCoil(true,false),PlaceCoil(false,true),PlaceCoil(true,true)}
+                        .OrderBy(c=>Distance(r.Access,c.Segments[0].Start)+Distance(r.Access,c.Segments[^1].End))
+                        .DistinctBy(c=>(c.Segments[0].Start,c.Segments[^1].End)).ToArray();
+                foreach(var coil in choices)
                 {
-                    // Offset the near end toward the access point before scarce corridor lanes are reserved.
-                    coil=new[]{coil,PlaceCoil(true,false),PlaceCoil(false,true),PlaceCoil(true,true)}
-                        .MinBy(c=>Distance(r.Access,c.Segments[0].Start)+Distance(r.Access,c.Segments[^1].End))!;
+                    var start=coil.Segments[0].Start;
+                    var end=coil.Segments[^1].End;
+                    var pair=routing?.TryPair(r,start,end);
+                    if(routing!=null && pair==null)continue;
+                    var supply=pair?.Supply??Lead(b.Manifold,r.Access,start);
+                    var ret=pair?.Return??Lead(new(b.Manifold.X+.12,b.Manifold.Y),new(r.Access.X+.09,r.Access.Y+.09),end);
+                    double length=coil.LengthM+LeadLength(supply,b.LeadDepthM)+LeadLength(ret,b.LeadDepthM);
+                    if (length > b.MaxLengthM) continue;
+                    double k = LeadMinor(supply,pair!=null)+LeadMinor(ret,pair!=null)+(coil.LocalLossK??coil.Segments.Count(s=>s.RadiusM>0)*BendLoss);
+                    var pipe = new Pipe("trial","a","b",length,PipeBore,Roughness,k);
+                    // UFH-001..006, THM-001/002. The room fixes useful duty unless a
+                    // fixed-return capacity study was explicitly requested.
+                    var input=new SurfaceCircuitInput(curve,box.Area,supplyK,roomK,belowK,
+                        boundary.ResistanceM2KW,boundary.Source,pipe,b.Fluid);
+                    var mode=exchange.FixedReturn?SurfaceCircuitMode.ReturnTemperature:SurfaceCircuitMode.TargetUsefulPower;
+                    double target=exchange.FixedReturn?returnK:requiredW;
+                    SurfaceCircuitPoint point;
+                    try {point=SurfaceCircuit.Solve(input,mode,target);}
+                    catch(EngineeringException ex) when(ex.Issue.Status==Status.INFEASIBLE){continue;}
+                    var report=new SurfaceCircuitReport(new(input,mode,target),point);
+                    double watts=point.Water.UsefulW,down=point.Water.DownwardW;
+                    double flow=point.SupplyFlowM3S,drop=point.TotalDropPa;
+                    if(exchange.MeanSurfaceK(watts/box.Area,roomK,Math.Min(supplyK,r.SurfaceLimitC+273.15))
+                        is not double surfaceK)continue;
+                    double surface=surfaceK-273.15;
+                    if (flow > 0 && watts > 0 && surface <= r.SurfaceLimitC && drop <= b.MaxDropKPa * 1000)
+                    {
+                        options.Add((new("",r.Id,box,coil,supply,ret,length,flow,drop,watts,down,surface)
+                            { CorridorRouted=pair!=null, SurfaceCalculation=report },pair?.Reserve));
+                        break;
+                    }
                 }
-                if (coil.LengthM > b.MaxLengthM) continue;
-                var start=coil.Segments[0].Start;
-                var end=coil.Segments[^1].End;
-                var pair=routing?.TryPair(r,start,end);
-                if(routing!=null && pair==null)continue;
-                var supply=pair?.Supply??Lead(b.Manifold,r.Access,start);
-                var ret=pair?.Return??Lead(new(b.Manifold.X+.12,b.Manifold.Y),new(r.Access.X+.09,r.Access.Y+.09),end);
-                double length=coil.LengthM+LeadLength(supply,b.LeadDepthM)+LeadLength(ret,b.LeadDepthM);
-                if (length > b.MaxLengthM) continue;
-                double k = LeadMinor(supply,pair!=null)+LeadMinor(ret,pair!=null)+(coil.LocalLossK??coil.Segments.Count(s=>s.RadiusM>0)*BendLoss);
-                var pipe = new Pipe("trial","a","b",length,PipeBore,Roughness,k);
-                // UFH-001..006, THM-001/002. The room fixes useful duty unless a
-                // fixed-return capacity study was explicitly requested.
-                var input=new SurfaceCircuitInput(curve,box.Area,supplyK,roomK,belowK,
-                    boundary.ResistanceM2KW,boundary.Source,pipe,b.Fluid);
-                var mode=exchange.FixedReturn?SurfaceCircuitMode.ReturnTemperature:SurfaceCircuitMode.TargetUsefulPower;
-                double target=exchange.FixedReturn?returnK:requiredW;
-                SurfaceCircuitPoint point;
-                try {point=SurfaceCircuit.Solve(input,mode,target);}
-                catch(EngineeringException ex) when(ex.Issue.Status==Status.INFEASIBLE){continue;}
-                var report=new SurfaceCircuitReport(new(input,mode,target),point);
-                double watts=point.Water.UsefulW,down=point.Water.DownwardW;
-                double flow=point.SupplyFlowM3S,drop=point.TotalDropPa;
-                if(exchange.MeanSurfaceK(watts/box.Area,roomK,Math.Min(supplyK,r.SurfaceLimitC+273.15))
-                    is not double surfaceK)continue;
-                double surface=surfaceK-273.15;
-                if (flow > 0 && watts > 0 && surface <= r.SurfaceLimitC && drop <= b.MaxDropKPa * 1000)
-                    options.Add((new("",r.Id,box,coil,supply,ret,length,flow,drop,watts,down,surface)
-                        { CorridorRouted=pair!=null, SurfaceCalculation=report },pair?.Reserve));
             }
         }
         double Miss(FloorRun run)=>Math.Max(0,requiredW-run.UsefulW);
@@ -576,7 +578,7 @@ public static class BuildingFloor
                 }
             }
             if(route && designLoad>0)
-                foreach(var area in areas.OrderByDescending(a=>a.Area.Area))Place(area,0);
+                foreach(var area in areas.OrderByDescending(a=>Distance(a.Area.Center,room.Access)).ThenByDescending(a=>a.Area.Area))Place(area,0);
             bool missingPitch=!incomplete && areas.Any(a=>a.MaxPitchM is double cap &&
                 !room.SurfaceCharacteristics!.Any(c=>c.PitchM<=cap));
             var result=new RoomFloor(room,loss,[..circuits],unrouted.Sum(a=>a.Area)) {
