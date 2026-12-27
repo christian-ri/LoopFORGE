@@ -11,6 +11,7 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="../../tests/Revit2027/NativeSmoke.cs" Condition="'$(RevitLab)' == 'true'" />
+    <Compile Include="../../tests/LoopForge.Tests/EquipmentFixture.cs" Condition="'$(RevitLab)' == 'true'" />
     <EmbeddedResource Include="../../docs/engineering/LoopFORGE-Physics-Rulebook.md" LogicalName="Physics.md" />
     <Reference Include="RevitAPI" HintPath="$(RevitDir)\RevitAPI.dll" Private="false" />
     <Reference Include="RevitAPIUI" HintPath="$(RevitDir)\RevitAPIUI.dll" Private="false" />

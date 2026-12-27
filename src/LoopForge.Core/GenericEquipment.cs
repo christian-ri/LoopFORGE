@@ -94,8 +94,18 @@ public static class GenericEquipment
         var origin=path[0].Start;
         Point Local(Point p)=>new(p.X-origin.X,p.Y-origin.Y);
         var end=Local(path[^1].End);
-        return Check(new(EquipmentKind.FloorCircuit,[],[new(id,0,0,0,bore,true),new(id,end.X,-end.Y,0,bore,false)],
+        return Check(new(EquipmentKind.FloorCircuit,[],[new(id,0,0,0,bore,true,true),new(id,end.X,-end.Y,0,bore,false,true)],
             path.Select(s=>s with {Start=Local(s.Start),End=Local(s.End),Centre=s.Centre==null?null:Local(s.Centre)}).ToArray()));
+    }
+
+    // GEO-004. Plan coordinates and elevation relative to the coil, in metres.
+    public static IEnumerable<(Point Plan,double Z)> Feed(FloorRun run,bool supply,double depthM)
+    {
+        var route=supply?run.Supply:run.Return;
+        var tip=supply?run.Coil.Segments[0].Start:run.Coil.Segments[^1].End;
+        if(!double.IsFinite(depthM)||depthM<=EquipmentSymbol.PadM||route.Length==0||route[^1]!=tip)
+            throw new InvalidDataException("Floor feed misses its connector or does not clear the pad.");
+        return route.Select(p=>(p,-depthM));
     }
 
     // Illustration only. These symbols never populate a project or a catalogue.

@@ -28,15 +28,7 @@ internal sealed partial class ModelSystem
             try
             {
                 var storey=new FilteredElementCollector(test).OfClass(typeof(Level)).Cast<Level>().First();
-                var box=new PlanBox(0,0,4,3);
-                var room=new FloorRoom("R","Synthetic",[box],[box],[],20,3,.5,"Tile",.01,29,box.Center)
-                {
-                    Heating=new(.5,new("Demo","Synthetic",3000,50,1,1,60,1e12)){Layout=new(1,true,1,.6,.1)},
-                    ExternalLoad=new(1200,"Synthetic")
-                };
-                var input=BuildingFloor.Empty("Synthetic") with {Rooms=[room],Site=new("Synthetic","","Deutschland","Synthetic",true),
-                    SourceDocument=test.ProjectInformation.UniqueId,EnvelopeSource=new(storey.UniqueId,[],[],[]),
-                    Manifold=new(-1,1),Distribution=new("Synthetic",16000,1e10,1e10,5000,.1,.02,0,0,0,1e10,[new("A",1)],[new("B",1)])};
+                var input=LoopForge.Tests.EquipmentFixture.Mixed(test.ProjectInformation.UniqueId,storey.UniqueId);
                 var model=new ModelSystem(test,input);
                 model.Resolve(true);
                 Log(model.Summary);
@@ -49,13 +41,15 @@ internal sealed partial class ModelSystem
                 model.Create(equipment,pipe,supply,ret,template,()=>Log("Placement checkpoint"));
                 var read=new ModelSystem(test,input);
                 read.Resolve(false);
-                foreach(var key in model.branches.Select(b=>b.Id+"-valve").Prepend("pump").Prepend("plant"))
+                if(equipment.Values.Select(i=>i.Symbol.Kind).Distinct().Count()!=6)
+                    throw new InvalidDataException("Missing generic equipment category.");
+                foreach(var (id,unit) in equipment)
                 {
-                    var item=(FamilyInstance)read.elements[key];
+                    var item=(FamilyInstance)read.elements[id];
                     var ports=item.MEPModel.ConnectorManager.Connectors.Cast<Connector>().ToArray();
-                    if(ports.Length!=equipment[key].Symbol.Ports.Length||ports.Any(c=>!c.IsConnected)||
-                        item.LookupParameter("LF_ID").AsString()!=key)
-                        throw new InvalidDataException("Disconnected generic equipment or missing identity · "+key);
+                    if(ports.Length!=unit.Symbol.Ports.Length||ports.Any(c=>!c.IsConnected)||
+                        item.LookupParameter("LF_ID").AsString()!=id)
+                        throw new InvalidDataException("Disconnected generic equipment or missing identity · "+id);
                 }
                 var network=TwoPipe.Compile(read.design,read.Lengths());
                 var result=TwoPipe.Solve(network);

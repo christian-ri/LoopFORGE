@@ -1,4 +1,5 @@
 using LoopForge.Core;
+using LoopForge.Application;
 
 namespace LoopForge.Tests;
 
@@ -19,6 +20,28 @@ internal static partial class Program
             {
                 var valve=GenericEquipment.Valve(port.Key,port.BoreM);
                 Check(valve.Ports.Count(p=>p.Down)==1&&valve.Ports.All(p=>p.Supply&&p.BoreM==port.BoreM));
+            }
+        });
+        Test("BIM-G1 GEO-004 Lab model has both emitters and full vertical transitions",()=>{
+            var project=EquipmentFixture.Mixed("test","storey");
+            var design=BuildingCalculation.Design(BuildingCalculation.Calculate(project),null);
+            var branches=TwoPipe.Branches(design);
+            Check(branches.Any(b=>b.Radiator!=null)&&branches.Any(b=>b.Circuit!=null));
+            foreach(var run in branches.Select(b=>b.Circuit).OfType<FloorRun>())
+            {
+                var symbol=GenericEquipment.Circuit(run.Id,run.Coil.Segments,.012);
+                foreach(var port in symbol.Ports)
+                {
+                    var feed=GenericEquipment.Feed(run,port.Supply,project.LeadDepthM).ToArray();
+                    var start=run.Coil.Segments[0].Start;
+                    Check(port.Down&&feed.Length==(port.Supply?run.Supply:run.Return).Length);
+                    Near(feed[^1].Plan.X,start.X+port.X,1e-10);
+                    Near(feed[^1].Plan.Y,start.Y-port.Y,1e-10);
+                    Near(feed[^1].Z,-.12,1e-12);
+                    Near(port.Z-EquipmentSymbol.PadM-feed[^1].Z,.11,1e-12);
+                }
+                try{GenericEquipment.Feed(run with {Supply=[]},true,.12);throw new Exception("Missing inlet");}
+                catch(InvalidDataException){}
             }
         });
         Test("BIM-G1 Radiator envelope and mirrored floor return",()=>{

@@ -189,7 +189,7 @@ internal sealed partial class ModelSystem
             string valve=b.Id+"-valve";
             equipment.Add(valve,new(valve,origin,GenericEquipment.Valve(b.Id,Bore(b))));
             if(b.Circuit!=null)
-                equipment.Add(b.Id,FloorUnit(b,z-Feet(project.LeadDepthM),Bore(b)));
+                equipment.Add(b.Id,FloorUnit(b,z,Bore(b)));
             else
             {
                 var position=pick($"Heizkörper · {Name(b)} · {b.Id} · Mittelpunkt wählen");
@@ -274,20 +274,21 @@ internal sealed partial class ModelSystem
                 foreach(bool hot in new[]{true,false})
                 {
                     var from=equipment[hot?(target.Branch==null?"pump":target.Key+"-valve"):target.Branch?.Header??"plant"];
-                    var first=End(from,from.Up(target.Key,hot));var last=End(target,target.Up(target.Key,hot));
+                    var first=End(from,from.Up(target.Key,hot));
+                    var port=target.Symbol.Ports.Single(p=>p.Key==target.Key&&p.Supply==hot);
+                    var last=End(target,port);
                     var points=new List<XYZ>{first.Origin};
                     var run=target.Branch?.Circuit;
                     if(run!=null)
                     {
-                        var route=hot?run.Supply:run.Return;
-                        foreach(var p in route.Skip(1).SkipLast(1))
+                        foreach(var (p,z) in GenericEquipment.Feed(run,hot,project.LeadDepthM))
                         {
-                            var xyz=Plan(p,target.Origin.Z);
+                            var xyz=Plan(p,target.Origin.Z+Feet(z));
                             if(points[^1].DistanceTo(xyz)>doc.Application.ShortCurveTolerance && xyz.DistanceTo(last.Origin)>doc.Application.ShortCurveTolerance)points.Add(xyz);
                         }
                     }
                     points.Add(last.Origin);
-                    var pipe=FlexPipe.Create(doc,(hot?supply:ret).Id,pipeType.Id,level.Id,XYZ.BasisZ,-XYZ.BasisZ,points);
+                    var pipe=FlexPipe.Create(doc,(hot?supply:ret).Id,pipeType.Id,level.Id,XYZ.BasisZ,port.Down?XYZ.BasisZ:-XYZ.BasisZ,points);
                     pipe.get_Parameter(BuiltInParameter.RBS_PIPE_DIAMETER_PARAM).Set(first.Radius*2);
                     doc.Regenerate();
                     Connect(pipe,first);Connect(pipe,last);
