@@ -75,7 +75,8 @@ public static class Review
         {
             if (bound == null || !flows.TryGetValue(bound.Component, out var f) ||
                 string.IsNullOrWhiteSpace(bound.Reference) || bound.Basis is not ("legal" or "contract" or "product" or "advice" or "project") ||
-                bound.Minimum == null && bound.Maximum == null || bound.Minimum > bound.Maximum)
+                bound.Minimum == null && bound.Maximum == null || bound.Minimum > bound.Maximum ||
+                bound.Minimum is double min&&!double.IsFinite(min) || bound.Maximum is double max&&!double.IsFinite(max))
                 throw new EngineeringException(Status.INVALID_INPUT, "rules.bound", "Unknown component or incomplete rule.");
             var edge = n.Links.Single(e => e.Id == f.Id);
             (double actual, string remedy) = bound.Quantity switch
@@ -85,6 +86,8 @@ public static class Review
                 "valveKvM3H" when edge is Valve v => (v.Settings.Single(s=>s.Name==v.Selected).KvM3H,"Review the selected preset and controller range."),
                 "densityKgM3" => (n.Fluid.DensityKgM3, "Check fluid compatibility."),
                 "viscosityPaS" => (n.Fluid.ViscosityPaS, "Check fluid formulation and operating temperature."),
+                "bypassM3S" when edge is Pump pump => (BypassReview.ReturningM3S(n,pump,flows),
+                    "Check unintentional bypasses and the specified minimum circulation path."),
                 "flowM3S" => (Math.Abs(f.FlowM3S), "Review balancing, bypass and source flow."),
                 "dropPa" => (Math.Abs(f.DropPa), "Review differential pressure and available pump head."),
                 "velocityMS" when edge is Pipe => (Math.Abs(f.VelocityMS!.Value), "Review bore and design flow."),

@@ -23,6 +23,7 @@ internal sealed partial class Workspace
             var view=Stack(10,T("Anlage · alle Geschosse",20,Ink,true),Note(report.Evidence?.VerificationReference??"Projektkennwerte · ohne Geräteprüfung"),
                 Note("Vorgegebene Wärmeentnahme je Lastfall. Die Prüfung verändert keine Einstellungen im Projekt. Keine Freigabe."),
                 Note(report.Status==Status.INFEASIBLE?"Mindestens ein Grenzwert oder Sollwert wurde verfehlt.":"Vorplanung · Betriebsgrenzen und Leistung prüfen.","#945017"));
+            if(report.Status==Status.INSUFFICIENT_DATA)view.Children.Add(Note("Thermische Daten oder Betriebszustand fehlen.","#945017"));
             foreach(var b in report.Budgets)
                 view.Children.Add(Note($"{b.ValveId} · {b.Preset} · Autorität {b.DesignAuthority?.ToString("P1")??"offen"} · verfügbar {b.AvailableForValvePa:N0} Pa · Rest {b.ResidualPa:N0} Pa"));
             foreach(var point in report.Partial.Prepend(report.Design))
@@ -39,7 +40,14 @@ internal sealed partial class Workspace
                 foreach(var f in point.Solution.Links.Where(f=>f.TargetM3S.HasValue))
                     view.Children.Add(Note($"{f.Id} · Soll {f.TargetM3S*3600000:N1} l/h · Ist {f.FlowM3S*3600000:N1} l/h · Abweichung {f.RelativeError:P1}"));
                 foreach(var issue in point.Violations)
-                    view.Children.Add(Note($"{issue.Component} · {issue.Quantity} · {issue.Actual:G5} · Grenze {issue.Limit:G5}","#945017"));
+                    view.Children.Add(Note($"{issue.Component} · {issue.Quantity} · {issue.Actual:G5} · Grenze {issue.Limit:G5} · Differenz {issue.Difference:G5}","#945017"));
+                foreach(var issue in point.Violations)
+                    view.Children.Add(Note(issue.Quantity switch {
+                        "bypassM3S"=>"Kurzschlussstrecken und erforderlichen Mindestumlauf prüfen.",
+                        "targetFlowM3S" or "availablePa"=>"Ventilstufe und Differenzdruck am Strang prüfen.",
+                        "velocityMS" or "gradientPaM"=>"Rohrdurchmesser und Leitungsverluste prüfen.",
+                        "flowM3S" or "speedRatio" or "hydraulicPowerW"=>"Drehzahl, Pumpenrichtung und Mindeststrom prüfen.",
+                        _=>"Betriebsgrenzen und gewählte Regelung prüfen."}));
                 foreach(var issue in point.Heat.Diagnostics)view.Children.Add(Note(issue.Message,"#945017"));
             }
             await Form("Steigleitungen und Teillast",view,()=>Task.FromResult(true),"Schließen");

@@ -60,6 +60,41 @@ internal static partial class Program
             var problem=PlantDuty.Evaluate(network,request,limited,date);
             Near(problem.Design.Violations.Single().Difference,100,1e-7);
         });
+        Test("HYD-07 hydraulic short circuit respects the permitted bypass and signed flow",()=>{
+            var plant=FixturePlant(2400);
+            // Branch and bypass each have R=2e13. At 10 ml/s each, 2000 Pa across both and 400 Pa in the common source.
+            var bypass=new Valve("bypass","return","supply","A",[new("A",.36/Math.Sqrt(2))]);
+            var n=plant with {Links=[..plant.Links,bypass]};
+            var d=new DateOnly(2026,1,1);
+            PlantPoint Run(double maximum)=>PlantDuty.Evaluate(n,new("test",[],[],[],new(d,Rules:
+                new("P","test",d,d,"fixture","test",[new("primary","bypassM3S",0,maximum,"project","fixture")])))).Design;
+            var violation=Run(.000009).Violations.Single();
+            Near(violation.Actual,.00001,1e-12);
+            Near(violation.Difference,.000001,1e-12);
+            Check(Run(.000011).Violations.Length==0);
+            var zero=NetworkSolver.Solve(plant);
+            Near(BypassReview.ReturningM3S(plant,plant.Links.OfType<Pump>().Single(),zero.Links.ToDictionary(f=>f.Id)),0,1e-12);
+        });
+        Test("HYD-07 project and control limits retain values and support inclusive boundaries",()=>{
+            var n=Read<Network>("two-pipe");
+            var point=NetworkSolver.Solve(n);
+            var supply=point.Links.Single(l=>l.Id=="S-01");
+            var source=point.Links.Single(l=>l.Id=="H-01");
+            var preset=n.Links.OfType<Valve>().Single(v=>v.Id=="V-11");
+            var kv=preset.Settings.Single(s=>s.Name==preset.Selected).KvM3H;
+            var date=new DateOnly(2026,1,1);
+            foreach(var (id,name,value) in new[]{("S-01","velocityMS",Math.Abs(supply.VelocityMS!.Value)),
+                ("S-01","gradientPaM",Math.Abs(supply.DropPa)/6),("H-01","flowM3S",source.FlowM3S),
+                ("V-11","valveKvM3H",kv),("P-01","speedRatio",1d)})
+            {
+                Violation[] Inspect(double? min,double? max)=>Review.Inspect(
+                    new(n,new(Status.REVIEW_REQUIRED,null,point,1,[]),Thermal.Evaluate(n,point),[],1),
+                    new(date,Rules:new("R","test",date,date,"fixture","test",[new(id,name,min,max,"project","fixture")])),null).Violations;
+                Check(Inspect(value,value).Length==0);
+                Near(Inspect(value*1.1,null).Single().Difference,value*.1,1e-10);
+                Near(Inspect(null,value*.9).Single().Difference,value*.1,1e-10);
+            }
+        });
         Test("PLANT-003 secondary pump recirculates three quarters at 35 C",()=>{
             // Hot 10 ml/s at 50 C, return 30 ml/s at 30 C. Both mixing valves drop 1000 Pa.
             // Two 1 m laminar pipes plus 100 Pa source loss. Secondary duty 32 kPa + 1 kPa bypass.

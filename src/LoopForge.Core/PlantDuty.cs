@@ -137,6 +137,17 @@ public static class PlantDuty
                     issues.Add(new(pump.Id,"hydraulicPowerW",-point.FlowM3S*point.DropPa,0,Math.Abs(point.FlowM3S*point.DropPa),
                         "Check pump direction, speed and available head."));
             }
+            if(n.TargetTolerance is {} tolerance)
+                foreach(var f in solution.Links.Where(f=>f.TargetM3S>0&&Math.Abs(f.RelativeError??0)>tolerance))
+                {
+                    double limit=f.TargetM3S!.Value*(1+Math.Sign(f.RelativeError!.Value)*tolerance);
+                    issues.Add(new(f.Id,"targetFlowM3S",f.FlowM3S,limit,Math.Abs(f.FlowM3S-limit),
+                        "Review branch preset and pump pressure at this duty point."));
+                }
+            if(name=="design")
+                foreach(var b in budgets.Where(b=>b.AvailableForValvePa<b.ValvePa&&b.ResidualPa< -NetworkSolver.PressureTolerancePa))
+                    issues.Add(new(b.ValveId,"availablePa",b.AvailableForValvePa,b.ValvePa,-b.ResidualPa,
+                        "Check controller boundary, branch losses and available preset."));
             var mixers=request.Risers.Where(g=>g.Mixer!=null).Select(g=>{
                 var m=g.Mixer!;
                 double hot=flows[g.Id+"-injection"].FlowM3S,rec=flows[g.Id+"-bypass"].FlowM3S;
@@ -166,6 +177,7 @@ public static class PlantDuty
         var trials=request.Partial.Select(Change).ToArray();
         bool failed=budgets.Any(b=>b.AvailableForValvePa<=0) || trials.Append(initial).Any(t=>
             t.Heat.Status==Status.INFEASIBLE||t.Violations.Length>0||t.Mixing.Any(m=>!m.WithinTolerance));
-        return new(failed?Status.INFEASIBLE:Status.REVIEW_REQUIRED,design,budgets,initial,trials);
+        var missing=trials.Append(initial).Any(t=>t.Heat.Status is Status.INSUFFICIENT_DATA or Status.NON_CONVERGED);
+        return new(failed?Status.INFEASIBLE:missing?Status.INSUFFICIENT_DATA:Status.REVIEW_REQUIRED,design,budgets,initial,trials);
     }
 }
