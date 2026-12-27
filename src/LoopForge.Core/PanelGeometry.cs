@@ -4,6 +4,23 @@ namespace LoopForge.Core;
 // stay in the room load and never contribute installed area.
 public static class PanelGeometry
 {
+    // Segment / closed rectangle clipping. A tangency consumes the clearance.
+    public static bool Intersects(PlanBox box,Point a,Point b,double marginM)
+    {
+        if(!double.IsFinite(marginM)||marginM<0)throw new InvalidDataException("Invalid footprint margin.");
+        double lo=0,hi=1;
+        bool Clip(double x,double step,double start,double end)
+        {
+            if(step==0)return x>=start&&x<=end;
+            double first=(start-x)/step,last=(end-x)/step;
+            lo=Math.Max(lo,Math.Min(first,last));
+            hi=Math.Min(hi,Math.Max(first,last));
+            return lo<=hi;
+        }
+        return Clip(a.X,b.X-a.X,box.X-marginM,box.X+box.Width+marginM)&&
+            Clip(a.Y,b.Y-a.Y,box.Y-marginM,box.Y+box.Height+marginM);
+    }
+
     public static PlanBox[] Inscribe(Point[] contour,double stripM)
     {
         if(!Validation.Positive(stripM))throw new InvalidDataException("Invalid strip width.");

@@ -15,6 +15,7 @@ public record ClimateLocation(string Municipality, string PostalCode, string Cou
 public enum WallCategory { Exterior, Interior }
 public enum OpeningKind { Window, Door, Passage }
 public enum WallForm { Full, OpenBoundary, Low, Partition }
+public enum ObstacleKind { Unspecified, Column, FloorOpening, FixedEquipment, MovementJoint, ExistingService }
 public enum FloorZoneKind { Perimeter, Corridor, Exclusion, Heating }
 public record WallType(string Id, WallCategory Category, AssemblyInput Assembly)
 {
@@ -58,6 +59,14 @@ public record FloorZone(string Id,FloorZoneKind Kind,PlanBox Area,string? RoomId
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public RegionSource? Region {get;init;}
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public ObstacleKind Obstacle {get;init;}
+    [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
+    public double SetbackM {get;init;}
+    // GEO-003. The union of expanded rectangles gives the square-cornered protection area.
+    [JsonIgnore]
+    public PlanBox[] ProtectedRegions=>SetbackM==0?Regions:Regions.Select(b=>new PlanBox(
+        b.X-SetbackM,b.Y-SetbackM,b.Width+2*SetbackM,b.Height+2*SetbackM)).ToArray();
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public Point[]? Contour { get; init; }
     [JsonIgnore]
@@ -196,6 +205,9 @@ public static class BuildingGeometry
         }
         foreach(var z in p.Zones)
         {
+            if(!Enum.IsDefined(z.Obstacle)||z.SetbackM is not (>=0 and <=100) ||
+                z.Kind!=FloorZoneKind.Exclusion&&(z.Obstacle!=ObstacleKind.Unspecified||z.SetbackM!=0))
+                throw new InvalidDataException("Schutzabstand und Hindernisart der Aussparung prüfen · "+z.Id);
             if(!point(new(z.Area.X,z.Area.Y)) || z.Area.Width is not (>=.1 and <=100) || z.Area.Height is not (>=.1 and <=100) ||
                 !Enum.IsDefined(z.Kind) || z.RoomId!=null && !rooms.ContainsKey(z.RoomId) ||
                 z.Kind is FloorZoneKind.Perimeter or FloorZoneKind.Heating && z.RoomId==null ||
@@ -223,7 +235,7 @@ public static class BuildingGeometry
 
     public static PlanPiece[] HeatingPieces(FloorBuilding building,FloorRoom room)
     {
-        var zones=building.Plan?.Zones.Where(z=>z.RoomId==null||z.RoomId==room.Id)??[];
+        var zones=building.Plan?.Zones.Where(z=>z.Kind==FloorZoneKind.Exclusion||z.RoomId==null||z.RoomId==room.Id)??[];
         var explicitHeating=zones.Where(z=>z.Kind==FloorZoneKind.Heating).ToArray();
         var pieces=explicitHeating.Length==0
             ?room.HeatingAreas.Select(a=>new PlanPiece(a,null)).ToList()
@@ -238,7 +250,7 @@ public static class BuildingGeometry
             (w.Form==WallForm.Partition || w.FromContour && w.Form is WallForm.Full or WallForm.Low));
         zones=walls.SelectMany(w=>PanelGeometry.Footprint(building.Plan,w,room.Id,strip)).Concat(zones);
         foreach(var (zone,b) in zones.OrderBy(z=>z.Kind==FloorZoneKind.Perimeter?1:0)
-            .SelectMany(z=>z.Regions.Select(rect=>(z,rect))))
+            .SelectMany(z=>z.ProtectedRegions.Select(rect=>(z,rect))))
         {
             var next=new List<PlanPiece>();
             foreach(var piece in pieces)

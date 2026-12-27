@@ -466,9 +466,10 @@ public static class BuildingFloor
             string.IsNullOrWhiteSpace(limits.Evidence)||plan.Plan?.Zones.Any(z=>z.Kind==FloorZoneKind.Corridor)!=true))
             throw new InvalidDataException("Verteiler, Zuleitungszone, Einbautiefe, Befestigungsraster und Quelle prüfen.");
         if((plan.Plan?.Walls.Any(w=>w.Form==WallForm.Partition)==true ||
+            plan.Plan?.Zones.Any(z=>z.Kind==FloorZoneKind.Exclusion)==true ||
             plan.Rooms.Any(r=>r.Contour!=null && r.Outline.Length==0 && r.Heating is not { FloorShare:0 })) &&
             plan.Plan?.Zones.Any(z=>z.Kind==FloorZoneKind.Corridor)!=true)
-            throw new InvalidDataException("Für Teilwände und schräge Räume eine Zuleitungszone am Verteiler festlegen.");
+            throw new InvalidDataException("Für Aussparungen, Teilwände und schräge Räume eine Zuleitungszone am Verteiler festlegen.");
     }
 
     public static BuildingFloorResult DesignStorey(BuildingHeatLoadResult loads,string id,CircuitObjective? objective=null)

@@ -23,6 +23,13 @@ internal sealed partial class Workspace
         static string ZoneName(FloorZoneKind kind)=>kind switch
         { FloorZoneKind.Corridor=>"Zuleitungszone",FloorZoneKind.Perimeter=>"Randzone",FloorZoneKind.Heating=>"Verlegefläche",_=>"Aussparung" };
 
+        static string ObstacleName(ObstacleKind kind)=>kind switch
+        {
+            ObstacleKind.Column=>"Stütze",ObstacleKind.FloorOpening=>"Deckenöffnung / Schacht",
+            ObstacleKind.FixedEquipment=>"Fester Einbau",ObstacleKind.MovementJoint=>"Bewegungsfuge",
+            ObstacleKind.ExistingService=>"Bestandsleitung",_=>"Sonstige Aussparung"
+        };
+
         async Task CreateZone(string mode,Point[] contour)
         {
             if(RoomContour.Panels(contour).Length==0)
@@ -40,6 +47,20 @@ internal sealed partial class Workspace
                 BuildingFloor.Preview(draft);
                 CancelDrawing();
                 Change(draft);
+            }
+            if(kind==FloorZoneKind.Exclusion)
+            {
+                var kinds=Enum.GetValues<ObstacleKind>();
+                var choose=new ComboBox{ItemsSource=kinds.Select(ObstacleName).ToArray(),SelectedIndex=0};
+                var options=Stack(8,Note($"Grundfläche · {zone.AreaM2:N2} m²"),choose,
+                    Note("Die gesamte Fläche bleibt für Heizkreise und Zuleitungen gesperrt. Einen zusätzlichen Schutzabstand nach Planvorgabe eingeben. Fugen dürfen hier nicht gekreuzt werden."));
+                var gap=NumberEntry(options,"Zusätzlicher Schutzabstand · mm",0);
+                await Form("Aussparung festlegen",options,()=>{
+                    zone=zone with {Obstacle=kinds[choose.SelectedIndex],SetbackM=gap()/1000};
+                    Save(null);
+                    return Task.FromResult(true);
+                });
+                return;
             }
             if(kind!=FloorZoneKind.Perimeter){Save(null);return;}
             var fields=Stack(8,Note($"{zone.AreaM2:N2} m²"));
@@ -102,7 +123,10 @@ internal sealed partial class Workspace
         {
             var plan=PlanData;
             var zones=plan.Zones;
-            var pick=new ComboBox {ItemsSource=zones.Select(z=>$"{ZoneName(z.Kind)} · {z.Id} · {z.AreaM2:N2} m²").ToArray(),SelectedIndex=0};
+            string Caption(FloorZone z)=>z.Kind==FloorZoneKind.Exclusion
+                ? $"{ObstacleName(z.Obstacle)} · {z.Id} · {z.AreaM2:N2} m² · +{z.SetbackM*1000:N1} mm"
+                : $"{ZoneName(z.Kind)} · {z.Id} · {z.AreaM2:N2} m²";
+            var pick=new ComboBox {ItemsSource=zones.Select(Caption).ToArray(),SelectedIndex=0};
             await Form("Zone entfernen",Stack(10,pick),()=>{
                 Change(model with {Plan=plan with {Zones=zones.Where(z=>z.Id!=zones[pick.SelectedIndex].Id).ToArray()}});
                 return Task.FromResult(true);

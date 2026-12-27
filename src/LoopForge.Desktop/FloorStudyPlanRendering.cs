@@ -84,6 +84,9 @@ internal sealed partial class FloorStudyPlan
         {
             string fill=zone.Kind switch { FloorZoneKind.Corridor=>"#6079BDD6",FloorZoneKind.Exclusion=>"#57808B99",
                 FloorZoneKind.Heating=>"#465BA992",_=>"#70FFBA64" };
+            if(zone.SetbackM>0)
+                foreach(var region in zone.ProtectedRegions)
+                    c.DrawRectangle(BrushFor("#22B74E32"),new Pen(BrushFor("#B74E32"),1,DashStyle.Dash),RectFor(region));
             if(zone.Contour is {} loop)c.DrawGeometry(BrushFor(fill),null,Stroke(loop,true));
             else c.DrawRectangle(BrushFor(fill),null,RectFor(zone.Area));
         }

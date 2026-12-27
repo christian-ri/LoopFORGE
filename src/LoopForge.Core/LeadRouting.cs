@@ -64,11 +64,39 @@ internal sealed class LeadRouting
                 PanelGeometry.Inscribe(r.Contour,building.PitchM.Min()*4):r.Outline).ToArray()
             :corridors.Concat(room.Contour!=null?[]:room.Outline).ToArray();
         var blocked=plan.Zones.Where(z=>exploring?z.Kind!=FloorZoneKind.Corridor:
-            z.Kind==FloorZoneKind.Exclusion&&(z.RoomId==null||z.RoomId==room.Id))
-            .SelectMany(z=>z.Regions).ToArray();
+            z.Kind==FloorZoneKind.Exclusion).SelectMany(z=>z.ProtectedRegions).ToArray();
         var walls=plan.Walls.Where(w=>w.Form!=WallForm.OpenBoundary).Select(w=>(Wall:w,Depth:plan.WallDepth(w)/2,
             Length:BuildingGeometry.Distance(w.Start,w.End),
             Doors:plan.Openings.Where(o=>o.WallId==w.Id && o.Kind is OpeningKind.Door or OpeningKind.Passage).ToArray())).ToArray();
+        // The grid prunes impossible paths. Check the continuous segments, including
+        // off-grid terminals, in each obstacle's own coordinates before reservation.
+        bool Clear(Point[] path)
+        {
+            foreach(var (a,b) in path.Zip(path.Skip(1)))
+            {
+                if(blocked.Any(box=>PanelGeometry.Intersects(box,a,b,Buffer)))return false;
+                foreach(var (w,depth,length,doors) in walls)
+                {
+                    if(Math.Max(a.X,b.X)<Math.Min(w.Start.X,w.End.X)-depth-2*Buffer ||
+                       Math.Min(a.X,b.X)>Math.Max(w.Start.X,w.End.X)+depth+2*Buffer ||
+                       Math.Max(a.Y,b.Y)<Math.Min(w.Start.Y,w.End.Y)-depth-2*Buffer ||
+                       Math.Min(a.Y,b.Y)>Math.Max(w.Start.Y,w.End.Y)+depth+2*Buffer)continue;
+                    double x=(w.End.X-w.Start.X)/length,y=(w.End.Y-w.Start.Y)/length;
+                    Point Local(Point p)=>new((p.X-w.Start.X)*x+(p.Y-w.Start.Y)*y,
+                        (p.Y-w.Start.Y)*x-(p.X-w.Start.X)*y);
+                    var u=Local(a);var v=Local(b);
+                    double start=0;
+                    bool Hits(double end)=>end>start&&PanelGeometry.Intersects(new(start,-depth,end-start,2*depth),u,v,Buffer);
+                    foreach(var door in doors.OrderBy(d=>d.OffsetM))
+                    {
+                        if(Hits(door.OffsetM))return false;
+                        start=door.OffsetM+door.WidthM;
+                    }
+                    if(Hits(length))return false;
+                }
+            }
+            return true;
+        }
         bool Allowed(Point p)
         {
             if(blocked.Any(b=>In(b,p,-Buffer)))return false;
@@ -180,7 +208,7 @@ internal sealed class LeadRouting
             {
                 if(first==null||second==null || inlet!=null&&outlet!=null&&first.Count+second.Count>=inlet.Count+outlet.Count)return;
                 var lead=Simplify(first,supply);var back=Simplify(second,ret);
-                if(!Separated(lead,back)||installed.Any(l=>!Separated(l,lead)||!Separated(l,back)))return;
+                if(!Clear(lead)||!Clear(back)||!Separated(lead,back)||installed.Any(l=>!Separated(l,lead)||!Separated(l,back)))return;
                 inlet=first;outlet=second;
             }
             foreach(bool swapped in new[]{false,true})

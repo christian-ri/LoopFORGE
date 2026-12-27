@@ -28,7 +28,7 @@ public static class ZoneProposal
             request.PitchM is not (>=.12 and <=.35)||request.Pairs is <1 or >60||
             request.Pairs>project.Installation?.OutletPairs)throw new InvalidDataException("Zonenbreiten, Raster und Verteilerplätze prüfen.");
         var zones=plan.Zones.ToList();
-        var occupied=zones.SelectMany(z=>z.Regions).ToList();
+        var occupied=zones.SelectMany(z=>z.ProtectedRegions).ToList();
         var skipped=new List<string>();
 
         void Add(PlanBox box,FloorZoneKind kind,string? id=null)

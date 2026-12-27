@@ -20,6 +20,28 @@ internal static partial class Program
                 Check(BuildingGeometry.Distance(centre,a)<=.252);
             }
         });
+        Test("GEO-003 A protected opening excludes adjacent rooms and the entire swept segment",()=>{
+            var a=new PlanBox(0,0,3,3);var b=new PlanBox(3,0,3,3);
+            FloorRoom Room(string id,PlanBox box)=>new(id,id,[box],[box],[],20,3,.5,"Tile",.01,29,box.Center);
+            var project=BuildingFloor.Empty("Study") with {Rooms=[Room("A",a),Room("B",b)]};
+            var hole=new FloorZone("S",FloorZoneKind.Exclusion,new(2,1,1,1),"A")
+                {Obstacle=ObstacleKind.FloorOpening,SetbackM=.25};
+            var plan=BuildingGeometry.FromLegacy(project) with {Zones=[hole]};
+            var input=project with {Plan=plan};
+            var bytes=System.Text.Json.JsonSerializer.SerializeToUtf8Bytes(input,LoopForge.Application.Engine.Json);
+            input=LoopForge.Application.Engine.Parse<FloorBuilding>(bytes);
+            Check(input.Plan!.Zones.Single()==hole);
+            BuildingFloor.Preview(input);
+            // The protected 1.5 m square spans 1.25 m in A and 0.25 m in B.
+            Near(BuildingGeometry.HeatingPieces(input,input.Rooms[0]).Sum(p=>p.Area.Area),9-1.25*1.5,1e-10);
+            Near(BuildingGeometry.HeatingPieces(input,input.Rooms[1]).Sum(p=>p.Area.Area),9-.25*1.5,1e-10);
+            Check(PanelGeometry.Intersects(hole.Area,new(0,1.5),new(10,1.5),0));
+            Check(PanelGeometry.Intersects(hole.Area,new(1,1.75),new(2,.75),.125));
+            Check(!PanelGeometry.Intersects(hole.Area,new(1,1.75),new(2,.75),.124));
+            Check(!PanelGeometry.Intersects(hole.Area,new(1,1),new(1,2),0));
+            try{BuildingFloor.Preview(project with {Plan=plan with {Zones=[hole with {SetbackM=-.1}]}});throw new Exception("Invalid setback");}
+            catch(InvalidDataException){}
+        });
         Test("GEO-003 Partial partition splits the usable area by its measured depth",()=>{
             var room=FloorRoom.Sketch("R","Room",RoomContour.Rectangle(new(0,0,6,4)),3,false);
             var building=BuildingFloor.Empty("Fixture") with {Rooms=[room]};
