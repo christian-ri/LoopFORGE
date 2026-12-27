@@ -55,9 +55,9 @@ public record Drawing(string Name, Trace[] Lines, Asset[] Assets, string[] Warni
             if (s.RadiusM > 0)
             {
                 var a = Map(s.Start);
-                var center = (a + Map(s.End)) * .5;
+                var center = s.Centre is {} c?Map(c):(a + Map(s.End)) * .5;
                 points.AddRange(Dxf.Arc(center, s.RadiusM, Math.Atan2(a.Y-center.Y,a.X-center.X),
-                    s.Clockwise ? -Math.PI : Math.PI).Skip(1).SkipLast(1));
+                    s.Clockwise ? -s.Sweep() : s.Sweep()).Skip(1).SkipLast(1));
             }
             points.Add(Map(s.End));
         }

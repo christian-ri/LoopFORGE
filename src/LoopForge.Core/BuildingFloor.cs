@@ -374,13 +374,14 @@ public static class BuildingFloor
             // Probe both orientations. The panel router supplies circular U-bends.
             foreach (bool rotate in new[] { false, true })
             {
-                var layout = Floor.Route(panel, rotate ? "vertical" : "horizontal").Preview;
+                var layout = b.Plan?.Pattern is {} pattern?CoilPatterns.Layout(panel,pitch,rotate,pattern):
+                    Floor.Route(panel, rotate ? "vertical" : "horizontal").Preview;
                 if (layout == null) continue;
                 Circuit PlaceCoil(bool flipX,bool flipY)
                 {
                     Point Map(Point p)=>new(box.X+(flipX?box.Width-p.X:p.X),box.Y+(flipY?box.Height-p.Y:p.Y));
                     return layout with { Segments=layout.Segments.Select(s=>s with {
-                        Start=Map(s.Start),End=Map(s.End),Clockwise=s.Clockwise^flipX^flipY }).ToArray() };
+                        Start=Map(s.Start),End=Map(s.End),Centre=s.Centre==null?null:Map(s.Centre),Clockwise=s.Clockwise^flipX^flipY }).ToArray() };
                 }
                 if(layout.LengthM>b.MaxLengthM)continue;
                 var coil = PlaceCoil(false,false);
@@ -399,7 +400,7 @@ public static class BuildingFloor
                 var ret=pair?.Return??Lead(new(b.Manifold.X+.12,b.Manifold.Y),new(r.Access.X+.09,r.Access.Y+.09),end);
                 double length=coil.LengthM+LeadLength(supply,b.LeadDepthM)+LeadLength(ret,b.LeadDepthM);
                 if (length > b.MaxLengthM) continue;
-                double k = LeadMinor(supply,pair!=null)+LeadMinor(ret,pair!=null)+coil.Segments.Count(s=>s.RadiusM>0)*BendLoss;
+                double k = LeadMinor(supply,pair!=null)+LeadMinor(ret,pair!=null)+(coil.LocalLossK??coil.Segments.Count(s=>s.RadiusM>0)*BendLoss);
                 var pipe = new Pipe("trial","a","b",length,PipeBore,Roughness,k);
                 // UFH-001..006, THM-001/002. The room fixes useful duty unless a
                 // fixed-return capacity study was explicitly requested.
@@ -602,7 +603,7 @@ public static class BuildingFloor
         double local=suffix switch {
             "-in"=>LeadMinor(run.Supply,run.CorridorRouted),
             "-out"=>LeadMinor(run.Return,run.CorridorRouted),
-            "-coil"=>BendLoss*run.Coil.Segments.Count(s=>s.RadiusM>0),
+            "-coil"=>run.Coil.LocalLossK??BendLoss*run.Coil.Segments.Count(s=>s.RadiusM>0),
             _=>throw new ArgumentException("Unknown circuit segment.",nameof(suffix))
         };
         return new(run.Id+suffix,from,to,length,PipeBore,Roughness,local);

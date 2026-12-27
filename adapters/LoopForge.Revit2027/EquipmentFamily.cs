@@ -37,12 +37,7 @@ internal static class EquipmentFamily
             XYZ Local(Point point)=>Plan(point,0);
             var a=Local(segment.Start);var b=Local(segment.End);
             if(segment.RadiusM==0)path.Append(Line.CreateBound(a,b));
-            else
-            {
-                // GEO-004/006: mirror plan Y into Revit. Each panel bend is a semicircle.
-                var offset=XYZ.BasisZ.CrossProduct(b-a).Normalize()*Feet(segment.RadiusM)*(segment.Clockwise?1:-1);
-                path.Append(Arc.Create(a,b,(a+b)*.5+offset));
-            }
+            else path.Append(Arc.Create(a,b,Local(segment.At(.5))));
         }
         return path;
     }

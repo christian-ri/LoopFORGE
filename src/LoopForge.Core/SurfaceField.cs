@@ -63,22 +63,16 @@ public static class SurfaceField
                 previous=end;
                 double chord=BuildingGeometry.Distance(start,end);
                 double radius=segment.RadiusM;
-                Check(Validation.Positive(chord)&&radius>=0&&(radius==0||Math.Abs(2*radius-chord)<1e-8));
-                double length=radius==0?chord:Math.PI*radius;
+                Check(Validation.Positive(chord)&&radius>=0&&(radius==0||BuildingGeometry.Distance(segment.At(1),end)<1e-8));
+                double length=segment.ArcLength();
                 path+=length;
                 double samples=Math.Ceiling(8*length/Math.Min(dx,dy));
                 Check(samples<=100000);
                 for(int j=0;j<samples;j++)
                 {
                     double t=(j+.5)/samples;
-                    double x=start.X+t*(end.X-start.X),y=start.Y+t*(end.Y-start.Y);
-                    if(radius>0)
-                    {
-                        double angle=Math.Atan2(start.Y-end.Y,start.X-end.X)+(segment.Clockwise?1:-1)*t*Math.PI;
-                        x=(start.X+end.X)/2+radius*Math.Cos(angle);
-                        y=(start.Y+end.Y)/2+radius*Math.Sin(angle);
-                    }
-                    x-=panel.X;y-=panel.Y;
+                    var point=segment.At(t);
+                    double x=point.X-panel.X,y=point.Y-panel.Y;
                     Check(x>=0&&x<panel.Width&&y>=0&&y<panel.Height);
                     int cell=(int)(y/dy)*nx+(int)(x/dx);
                     if(passes.Count>0&&passes[^1].Cell==cell)passes[^1]=(cell,passes[^1].Length+length/samples);

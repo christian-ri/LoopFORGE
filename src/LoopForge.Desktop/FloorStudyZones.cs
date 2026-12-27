@@ -47,6 +47,31 @@ internal sealed partial class Workspace
             await Form(ZoneName(kind),fields,()=>{Save(pitchInput()/100);return Task.FromResult(true);});
         }
 
+        static string PatternName(CoilPattern kind)=>kind switch {
+            CoilPattern.DoubleMeander=>"Doppelmäander",CoilPattern.Bifilar=>"Bifilare Schnecke",
+            CoilPattern.Hybrid=>"Schnecke mit Mäanderkern",_=>"Mäander"};
+        async Task EditPattern()
+        {
+            var plan=PlanData;
+            var options=Enum.GetValues<CoilPattern>();
+            var select=new ComboBox{ItemsSource=options.Select(PatternName).ToArray(),
+                SelectedIndex=Array.IndexOf(options,plan.Pattern?.Pattern??CoilPattern.Meander)};
+            var fields=Stack(8,select,Note("Die Auswahl gilt für dieses Geschoss. Schnecken benötigen genügend Bahnen. Bei zu wenig Platz bleibt die Teilfläche offen. Für den Standardmäander können die Angaben leer bleiben."));
+            var quarter=Entry(fields,"Einzelverlust ζ · 90°",plan.Pattern?.QuarterTurnK.ToString("R"));
+            var half=Entry(fields,"Einzelverlust ζ · 180°",plan.Pattern?.HalfTurnK.ToString("R"));
+            var source=Entry(fields,"Quelle für die Bogenverluste",plan.Pattern?.Reference);
+            await Form("Verlegemuster",fields,()=>{
+                var pattern=options[select.SelectedIndex];
+                PatternSpec? choice=pattern==CoilPattern.Meander&&
+                    new[]{quarter.Text,half.Text,source.Text}.All(string.IsNullOrWhiteSpace)?null:
+                    new(pattern,ParseNumber(quarter.Text,"90°"),ParseNumber(half.Text,"180°"),source.Text??"");
+                var draft=model with {Plan=plan with {Pattern=choice}};
+                BuildingFloor.Preview(draft);
+                Change(draft);
+                return Task.FromResult(true);
+            });
+        }
+
         async Task ProposeZones()
         {
             var active=model with {Plan=PlanData};

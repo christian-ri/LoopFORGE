@@ -40,6 +40,7 @@ internal static partial class Program
         PlantCases(Test);
         EquipmentCases(Test);
         FieldCases(Test);
+        PatternCases(Test);
         var two = Read<Network>("two-pipe");
         var one = Read<Network>("one-pipe");
         var water = new Fluid(1000, .001, 4000);

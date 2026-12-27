@@ -89,13 +89,13 @@ public static class GenericEquipment
     {
         if(path.Length==0 || path.Zip(path.Skip(1)).Any(p=>p.First.End!=p.Second.Start)||
             path.Any(s=>s.RadiusM<0 || !double.IsFinite(s.Start.X+s.Start.Y+s.End.X+s.End.Y+s.RadiusM)||
-                s.Start==s.End || s.RadiusM>0 && Math.Abs(BuildingGeometry.Distance(s.Start,s.End)-2*s.RadiusM)>1e-8))
+                s.Start==s.End || s.RadiusM>0 && (BuildingGeometry.Distance(s.At(0),s.Start)>1e-8||BuildingGeometry.Distance(s.At(1),s.End)>1e-8)))
             throw new InvalidDataException("Discontinuous or invalid floor circuit.");
         var origin=path[0].Start;
         Point Local(Point p)=>new(p.X-origin.X,p.Y-origin.Y);
         var end=Local(path[^1].End);
         return Check(new(EquipmentKind.FloorCircuit,[],[new(id,0,0,0,bore,true),new(id,end.X,-end.Y,0,bore,false)],
-            path.Select(s=>s with {Start=Local(s.Start),End=Local(s.End)}).ToArray()));
+            path.Select(s=>s with {Start=Local(s.Start),End=Local(s.End),Centre=s.Centre==null?null:Local(s.Centre)}).ToArray()));
     }
 
     // Illustration only. These symbols never populate a project or a catalogue.

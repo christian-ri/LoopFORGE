@@ -5,9 +5,26 @@ public sealed record FloorInput(int SchemaVersion, string Room, string Origin, d
     double[] SpacingOptionsM, double BoreM, double OuterDiameterM, double RoughnessM,
     double BendK, double LoadW, double DeltaK, double MaxDropPa, Fluid Fluid);
 public sealed record Point(double X, double Y);
-public sealed record Segment(Point Start, Point End, double RadiusM, bool Clockwise);
+public sealed record Segment(Point Start, Point End, double RadiusM, bool Clockwise)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public Point? Centre {get;init;}
+    public double Sweep()=>Centre==null?Math.PI:Math.PI/2;
+    public double ArcLength()=>RadiusM==0?BuildingGeometry.Distance(Start,End):RadiusM*Sweep();
+    public Point At(double fraction)
+    {
+        if(RadiusM==0)return new(Start.X+(End.X-Start.X)*fraction,Start.Y+(End.Y-Start.Y)*fraction);
+        var c=Centre??new((Start.X+End.X)/2,(Start.Y+End.Y)/2);
+        double angle=Math.Atan2(Start.Y-c.Y,Start.X-c.X)+(Clockwise?1:-1)*fraction*Sweep();
+        return new(c.X+RadiusM*Math.Cos(angle),c.Y+RadiusM*Math.Sin(angle));
+    }
+}
 public sealed record Circuit(string Direction, double SpacingM, double LengthM, double DropPa,
-    double FlowM3S, Segment[] Segments);
+    double FlowM3S, Segment[] Segments)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? LocalLossK {get;init;}
+}
 public sealed record FloorResult(Status Status, Circuit? Preview, string[] Rejections, int Eligible);
 
 public static class Floor

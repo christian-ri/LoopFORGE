@@ -21,14 +21,8 @@ public static partial class BuildingExport
         {
             if (s.RadiusM > 0)
             {
-                double x = (s.Start.X+s.End.X)/2, y = (s.Start.Y+s.End.Y)/2;
-                double start = Math.Atan2(s.Start.Y-y,s.Start.X-x);
-                int chords = (int)Math.Ceiling(Math.PI / (2 * Math.Acos(1 - .0001/s.RadiusM)));
-                for (int i=1;i<chords;i++)
-                {
-                    double angle = start + (s.Clockwise ? 1 : -1) * Math.PI * i / chords;
-                    points.Add(new(x+s.RadiusM*Math.Cos(angle),-y-s.RadiusM*Math.Sin(angle)));
-                }
+                int chords = (int)Math.Ceiling(s.Sweep() / (2 * Math.Acos(1 - .0001/s.RadiusM)));
+                for(int i=1;i<chords;i++)points.Add(At(s.At((double)i/chords)));
             }
             points.Add(At(s.End));
         }
