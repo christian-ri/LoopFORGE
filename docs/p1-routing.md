@@ -1,0 +1,7 @@
+# Floor layout checks
+
+GEO-002/003, UFH-006/010. For a slanted contour the planner inscribes rectangles between successive vertex heights. Subdivision at four times the smallest proposed pitch is a search resolution only. In each band the most restrictive endpoint of each linear side bounds the entire panel. Remaining triangles contribute to room demand and have no installed output. Round contours can be sampled inside a boundary or outside a column using a maximum radial error in metres. The vertex budget is 100. A physical partition removes its width with conservative square caps. A non-orthogonal partition is covered by overlapping exclusion boxes. No subtraction of these footprints from ventilation volume is implied.
+
+Large rooms reserve both grid routes first. A connected-component check only prunes unreachable ports. The existing final separation test remains in force. This is a bounded heuristic. A failed trial is not a proof of impossibility. The optional building installation record specifies outletPairs, minLeadDepthM, maxLeadDepthM, fixingPitchesM and evidence. The 40 mm grid and 60-pair search ceiling are preview restrictions. Physical port positions and bend clearance on the leads still require review. Partitions and sloping rooms require a corridor. No characteristic is inferred for a tighter perimeter.
+
+The synthetic bungalow has a 150 mm characteristic and perimeter caps of 120 mm. The route is intentionally partial. It must not be used as evidence for an installation or a validated EN 1264 design.

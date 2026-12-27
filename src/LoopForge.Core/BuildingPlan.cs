@@ -224,21 +224,14 @@ public static class BuildingGeometry
             ?room.HeatingAreas.Select(a=>new PlanPiece(a,null)).ToList()
             :explicitHeating.Concat(zones.Where(z=>z.Kind==FloorZoneKind.Perimeter))
                 .SelectMany(z=>z.Regions).Select(b=>new PlanPiece(b,null)).ToList();
+        double strip=4*building.PitchM.Min();
+        if(explicitHeating.Length==0 && room.Outline.Length==0 && room.Contour is {} loop)
+            pieces=PanelGeometry.Inscribe(loop,strip).Select(b=>new PlanPiece(b,null)).ToList();
         if(building.Plan==null)return [..pieces];
         zones=zones.Where(z=>z.Kind!=FloorZoneKind.Heating);
-        if(room.Contour!=null)
-        {
-            // The sketch follows wall axes. Keep the physical wall footprint out of
-            // the active rectangular panels before applying lead and perimeter zones.
-            var walls=building.Plan.Walls.Where(w=>w.FromContour && w.Form is WallForm.Full or WallForm.Low &&
-                (w.RoomId==room.Id||w.AdjacentId==room.Id) && (w.Start.X==w.End.X || w.Start.Y==w.End.Y));
-            zones=walls.Select(w=>{
-                double halfDepth=building.Plan.WallDepth(w)/2;
-                return new FloorZone(w.Id,FloorZoneKind.Exclusion,
-                    new(Math.Min(w.Start.X,w.End.X)-halfDepth,Math.Min(w.Start.Y,w.End.Y)-halfDepth,
-                        Math.Abs(w.Start.X-w.End.X)+2*halfDepth,Math.Abs(w.Start.Y-w.End.Y)+2*halfDepth),room.Id);
-            }).Concat(zones);
-        }
+        var walls=building.Plan.Walls.Where(w=>(w.RoomId==room.Id||w.AdjacentId==room.Id) &&
+            (w.Form==WallForm.Partition || w.FromContour && w.Form is WallForm.Full or WallForm.Low));
+        zones=walls.SelectMany(w=>PanelGeometry.Footprint(building.Plan,w,room.Id,strip)).Concat(zones);
         foreach(var (zone,b) in zones.OrderBy(z=>z.Kind==FloorZoneKind.Perimeter?1:0)
             .SelectMany(z=>z.Regions.Select(rect=>(z,rect))))
         {
@@ -263,7 +256,7 @@ public static class BuildingGeometry
             if(next.Count>200)throw new InvalidDataException("Zu viele Teilflächen durch überlagerte Zonen · "+room.Name);
             pieces=next;
         }
-        return [..pieces];
+        return PanelGeometry.Merge(pieces);
     }
 
     internal static (double Wall,double Openings,double Adjacent,double Soil,double Unheated) Transmission(FloorBuilding b,FloorRoom r,double baseM)

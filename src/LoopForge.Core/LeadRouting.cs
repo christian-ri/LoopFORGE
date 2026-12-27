@@ -12,6 +12,7 @@ internal sealed class LeadRouting
     readonly HashSet<Cell> reserved=[];
     readonly Dictionary<string,Dictionary<Cell,bool>> masks=[];
     readonly List<Point[]> installed=[];
+    public bool Full=>installed.Count>=2*(building.Installation?.OutletPairs??60);
 
     readonly record struct Cell(int X,int Y);
     readonly record struct Step(Cell At,int Direction);
@@ -54,7 +55,7 @@ internal sealed class LeadRouting
 
     public Pair? TryPair(FloorRoom room,Point supply,Point ret)
     {
-        var usable=corridors.Concat(room.Outline).ToArray();
+        var usable=corridors.Concat(room.Contour!=null?[]:room.Outline).ToArray();
         var blocked=plan.Zones.Where(z=>z.Kind==FloorZoneKind.Exclusion&&(z.RoomId==null||z.RoomId==room.Id))
             .SelectMany(z=>z.Regions).ToArray();
         var walls=plan.Walls.Where(w=>w.Form!=WallForm.OpenBoundary).Select(w=>(Wall:w,Depth:plan.WallDepth(w)/2,
@@ -63,7 +64,9 @@ internal sealed class LeadRouting
         bool Allowed(Point p)
         {
             if(blocked.Any(b=>In(b,p,-Buffer)))return false;
-            bool allowed=usable.Any(b=>In(b,p,Buffer)) ||
+            bool allowed=room.Contour is {} contour && RoomContour.Contains(contour,p) &&
+                RoomContour.Edges(contour).All(e=>BuildingGeometry.Distance(p,RoomContour.Closest(p,e.Start,e.End))>=Buffer)
+                || usable.Any(b=>In(b,p,Buffer)) ||
                 usable.Any(b=>In(b,p,0)) &&
                 directions.All(d=>usable.Any(b=>In(b,new(p.X+d.X*Buffer,p.Y+d.Y*Buffer),0)));
             bool portal=false;
@@ -98,15 +101,15 @@ internal sealed class LeadRouting
         List<Cell>? Find(Cell source,Cell target,HashSet<Cell> other)
         {
             if(reserved.Contains(source)||reserved.Contains(target)||other.Contains(source)||other.Contains(target))return null;
-            var queue=new PriorityQueue<Step,int>();
+            var queue=new PriorityQueue<Step,(int Cost,int Remaining)>();
             var start=new Step(source,4);
             var prior=new Dictionary<Step,Step>();
             var cost=new Dictionary<Step,int>{{start,0}};
-            queue.Enqueue(start,Manhattan(source,target)*10);
+            queue.Enqueue(start,(Manhattan(source,target)*10,0));
             int steps=0;
-            while(queue.TryDequeue(out var here,out int priority) && ++steps<SearchLimit)
+            while(queue.TryDequeue(out var here,out var priority) && ++steps<SearchLimit)
             {
-                if(priority!=cost[here]+Manhattan(here.At,target)*10)continue;
+                if(priority.Cost!=cost[here]+Manhattan(here.At,target)*10)continue;
                 if(here.At==target)
                 {
                     var path=new List<Cell>{target};
@@ -123,19 +126,40 @@ internal sealed class LeadRouting
                     var next=new Step(cell,direction);
                     int candidate=cost[here]+10+(here.Direction==direction||here.Direction==4?0:7);
                     if(cost.TryGetValue(next,out var former)&&former<=candidate)continue;
-                    cost[next]=candidate;prior[next]=here;queue.Enqueue(next,candidate+Manhattan(cell,target)*10);
+                    cost[next]=candidate;prior[next]=here;queue.Enqueue(next,(candidate+Manhattan(cell,target)*10,Manhattan(cell,target)));
                 }
             }
             return null;
         }
         List<Cell>? inlet=null,outlet=null;
-        var ports=Enumerable.Range(0,60).Select(i=>new Cell(manifold.X+i*2,manifold.Y))
+        // Filter unreachable components before the more expensive direction-aware search.
+        bool Connected(Cell start,Cell target)
+        {
+            var queue=new Queue<Cell>();queue.Enqueue(start);
+            var seen=new HashSet<Cell>{start};
+            while(queue.TryDequeue(out var a)&&seen.Count<SearchLimit)
+            {
+                if(a==target)return true;
+                foreach(var (dx,dy) in directions)
+                {
+                    var b=new Cell(a.X+dx,a.Y+dy);
+                    if(reserved.Contains(b)||seen.Contains(b)||!AllowedCell(b)||
+                        !AllowedHalf(new(a.X+b.X,a.Y+b.Y)))continue;
+                    seen.Add(b);queue.Enqueue(b);
+                }
+            }
+            return seen.Count>=SearchLimit;
+        }
+
+        var ports=Enumerable.Range(0,building.Installation?.OutletPairs??60).Select(i=>new Cell(manifold.X+i*2,manifold.Y))
             .TakeWhile(c=>corridors.Any(b=>In(b,At(c),Buffer)&&In(b,At(new(c.X+1,c.Y)),Buffer)))
-            .Where(c=>!reserved.Contains(c)&&!reserved.Contains(new(c.X+1,c.Y)))
+            .Where(c=>!reserved.Contains(c)&&!reserved.Contains(new(c.X+1,c.Y)) &&
+                AllowedCell(c)&&AllowedCell(new(c.X+1,c.Y)))
             .OrderBy(c=>Math.Abs(c.X-(s.X+r.X)/2.0)).Take(4).ToArray();
         foreach(var port in ports)
         {
             var next=new Cell(port.X+1,port.Y);
+            if(!Connected(port,s)||!Connected(port,r))continue;
             foreach(bool swapped in new[]{false,true})
             {
                 Cell left=swapped?next:port,right=swapped?port:next;
