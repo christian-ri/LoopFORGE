@@ -82,7 +82,23 @@ public record AssemblyInput(string Name, double BoundaryM2KW, Layer[] Layers)
 }
 public enum CircuitObjective { Shortest, LowPressure, MaximumOutput }
 public record InstallationLimits(int OutletPairs,double MinLeadDepthM,double MaxLeadDepthM,
-    double[] FixingPitchesM,string Evidence);
+    double[] FixingPitchesM,string Evidence)
+{
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public double? CoilBendRadiusM {get;init;}
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public double? PanelClearanceM {get;init;}
+
+    public void Validate(double depthM)
+    {
+        if(OutletPairs is <1 or >60 || !Validation.Positive(MinLeadDepthM)||!Validation.Positive(MaxLeadDepthM)||
+            !double.IsFinite(depthM)||depthM<MinLeadDepthM||depthM>MaxLeadDepthM||
+            FixingPitchesM is not {Length:>0} || FixingPitchesM.Any(p=>p is not (>=.12 and <=.35)) ||
+            CoilBendRadiusM is double r&&(!Validation.Positive(r)||2*r<=BuildingFloor.PanelOuterDiameterM)||
+            PanelClearanceM is double gap&&!Validation.Positive(gap)|| string.IsNullOrWhiteSpace(Evidence))
+            throw new InvalidDataException("Verteiler, Anbindetiefe, Befestigungsraster, Biegeradius, Randabstand und Quelle prüfen.");
+    }
+}
 
 public record FloorBuilding(int SchemaVersion, string Name, string Origin, FloorRoom[] Rooms, RoomPartition[] Partitions,
     AssemblyInput Wall, AssemblyInput Roof, AssemblyInput Ground, double OpeningUw, double PartitionU,
@@ -369,7 +385,11 @@ public static class BuildingFloor
             if(curve==null || supplyK<=Math.Max(roomK,belowK))continue;
             if(exchange.FixedReturn && !SurfaceCircuit.Covers(curve,supplyK,returnK,roomK,belowK))continue;
 
-            var panel = new FloorInput(1,r.Id,b.Origin,box.Width,box.Height,Clearance,BendRadius,pitch,pitch,[pitch],
+            // GEO-005. A supplied minimum can tighten the screening envelope.
+            double margin=Math.Max(Clearance,b.Installation?.PanelClearanceM??0);
+            double bend=Math.Max(BendRadius,b.Installation?.CoilBendRadiusM??0);
+            if(pitch<2*bend||Math.Min(box.Width,box.Height)<=2*margin+PipeOutside)continue;
+            var panel = new FloorInput(1,r.Id,b.Origin,box.Width,box.Height,margin,bend,pitch,pitch,[pitch],
                 PipeBore,PipeOutside,Roughness,BendLoss,1,b.FlowC-b.ReturnC,1e9,b.Fluid);
             // Probe both orientations. The panel router supplies circular U-bends.
             foreach (bool rotate in new[] { false, true })
@@ -459,12 +479,9 @@ public static class BuildingFloor
 
     static void RequireRouteGeometry(FloorBuilding plan)
     {
-        if(plan.Installation is {} limits && (limits.OutletPairs is <1 or >60 ||
-            !Validation.Positive(limits.MinLeadDepthM)||!Validation.Positive(limits.MaxLeadDepthM)||
-            plan.LeadDepthM<limits.MinLeadDepthM||plan.LeadDepthM>limits.MaxLeadDepthM||
-            limits.FixingPitchesM is not {Length:>0} || limits.FixingPitchesM.Any(p=>p is not (>=.12 and <=.35)) ||
-            string.IsNullOrWhiteSpace(limits.Evidence)||plan.Plan?.Zones.Any(z=>z.Kind==FloorZoneKind.Corridor)!=true))
-            throw new InvalidDataException("Verteiler, Zuleitungszone, Einbautiefe, Befestigungsraster und Quelle prüfen.");
+        plan.Installation?.Validate(plan.LeadDepthM);
+        if(plan.Installation!=null&&plan.Plan?.Zones.Any(z=>z.Kind==FloorZoneKind.Corridor)!=true)
+            throw new InvalidDataException("Für die Montagevorgaben eine Zuleitungszone am Verteiler festlegen.");
         if((plan.Plan?.Walls.Any(w=>w.Form==WallForm.Partition)==true ||
             plan.Plan?.Zones.Any(z=>z.Kind==FloorZoneKind.Exclusion)==true ||
             plan.Rooms.Any(r=>r.Contour!=null && r.Outline.Length==0 && r.Heating is not { FloorShare:0 })) &&

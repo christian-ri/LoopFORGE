@@ -142,6 +142,8 @@ internal sealed partial class Workspace
                         selected.FromContour?new Panel():ButtonFor("Wand entfernen",async()=>await Try(()=>DeleteWall(selected))))),pad:10));
             }
             if(surfaces)toolset.Children.Add(ButtonFor("Verlegemuster · "+PatternName(modelPlan.Pattern?.Pattern??CoilPattern.Meander),async()=>await Try(EditPattern)));
+            if(surfaces)toolset.Children.Add(ButtonFor(model.Installation==null?"Montagevorgaben ergänzen":"Montagevorgaben bearbeiten",
+                async()=>await Try(EditInstallation)));
             if(surfaces&&modelPlan.Walls.Length>0)
                 toolset.Children.Add(ButtonFor("Zonen vorschlagen",async()=>await Try(ProposeZones)));
             if(modelPlan.Zones.Length>0)toolset.Children.Add(ButtonFor("Zonen verwalten",async()=>await Try(EditZones)));

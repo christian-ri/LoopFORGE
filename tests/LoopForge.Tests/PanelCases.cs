@@ -68,6 +68,21 @@ internal static partial class Program
             foreach(var (a,i) in open.Plan.Zones.Select((z,i)=>(z,i)))
                 foreach(var b in open.Plan.Zones.Skip(i+1))Near(a.Area.Overlap(b.Area),0,1e-8);
         });
+        Test("GEO-005 A 150 mm pitch accepts 75 mm turns and rejects larger minimum radii",()=>{
+            var limits=new InstallationLimits(1,.01,.5,[.15],"synthetic fixture"){CoilBendRadiusM=.075,PanelClearanceM=.10};
+            var input=Read<FloorBuilding>("bungalow.floor") with {Installation=limits};
+            var allowed=BuildingFloor.Calculate(input).Rooms.SelectMany(r=>r.Runs).Single();
+            var arcs=allowed.Coil.Segments.Where(s=>s.RadiusM>0).ToArray();
+            Check(arcs.Length>0);
+            foreach(var arc in arcs)Near(arc.RadiusM,.075,1e-10);
+            var panel=allowed.Panel;
+            foreach(var s in allowed.Coil.Segments)
+                foreach(var p in new[]{s.Start,s.At(.5),s.End})
+                    Check(p.X>=panel.X+.108-1e-10&&p.Y>=panel.Y+.108-1e-10&&
+                        p.X<=panel.X+panel.Width-.108+1e-10&&p.Y<=panel.Y+panel.Height-.108+1e-10);
+            var blocked=BuildingFloor.Calculate(input with {Installation=limits with {CoilBendRadiusM=.076}});
+            Check(!blocked.Rooms.Any(r=>r.Runs.Length>0));
+        });
         Test("UFH-010 Outlet capacity is shared by the entire storey",()=>{
             var sample=Read<FloorBuilding>("bungalow.floor") with {
                 Installation=new(1,.01,.5,[.15],"synthetic fixture")};

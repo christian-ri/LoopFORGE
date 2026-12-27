@@ -93,6 +93,37 @@ internal sealed partial class Workspace
             });
         }
 
+        async Task EditInstallation()
+        {
+            var current=model.Installation;
+            string? Mm(double? m)=>m is double value?(value*1000).ToString("G10"):null;
+            var use=new CheckBox{Content="Montagevorgaben im gesamten Projekt anwenden",IsChecked=true};
+            var fields=Stack(8,Note("Die Zuleitungszone und die belegbaren Anschlüsse werden je Geschoss geprüft. Es gilt jeweils die kleinere Anschlusszahl."),use);
+            var count=Entry(fields,"Maximale Anzahl Verteilerpaare",current?.OutletPairs.ToString());
+            var lower=Entry(fields,"Kleinste Anbindetiefe · mm",Mm(current?.MinLeadDepthM));
+            var upper=Entry(fields,"Größte Anbindetiefe · mm",Mm(current?.MaxLeadDepthM));
+            var pitches=Entry(fields,"Befestigungsraster · mm, mit Leerzeichen trennen",
+                current==null?null:string.Join(" ",current.FixingPitchesM.Select(p=>Mm(p))));
+            var bend=Entry(fields,"Mindestbiegeradius im Heizfeld · mm (optional)",Mm(current?.CoilBendRadiusM));
+            var margin=Entry(fields,"Mindestabstand Rohrmantel zum Feldrand · mm (optional)",Mm(current?.PanelClearanceM));
+            var evidence=Entry(fields,"Quelle und Stand",current?.Evidence);
+            fields.Children.Add(Note($"Anbindetiefe im Heizsystem · {model.LeadDepthM*1000:N1} mm. Raster und Kennlinie müssen zusammenpassen. Die Vorschau behält mindestens 60 mm Biegeradius und 65 mm Randabstand bei. Die Biegungen der Zuleitungen sind gesondert zu prüfen."));
+            if(current!=null)fields.Children.Add(Note("Zum Entfernen der Vorgaben das Häkchen lösen und übernehmen."));
+            await Form("Montagevorgaben",fields,()=>{
+                if(use.IsChecked!=true){Change(model with {Installation=null});return Task.FromResult(true);}
+                if(!int.TryParse(count.Text,out int n))throw new InvalidDataException("Anzahl der Verteilerpaare als ganze Zahl eingeben.");
+                double? Optional(TextBox box,string name)=>string.IsNullOrWhiteSpace(box.Text)?null:ParseNumber(box.Text,name)/1000;
+                var raster=(pitches.Text??"").Split([' ',';'],StringSplitOptions.RemoveEmptyEntries)
+                    .Select(v=>ParseNumber(v,"Befestigungsraster")/1000).Distinct().ToArray();
+                var limits=new InstallationLimits(n,ParseNumber(lower.Text,"Kleinste Anbindetiefe")/1000,
+                    ParseNumber(upper.Text,"Größte Anbindetiefe")/1000,raster,evidence.Text??"")
+                    {CoilBendRadiusM=Optional(bend,"Mindestbiegeradius"),PanelClearanceM=Optional(margin,"Randabstand")};
+                limits.Validate(model.LeadDepthM);
+                Change(model with {Installation=limits});
+                return Task.FromResult(true);
+            });
+        }
+
         async Task ProposeZones()
         {
             var active=model with {Plan=PlanData};
