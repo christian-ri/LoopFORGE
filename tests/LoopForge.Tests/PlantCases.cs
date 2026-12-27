@@ -95,6 +95,19 @@ internal static partial class Program
                 Near(Inspect(null,value*.9).Single().Difference,value*.1,1e-10);
             }
         });
+        Test("HYD-009 A riser takes a complete branch and rejects crossed collectors",()=>{
+            var n=FixturePlant();
+            var two=n with {Nodes=[..n.Nodes,new("b",0)],Links=[..n.Links,
+                new Valve("v2","supply","b","A",[new("A",.36)]),new Emitter("e2","b","return",1e13,new(400,10))]};
+            var riser=new Riser("riser",[new("v","e")],1,1,.04,0,0,0);
+            var connected=PlantDuty.Connect(two,[riser]);
+            // Branch a moves as a pair, branch b stays on the original pressure boundary.
+            Check(connected.Links.Single(l=>l.Id=="v").From=="riser-s"&&connected.Links.Single(l=>l.Id=="e").To=="riser-r");
+            Check(connected.Links.Single(l=>l.Id=="v2").From=="supply"&&connected.Links.Single(l=>l.Id=="e2").To=="return");
+            Reject("plant.input",()=>PlantDuty.Connect(two,[riser with {Feeds=[new("v","e2")]}]));
+            var bridge=two with {Links=[..two.Links,new Pipe("tie","a","b",1,.02,0,0)]};
+            Reject("plant.input",()=>PlantDuty.Connect(bridge,[riser]));
+        });
         Test("PLANT-003 secondary pump recirculates three quarters at 35 C",()=>{
             // Hot 10 ml/s at 50 C, return 30 ml/s at 30 C. Both mixing valves drop 1000 Pa.
             // Two 1 m laminar pipes plus 100 Pa source loss. Secondary duty 32 kPa + 1 kPa bypass.

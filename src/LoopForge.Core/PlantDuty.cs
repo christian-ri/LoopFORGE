@@ -30,6 +30,27 @@ public static class PlantDuty
         if(!ok)throw new EngineeringException(Status.INVALID_INPUT,"plant.input",reason);
     }
 
+    // HYD-009. Removing the supply and return collectors must isolate a complete feed.
+    // Moving one side of two different branches silently changes the circuit topology.
+    static bool Paired(Network original,FeedPort pair)
+    {
+        var inlet=original.Links.Single(e=>e.Id==pair.Inlet);
+        if(inlet.To is "supply" or "return")return false;
+        var seen=new HashSet<string>{inlet.To};
+        var pending=new Queue<string>(seen);
+        var ends=new HashSet<string>();
+        while(pending.TryDequeue(out var node))
+        {
+            foreach(var edge in original.Links.Where(e=>e.From==node||e.To==node))
+            {
+                var other=edge.From==node?edge.To:edge.From;
+                if(other is "supply" or "return")ends.Add(edge.Id);
+                else if(seen.Add(other))pending.Enqueue(other);
+            }
+        }
+        return ends.SetEquals([pair.Inlet,pair.Outlet]);
+    }
+
     public static Network Connect(Network original,Riser[] groups)
     {
         Validation.Check(original);
@@ -52,6 +73,7 @@ public static class PlantDuty
                     links.GetValueOrDefault(pair.Inlet)?.From=="supply"&&links.GetValueOrDefault(pair.Outlet)?.To=="return"&&
                     original.Links.Any(e=>e.Id==pair.Inlet)&&original.Links.Any(e=>e.Id==pair.Outlet),
                     "Expected unique supply and return edges on the original distribution.");
+                Require(Paired(original,pair),"Feed edges must bound the same isolated distribution branch.");
                 links[pair.Inlet]=links[pair.Inlet] with {From=s};
                 links[pair.Outlet]=links[pair.Outlet] with {To=r};
             }
