@@ -175,6 +175,7 @@ internal sealed partial class Workspace
         ShowBuilding(Example<FloorBuilding>("bungalow.floor"));
         if(!ReferenceEquals(host.Content,buildingWorkspace))throw new InvalidDataException("Building project left the main shell.");
         await buildingWorkspace!.VerifyGuide(Shot,folder);
+        await VerifyParallel(folder);
         ShowBuilding(Example<FloorBuilding>("bungalow.floor"));
         await buildingWorkspace!.Verify(folder);
         // Synthetic Revit hand-off. Exercise the same project writer and revision guard as SaveStudy.

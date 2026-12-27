@@ -2,6 +2,8 @@
 
 ## Product goal and delivery order
 
+The [eleven-package review](docs/package-status.md) maps each deliverable to its pull requests, remaining evidence and limits. Read it alongside the longer research backlog below.
+
 - [x] **UFH-17/18 · Demand-driven floor baseline.** Use the supplied characteristic, water-referenced path, mean exchange and explicit operating mode. Trace slab overlap and transferred heat. Product qualification, local peak checks and actual network delivery remain separate.
 - [x] **RAD-06 · Mixed emitter positions.** Size against routed upward output, show residual, preserve room-specific allowances and retain separate radiator characteristics and connections.
 - [x] **RAD-08 · Discrete radiator duty.** Keep the project capacity, select a documented return at fixed supply and room setpoint, show excess duty and use the selected flow. Continuous manufacturer modulation requires separate approval and evidence.
