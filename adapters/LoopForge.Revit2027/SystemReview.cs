@@ -30,6 +30,23 @@ internal sealed partial class ModelSystem
         if(solved.Balance.Status!=Status.FEASIBLE)blockers.Add("Volumenstromtoleranz nicht erreicht.");
         if(solved.Heat.Status!=Status.FEASIBLE)blockers.Add("Energie- oder Erzeugerprüfung nicht bestanden.");
         if(design.Rooms.Any(r=>r.DeficitW>0 || r.UnroutedM2>0))blockers.Add("Fehlleistung oder unverlegte Fläche.");
+        // Old manifests contain no separate pump or valve instances.
+        foreach(var key in branches.Select(b=>b.Id+"-valve").Prepend("pump"))
+        {
+            if(!elements.TryGetValue(key,out var device))continue;
+            var flow=flows[key];
+            var proposal=new Dictionary<string,string>{
+                ["Revision"]=revision,["Volumenstrom_l_h"]=(flow.FlowM3S*3600000).ToString("G10"),
+                ["Druckverlust_Pa"]=flow.DropPa.ToString("G10"),["Status"]="Vorplanung · hydraulischer Vorschlag",
+                ["Vorlauf_C"]=project.FlowC.ToString("G10")};
+            if(flow.Setting!=null)proposal["Einstellung"]=flow.Setting;
+            foreach(var pair in proposal)
+            {
+                string previous=Field(device,pair.Key).AsString()??"";
+                if(previous!=pair.Value)changes.Add((device,pair.Key,previous,pair.Value));
+            }
+            report.Add($"{key} · {flow.FlowM3S*3600000:N2} l/h · Δp {flow.DropPa:N0} Pa · {flow.Setting}");
+        }
         foreach(var id in Headers.Prepend("plant"))
         {
             var host=elements[id];

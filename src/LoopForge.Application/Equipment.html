@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LoopFORGE · Bauteilbibliothek</title>
+<style>
+*{box-sizing:border-box}body{margin:0;color:#102c40;background:#eef3f6;font:15px system-ui,sans-serif}
+header,footer,.row{display:flex;align-items:center;justify-content:space-between;gap:14px}
+header{background:#0b2538;color:#fff;padding:19px 4vw}header b{font-size:21px;letter-spacing:-.7px}b i{color:#ff872c;font-style:normal}
+main{width:min(1300px,94%);margin:4vh auto}small{font-size:12px;letter-spacing:.11em;font-weight:650;text-transform:uppercase}
+h1{font-size:clamp(25px,3vw,37px);letter-spacing:-1px;margin:12px 0 24px}h2{font-size:26px;margin:0}
+section{display:grid;grid-template-columns:230px 1fr;border:1px solid #d6e0e6;border-radius:16px;overflow:hidden;background:white}
+nav{padding:24px 12px;border-right:1px solid #d6e0e6}nav small{display:block;color:#567084;margin:0 12px 18px}
+button{color:#183e52;border:1px solid #cbd9df;border-radius:8px;padding:10px 14px;background:white;font:inherit;cursor:pointer}
+nav button{display:flex;width:100%;gap:12px;align-items:center;text-align:left;border:0;padding:16px 13px;margin:4px 0}
+nav span{font:13px monospace;color:#607d8e}button:hover{background:#eef6fa}button[aria-pressed=true]{background:#d7f0f0;color:#00595d;font-weight:650}
+article{min-width:0}.row,footer{padding:20px 24px;flex-wrap:wrap}code{color:#527083;font-size:12px}
+canvas{display:block;width:100%;height:clamp(340px,51vh,700px);background:radial-gradient(#becfd955 1px,transparent 1px) 0 0/19px 19px,#f6fafb;cursor:grab;touch-action:none}
+footer{border-top:1px solid #e4ecf1;color:#405f71;font-size:14px}p{color:#465f70}label{cursor:pointer}input{accent-color:#00777b}
+@media(max-width:740px){section{display:block}nav{display:flex;overflow:auto;padding:7px}nav button{padding:11px;width:auto}nav small,nav span{display:none}.row,footer{padding:13px}header small{font-size:10px}}
+</style>
+<header><b>Loop<i>FORGE</i></b><small>Planung &nbsp; / &nbsp; G1</small></header>
+<main><h1>Generische Bauteile</h1>
+<section><nav><small>Bibliothek · 06</small></nav>
+<article><div class="row"><div><h2></h2><code></code></div>
+<div><button id="top">Draufsicht</button> <button id="reset">Isometrie</button></div></div>
+<canvas tabindex="0" aria-label="Bauteil drehen mit Maus oder Pfeiltasten"></canvas>
+<footer><span id="counts"></span><label><input id="toggle" type="checkbox" checked> Anschlüsse</label>
+<span><b style="color:#df6515">●</b> Vorlauf &nbsp; <b style="color:#087d9a">●</b> Rücklauf</span></footer>
+</article></section>
+<p>Ziehen oder Pfeiltasten zum Drehen · Mausrad zum Zoomen</p>
+<p>Schematische Vorschau mit Beispielmaßen. Die Gehäuse geben keine Herstellermaße oder Leistungsdaten vor. In Revit folgen Heizkörper den Projektmaßen und Heizkreise der berechneten Rohrführung.</p></main>
+<script>
+const library=__LIBRARY__;
+const names=['Heizkörper','Ventil','Pumpe','Erzeuger','Verteiler','Heizkreis'];
+const $=q=>document.querySelector(q),canvas=$('canvas'),ctx=canvas.getContext('2d');
+let selected=0,yaw=-.48,tilt=.48,zoom=1,grab=null;
+const tau=Math.PI*2;
+function draw(){
+ const w=canvas.clientWidth,h=canvas.clientHeight,ratio=devicePixelRatio||1;
+ canvas.width=w*ratio;canvas.height=h*ratio;ctx.scale(ratio,ratio);
+ const s=library[selected],faces=[],ends=[],points=[];
+ const rotate=([x,y,z])=>{let a=Math.cos(yaw)*x-Math.sin(yaw)*y,b=Math.sin(yaw)*x+Math.cos(yaw)*y;
+ return [a,-z*Math.cos(tilt)-b*Math.sin(tilt),b*Math.cos(tilt)-z*Math.sin(tilt)]};
+ function face(vertices,light,color){
+   const pts=vertices.map(rotate);points.push(...pts);
+   faces.push({pts,light,color,depth:pts.reduce((a,p)=>a+p[2],0)/pts.length});
+ }
+ function solid(x,y,z,a,b,c,round,color){
+  let base=round?Array.from({length:32},(_,i)=>[x+a/2*Math.cos(i*tau/32),y+b/2*Math.sin(i*tau/32),z]):
+   [[x-a/2,y-b/2,z],[x+a/2,y-b/2,z],[x+a/2,y+b/2,z],[x-a/2,y+b/2,z]];
+  let lid=base.map(p=>[p[0],p[1],z+c]);
+  face(lid,91,color);face(base,59,color);
+  base.forEach((v,i)=>{let j=(i+1)%base.length;
+   let t=Math.atan2(base[j][1]-v[1],base[j][0]-v[0]);
+   face([v,base[j],lid[j],lid[i]],70+13*Math.cos(t+.65),color)});
+ }
+ for(let p of s.parts)solid(p.x,p.y,p.z,p.widthM,p.depthM,p.heightM,p.round,
+   ['display','drive','cap','collector'].includes(p.name)?'accent':p.name==='rib'?'rib':'body');
+ for(let p of s.ports){
+   let z=p.z+(p.down?-.01:.01);
+   solid(p.x,p.y,Math.min(p.z,z),p.boreM,p.boreM,.01,true,'accent');
+   ends.push([rotate([p.x,p.y,z]),p.supply]);
+ }
+ const track=[];
+ for(let seg of s.loop||[]){
+   let a=seg.start,b=seg.end,r=seg.radiusM;track.push(rotate([a.x,-a.y,0]));
+   if(r>0)for(let k=1;k<24;k++){
+    let angle=Math.atan2(a.y-b.y,a.x-b.x)+(seg.clockwise?1:-1)*k*Math.PI/24;
+    track.push(rotate([(a.x+b.x)/2+r*Math.cos(angle),-(a.y+b.y)/2-r*Math.sin(angle),0]));
+   }
+   track.push(rotate([b.x,-b.y,0]));
+ }
+ points.push(...track);
+ const bounds=i=>{const a=points.map(p=>p[i]);return [Math.min(...a),Math.max(...a)]};
+ const [x0,x1]=bounds(0),[y0,y1]=bounds(1),scale=.76*zoom*Math.min(w/(x1-x0),h/(y1-y0));
+ const screen=([x,y])=>[w/2+(x-(x0+x1)/2)*scale,h/2+(y-(y0+y1)/2)*scale];
+ function line(pts){ctx.beginPath();pts.forEach((p,i)=>{let [x,y]=screen(p);i?ctx.lineTo(x,y):ctx.moveTo(x,y)})}
+ // Z-buffered orthographic projection keeps the small fittings visible on long bodies.
+ const aa=Math.max(1,Math.min(2,2/ratio)),nw=Math.floor(canvas.width*aa),nh=Math.floor(canvas.height*aa);
+ const layer=document.createElement('canvas');layer.width=nw;layer.height=nh;
+ const surface=layer.getContext('2d'),image=surface.createImageData(nw,nh),data=image.data;
+ const depth=new Float32Array(nw*nh).fill(Infinity);
+ function vertex(p){let [x,y]=screen(p);return [x*nw/w,y*nh/h,p[2]]}
+ function triangle(a,b,c,rgb){
+   const u=b[0]-a[0],v=b[1]-a[1],s=c[0]-a[0],t=c[1]-a[1],det=u*t-v*s;
+   if(Math.abs(det)<.001)return;
+   const left=Math.max(0,Math.floor(Math.min(a[0],b[0],c[0]))),right=Math.min(nw,Math.ceil(Math.max(a[0],b[0],c[0])));
+   const top=Math.max(0,Math.floor(Math.min(a[1],b[1],c[1]))),bottom=Math.min(nh,Math.ceil(Math.max(a[1],b[1],c[1])));
+   for(let y=top;y<bottom;y++)for(let x=left;x<right;x++){
+     const px=x+.5-a[0],py=y+.5-a[1],m=(px*t-py*s)/det,n=(py*u-px*v)/det;
+     if(m<0||n<0||m+n>1)continue;
+     const z=a[2]+m*(b[2]-a[2])+n*(c[2]-a[2]),k=y*nw+x;
+     if(z>=depth[k])continue;
+     depth[k]=z;const j=k*4;
+     data[j]=rgb[0];data[j+1]=rgb[1];data[j+2]=rgb[2];data[j+3]=255;
+   }
+ }
+ for(const f of faces){
+    const pts=f.pts.map(vertex),tone=f.color==='accent'?[27,132,142]:f.color==='rib'?[203,225,230]:[164,191,205];
+    const rgb=tone.map(c=>c*f.light/81);
+    for(let i=1;i<pts.length-1;i++)triangle(pts[0],pts[i],pts[i+1],rgb);
+ }
+ surface.putImageData(image,0,0);ctx.drawImage(layer,0,0,w,h);
+ if(track.length){line(track);ctx.lineJoin='round';ctx.lineCap='round';ctx.lineWidth=Math.max(2,.016*scale);ctx.strokeStyle='#146078';ctx.stroke();ctx.lineWidth*=.52;ctx.strokeStyle='#439ca4';ctx.stroke()}
+ if($('#toggle').checked)for(let [p,hot] of ends){ctx.beginPath();ctx.arc(...screen(p),6,0,tau);ctx.fillStyle=hot?'#ed761f':'#087d9a';ctx.fill();ctx.strokeStyle='white';ctx.lineWidth=2;ctx.stroke()}
+}
+function reset(){yaw=-.48;tilt=selected===5?1:.48;zoom=1;draw()}
+function select(i){selected=i;document.querySelectorAll('nav button').forEach((b,j)=>b.setAttribute('aria-pressed',j===i));
+ let item=library[i];$('h2').textContent=names[i];$('code').textContent=item.typeId;
+ $('#counts').textContent=item.ports.length+' Anschlüsse · Ø '+[...new Set(item.ports.map(p=>Math.round(p.boreM*1000)))].join(' / ')+' mm';reset()}
+names.forEach((name,i)=>{let b=document.createElement('button');b.innerHTML='<span>0'+(i+1)+'</span>'+name;b.onclick=()=>{select(i);history.replaceState(null,"","#"+library[i].kind)};$('nav').append(b)});
+$('#reset').onclick=reset;$('#top').onclick=()=>{yaw=0;tilt=Math.PI/2;zoom=1;draw()};
+$('#toggle').onchange=draw;
+canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);grab=[e.clientX,e.clientY,yaw,tilt]};
+canvas.onpointermove=e=>{if(grab){yaw=grab[2]+(e.clientX-grab[0])*.009;tilt=grab[3]+(e.clientY-grab[1])*.009;draw()}};
+canvas.onlostpointercapture=()=>grab=null;
+canvas.onwheel=e=>{e.preventDefault();zoom=Math.max(.4,Math.min(3,zoom*Math.exp(-e.deltaY*.001)));draw()};
+canvas.onkeydown=e=>{if(e.key.startsWith('Arrow')){e.preventDefault();yaw+=e.key==='ArrowRight'?.2:e.key==='ArrowLeft'?-.2:0;tilt+=e.key==='ArrowUp'?.2:e.key==='ArrowDown'?-.2:0;draw()}};
+window.onresize=draw;
+const initial=library.findIndex(s=>s.kind===location.hash.slice(1));
+select(Math.max(initial,0));
+</script></html>

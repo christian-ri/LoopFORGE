@@ -11,46 +11,30 @@ namespace LoopForge.Revit2027;
 // One generated family per distinct assembly. Never modify a user's source family.
 internal static class EquipmentFamily
 {
-    internal record Pair(string Key,XYZ Supply,XYZ Return,double BoreM);
-    internal record Equipment(string Key,XYZ Origin,List<Pair> Ports,Branch? Branch=null);
+    internal record Equipment(string Key,XYZ Origin,EquipmentSymbol Symbol,Branch? Branch=null)
+    {
+        public XYZ Face(SymbolPort port)=>Origin+new XYZ(Feet(port.X),Feet(port.Y),
+            Feet(port.Z+(port.Down?-1:1)*EquipmentSymbol.PadM));
+        public SymbolPort Up(string key,bool supply)=>Symbol.Ports.Single(p=>p.Key==key&&p.Supply==supply&&!p.Down);
+    }
     internal static double Feet(double metres)=>UnitUtils.ConvertToInternalUnits(metres,UnitTypeId.Meters);
     internal static double Metres(double feet)=>UnitUtils.ConvertFromInternalUnits(feet,UnitTypeId.Meters);
     internal static XYZ Plan(Point p,double z)=>new(Feet(p.X),-Feet(p.Y),z);
     internal static readonly string[] Fields=["ID","Raum","Modell","Leistung_W","Laenge_m","Volumenstrom_l_h","Druckverlust_Pa",
         "Einstellung","Vorlauf_C","Ruecklauf_C","Revision","Status"];
 
-    // Schematic header and plant envelopes are display geometry only, not product dimensions.
-    internal static Equipment Box(string key,XYZ origin,IEnumerable<(string Key,double BoreM)> ports,Branch? item=null)
-    {
-        var specs=ports.ToArray();
-        double width=item?.Layout?.WidthM??Math.Max(.4,specs.Length*.16);
-        double height=item?.Layout?.HeightM??.3;
-        var pairs=new List<Pair>();
-        for(int i=0;i<specs.Length;i++)
-        {
-            var spec=specs[i];
-            double step=width/specs.Length;
-            if(spec.BoreM<=0 || spec.BoreM>=step/2 || spec.BoreM>=(item?.Layout?.DepthM??.12))
-                throw new InvalidDataException("Anschlussdurchmesser passt nicht zum Gehäuse · "+key);
-            XYZ Port(double side)=>new(Feet(-width/2+step*(i+side)),0,Feet(height));
-            pairs.Add(new(spec.Key,Port(.25),Port(.75),spec.BoreM));
-        }
-        return new(key,origin,pairs,item);
-    }
-
     internal static Equipment FloorUnit(Branch branch,double elevation,double bore)
     {
         var segments=branch.Circuit!.Coil.Segments;
-        var origin=Plan(segments[0].Start,elevation);
-        return new(branch.Id,origin,[new(branch.Id,XYZ.Zero,Plan(segments[^1].End,elevation)-origin,bore)],branch);
+        return new(branch.Id,Plan(segments[0].Start,elevation),GenericEquipment.Circuit(branch.Id,segments,bore),branch);
     }
 
     static CurveLoop Centreline(Equipment item)
     {
         var path=new CurveLoop();
-        foreach(var segment in item.Branch!.Circuit!.Coil.Segments)
+        foreach(var segment in item.Symbol.Loop!)
         {
-            XYZ Local(Point point)=>Plan(point,item.Origin.Z)-item.Origin;
+            XYZ Local(Point point)=>Plan(point,0);
             var a=Local(segment.Start);var b=Local(segment.End);
             if(segment.RadiusM==0)path.Append(Line.CreateBound(a,b));
             else
@@ -79,30 +63,40 @@ internal static class EquipmentFamily
             FreeFormElement.Create(family,solid);
             return;
         }
-        var layout=item.Branch?.Layout;
-        var w=Feet(layout?.WidthM??Math.Max(.4,item.Ports.Count*.16))/2;
-        var d=Feet(layout?.DepthM??.12)/2;
-        var corners=new XYZ[]{new(-w,-d,0),new(w,-d,0),new(w,d,0),new(-w,d,0)};
-        var loop=new CurveArray();
-        for(int i=0;i<4;i++)loop.Append(Line.CreateBound(corners[i],corners[(i+1)%4]));
-        var shape=new CurveArrArray();shape.Append(loop);
-        family.FamilyCreate.NewExtrusion(true,shape,SketchPlane.Create(family,Plane.CreateByNormalAndOrigin(XYZ.BasisZ,XYZ.Zero)),Feet(layout?.HeightM??.3));
+        foreach(var part in item.Symbol.Parts)
+        {
+            var centre=new XYZ(Feet(part.X),Feet(part.Y),Feet(part.Z));
+            var plane=Plane.CreateByNormalAndOrigin(XYZ.BasisZ,centre);
+            var loop=new CurveArray();
+            double w=Feet(part.WidthM)/2,d=Feet(part.DepthM)/2;
+            if(part.Round)
+            {
+                loop.Append(Arc.Create(plane,w,0,Math.PI));
+                loop.Append(Arc.Create(plane,w,Math.PI,2*Math.PI));
+            }
+            else
+            {
+                var corners=new XYZ[]{new(-w,-d,0),new(w,-d,0),new(w,d,0),new(-w,d,0)};
+                for(int i=0;i<4;i++)loop.Append(Line.CreateBound(centre+corners[i],centre+corners[(i+1)%4]));
+            }
+            var shape=new CurveArrArray();shape.Append(loop);
+            family.FamilyCreate.NewExtrusion(true,shape,SketchPlane.Create(family,plane),Feet(part.HeightM));
+        }
     }
 
-    // Small connection pads locate independent supply and return faces on the generic symbol.
-    internal static readonly double Pad=Feet(.01);
-    static void Port(Document family,XYZ point,double bore,bool supply)
+    static void Port(Document family,SymbolPort port)
     {
-        var plane=Plane.CreateByNormalAndOrigin(XYZ.BasisZ,point);
+        var point=new XYZ(Feet(port.X),Feet(port.Y),Feet(port.Z));
+        var plane=Plane.CreateByNormalAndOrigin(port.Down?-XYZ.BasisZ:XYZ.BasisZ,point);
         var loop=new CurveArray();
-        double radius=Feet(bore)/2;
+        double radius=Feet(port.BoreM)/2;
         loop.Append(Arc.Create(plane,radius,0,Math.PI));loop.Append(Arc.Create(plane,radius,Math.PI,2*Math.PI));
         var profile=new CurveArrArray();profile.Append(loop);
-        var pad=family.FamilyCreate.NewExtrusion(true,profile,SketchPlane.Create(family,plane),Pad);
+        var pad=family.FamilyCreate.NewExtrusion(true,profile,SketchPlane.Create(family,plane),Feet(EquipmentSymbol.PadM));
         family.Regenerate();
         var face=pad.get_Geometry(new Options{ComputeReferences=true}).OfType<Solid>()
-            .SelectMany(s=>s.Faces.Cast<Face>()).OfType<PlanarFace>().Single(f=>f.FaceNormal.Z>.999);
-        var connector=ConnectorElement.CreatePipeConnector(family,supply?PipeSystemType.SupplyHydronic:PipeSystemType.ReturnHydronic,face.Reference);
+            .SelectMany(s=>s.Faces.Cast<Face>()).OfType<PlanarFace>().Single(f=>f.FaceNormal.Z*(port.Down?-1:1)>.999);
+        var connector=ConnectorElement.CreatePipeConnector(family,port.Supply?PipeSystemType.SupplyHydronic:PipeSystemType.ReturnHydronic,face.Reference);
         var size=connector.get_Parameter(BuiltInParameter.CONNECTOR_RADIUS);
         if(size is { IsReadOnly:false })size.Set(radius);
         family.Regenerate();
@@ -111,21 +105,17 @@ internal static class EquipmentFamily
 
     internal static string Generate(RApp app,Equipment item,string folder,string template)
     {
-        var path=Path.Combine(folder,"LoopFORGE_"+item.Key+"_"+Guid.NewGuid().ToString("N")[..8]+".rfa");
+        var path=Path.Combine(folder,"LoopFORGE_"+item.Symbol.TypeId+"_"+Guid.NewGuid().ToString("N")[..8]+".rfa");
         var family=app.NewFamilyDocument(template)??throw new InvalidDataException("Familienvorlage konnte nicht geöffnet werden.");
         try
         {
             using var tx=new Transaction(family,"LoopFORGE · Bauteil erstellen");
             tx.Start();
-            if(family.FamilyManager.CurrentType==null)family.FamilyManager.NewType("LoopFORGE");
+            if(family.FamilyManager.CurrentType==null)family.FamilyManager.NewType(item.Symbol.TypeId);
             foreach(string name in Fields)
                 family.FamilyManager.AddParameter("LF_"+name,GroupTypeId.Data,SpecTypeId.String.Text,true);
             Body(family,item);
-            foreach(var pair in item.Ports)
-            {
-                Port(family,pair.Supply,pair.BoreM,true);
-                Port(family,pair.Return,pair.BoreM,false);
-            }
+            foreach(var port in item.Symbol.Ports)Port(family,port);
             if(tx.Commit()!=TransactionStatus.Committed)throw new InvalidDataException("Familienerstellung abgebrochen.");
             family.SaveAs(path);return path;
         }

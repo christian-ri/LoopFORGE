@@ -48,6 +48,7 @@ public static partial class Engine
         loopforge ports <snapshot.json>
         loopforge compile <snapshot.json> <enrichment.json> <new-network.json>
         loopforge products <radiators.csv|xml> <evidence.json> <YYYY-MM-DD> <new-batch.json>
+        loopforge library <new-gallery.html|new-library.json>
         loopforge plant <network.json|building.lpfg> <local-duty.json> <new-study.json>
         loopforge transfer <domains.json> <new-study.json>
         loopforge manifold <zones.json> <new-network.json>
@@ -104,6 +105,19 @@ public static partial class Engine
         if (args is ["--help"] or ["-h"]) { Console.WriteLine(Usage); return 0; }
         try
         {
+            if(args is ["library",var libraryPath])
+            {
+                var data=JsonSerializer.Serialize(GenericEquipment.Gallery(),Json);
+                if(Path.GetExtension(libraryPath).Equals(".html",StringComparison.OrdinalIgnoreCase))
+                {
+                    using var reader=new StreamReader(typeof(Engine).Assembly.GetManifestResourceStream("LoopForge.Equipment.html")!);
+                    data=reader.ReadToEnd().Replace("__LIBRARY__",data,StringComparison.Ordinal);
+                }
+                else if(!Path.GetExtension(libraryPath).Equals(".json",StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidDataException("Choose .html or .json for the generic equipment library.");
+                WriteNew(libraryPath,data);
+                return 0;
+            }
             if(args is ["plant",var modelPath,var dutyPath,var studyPath])
             {
                 var bytes=Read(modelPath);

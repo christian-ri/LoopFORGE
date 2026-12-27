@@ -49,6 +49,14 @@ internal sealed partial class ModelSystem
                 model.Create(equipment,pipe,supply,ret,template,()=>Log("Placement checkpoint"));
                 var read=new ModelSystem(test,input);
                 read.Resolve(false);
+                foreach(var key in model.branches.Select(b=>b.Id+"-valve").Prepend("pump").Prepend("plant"))
+                {
+                    var item=(FamilyInstance)read.elements[key];
+                    var ports=item.MEPModel.ConnectorManager.Connectors.Cast<Connector>().ToArray();
+                    if(ports.Length!=equipment[key].Symbol.Ports.Length||ports.Any(c=>!c.IsConnected)||
+                        item.LookupParameter("LF_ID").AsString()!=key)
+                        throw new InvalidDataException("Disconnected generic equipment or missing identity · "+key);
+                }
                 var network=TwoPipe.Compile(read.design,read.Lengths());
                 var result=TwoPipe.Solve(network);
                 Log($"Hydraulic status {result.Balance.Status}");

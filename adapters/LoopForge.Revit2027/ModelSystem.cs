@@ -158,9 +158,9 @@ internal sealed partial class ModelSystem
             !Confirm("Unvollständige Auslegung platzieren?", "Mindestens ein Raum hat offene Flächen oder eine Unterdeckung. Die Ergebnisübernahme bleibt gesperrt.",
                 string.Join("\n",design.Rooms.Select(r=>$"{r.Input.Name} · {r.DeficitW:N0} W offen · {r.UnroutedM2:N2} m² unverlegt"))))return;
         var equipment=Configure(Pick);
-        var locations=equipment.Values.Select(i=>$"{i.Key} · X {Metres(i.Origin.X):N2} m · Y {Metres(i.Origin.Y):N2} m");
+        var locations=equipment.Values.Select(i=>$"{i.Key} · {i.Symbol.TypeId} · X {Metres(i.Origin.X):N2} m · Y {Metres(i.Origin.Y):N2} m · Z {Metres(i.Origin.Z):N2} m");
         if(!Confirm("Neues System im Modell anlegen?",
-            $"{equipment.Count} Geräte, {(equipment.Count-1)*2} flexible Leitungen. Generische Gehäuse, keine Kollisionsprüfung. "+
+            $"{equipment.Count} Geräte, {(branches.Length+Headers.Count())*2} flexible Leitungen. Generische Gehäuse, keine Kollisionsprüfung. "+
             "Bodenanschlüsse und Leitungswege in der Vorplanung prüfen. Keine Ventileinstellungen werden geschrieben.",
             Summary+"\n"+string.Join("\n",locations)))return;
         Create(equipment,pipeType,supply,ret,template,check);
@@ -170,17 +170,24 @@ internal sealed partial class ModelSystem
     Dictionary<string,Equipment> Configure(Func<string,XYZ> pick)
     {
         var z=level.ProjectElevation;
-        var plant=Box("plant",pick("Position für Erzeuger / Startpunkt wählen"),
-            Headers.Select(h=>(h,profile.FeedBoreM)).Concat(branches.Where(b=>b.Header==null).Select(b=>(b.Id,Bore(b)))));
-        var equipment=new Dictionary<string,Equipment>{{plant.Key,plant}};
+        var outlets=Headers.Select(h=>(h,profile.FeedBoreM))
+            .Concat(branches.Where(b=>b.Header==null).Select(b=>(b.Id,Bore(b)))).ToArray();
+        var library=GenericEquipment.Plant(outlets,profile.FeedBoreM);
+        var plant=new Equipment("plant",pick("Position für Erzeuger / Startpunkt wählen"),library.Source);
+        var pump=new Equipment("pump",plant.Origin+new XYZ(0,Feet(library.PumpY),Feet(library.PumpZ)),library.Pump);
+        var equipment=new Dictionary<string,Equipment>{{plant.Key,plant},{pump.Key,pump}};
         foreach(var header in Headers)
         {
             var point=header=="FBH"?Plan(project.Manifold,z):pick("Heizkörperverteiler platzieren");
-            equipment.Add(header,Box(header,point,new[]{(header,profile.FeedBoreM)}
-                .Concat(branches.Where(b=>b.Header==header).Select(b=>(b.Id,Bore(b))))));
+            equipment.Add(header,new(header,point,GenericEquipment.Manifold(new[]{(header,profile.FeedBoreM)}
+                .Concat(branches.Where(b=>b.Header==header).Select(b=>(b.Id,Bore(b)))).ToArray())));
         }
         foreach(var b in branches)
         {
+            var parent=equipment[b.Header??"pump"];
+            var origin=parent.Face(parent.Up(b.Id,true))+XYZ.BasisZ*Feet(EquipmentSymbol.PadM);
+            string valve=b.Id+"-valve";
+            equipment.Add(valve,new(valve,origin,GenericEquipment.Valve(b.Id,Bore(b))));
             if(b.Circuit!=null)
                 equipment.Add(b.Id,FloorUnit(b,z-Feet(project.LeadDepthM),Bore(b)));
             else
@@ -190,7 +197,9 @@ internal sealed partial class ModelSystem
                 if(!room.Outline.Any(box=>Metres(position.X)>=box.X && Metres(position.X)<=box.X+box.Width &&
                     -Metres(position.Y)>=box.Y && -Metres(position.Y)<=box.Y+box.Height))
                     throw new InvalidDataException($"Position liegt außerhalb von {room.Name}.");
-                equipment.Add(b.Id,Box(b.Id,position,[(b.Id,Bore(b))],b));
+                var layout=b.Layout??throw new InvalidDataException("Heizkörperabmessungen fehlen.");
+                equipment.Add(b.Id,new(b.Id,position,GenericEquipment.Radiator(b.Id,layout.WidthM,
+                    layout.DepthM,layout.HeightM,Bore(b)),b));
             }
         }
         return equipment;
@@ -202,14 +211,23 @@ internal sealed partial class ModelSystem
         check();
         string folder=Path.Combine(Path.GetDirectoryName(typeof(ModelSystem).Assembly.Location)!,"families",Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
-        var files=equipment.Values.ToDictionary(x=>x.Key,x=>Generate(doc.Application,x,folder,template));
+        // Equivalent types share one family within this operation. Instance IDs are never type keys.
+        string Shape(Equipment i)=>Hash(new {i.Symbol.TypeId,i.Symbol.Parts,i.Symbol.Loop,
+            Ports=i.Symbol.Ports.Select(p=>p with {Key=""})});
+        var files=equipment.Values.GroupBy(Shape).ToDictionary(g=>g.Key,g=>Generate(doc.Application,g.First(),folder,template));
         check();
         Resolve(true);
         Apply("LoopFORGE · Zweirohrsystem",()=>{
+            var types=new Dictionary<string,FamilySymbol>();
             foreach(var item in equipment.Values)
             {
-                if(!doc.LoadFamily(files[item.Key],out var family))throw new InvalidDataException("Familie konnte nicht geladen werden · "+item.Key);
-                var symbol=(FamilySymbol)doc.GetElement(family.GetFamilySymbolIds().Single());
+                string key=Shape(item);
+                if(!types.TryGetValue(key,out var symbol))
+                {
+                    if(!doc.LoadFamily(files[key],out var family))throw new InvalidDataException("Familie konnte nicht geladen werden · "+item.Key);
+                    symbol=(FamilySymbol)doc.GetElement(family.GetFamilySymbolIds().Single());
+                    types.Add(key,symbol);
+                }
                 if(!symbol.IsActive){symbol.Activate();doc.Regenerate();}
                 var instance=doc.Create.NewFamilyInstance(item.Origin,symbol,level,Autodesk.Revit.DB.Structure.StructuralType.NonStructural);
                 doc.Regenerate();
@@ -217,6 +235,7 @@ internal sealed partial class ModelSystem
                 if(delta.GetLength()>1e-7)ElementTransformUtils.MoveElement(doc,instance.Id,delta);
                 elements.Add(item.Key,instance);
                 Set(instance,"ID",item.Key);
+                Set(instance,"Modell",item.Symbol.TypeId);
                 Set(instance,"Status","Vorplanung · Abgleich offen");
                 Set(instance,"Revision",revision);
                 Set(instance,"Vorlauf_C",project.FlowC.ToString("G10"));
@@ -229,20 +248,33 @@ internal sealed partial class ModelSystem
                 }
             }
             doc.Regenerate();
-            foreach(var target in equipment.Values.Where(x=>x!=plant))
+            Connector End(Equipment unit,SymbolPort port)
             {
-                var from=equipment[target.Branch?.Header??"plant"];
+                var expected=unit.Face(port);
+                var instance=(FamilyInstance)elements[unit.Key];
+                return instance.MEPModel.ConnectorManager.Connectors.Cast<Connector>()
+                    .Single(c=>c.Origin.DistanceTo(expected)<1e-5 && Math.Abs(c.Radius-Feet(port.BoreM)/2)<1e-6 &&
+                        c.PipeSystemType==(port.Supply?PipeSystemType.SupplyHydronic:PipeSystemType.ReturnHydronic));
+            }
+            void Mount(Equipment parent,string outlet,Equipment child)
+            {
+                var a=End(parent,parent.Up(outlet,true));
+                var b=End(child,child.Symbol.Ports.Single(p=>p.Down));
+                if(a.Origin.DistanceTo(b.Origin)>1e-6 || a.IsConnected || b.IsConnected)
+                    throw new InvalidDataException("Einbauposition prüfen · "+child.Key);
+                a.ConnectTo(b);
+                doc.Regenerate();
+                if(!a.IsConnectedTo(b))throw new InvalidDataException("Direktanschluss fehlgeschlagen · "+child.Key);
+            }
+            Mount(plant,"pump",equipment["pump"]);
+            foreach(var branch in branches)
+                Mount(equipment[branch.Header??"pump"],branch.Id,equipment[branch.Id+"-valve"]);
+            foreach(var target in equipment.Values.Where(x=>x.Branch!=null||x.Symbol.Kind==EquipmentKind.Manifold))
+            {
                 foreach(bool hot in new[]{true,false})
                 {
-                    Connector End(Equipment unit)
-                    {
-                        var pair=unit.Ports.Single(p=>p.Key==target.Key);
-                        var expected=unit.Origin+(hot?pair.Supply:pair.Return)+XYZ.BasisZ*Pad;
-                        var instance=(FamilyInstance)elements[unit.Key];
-                        return instance.MEPModel.ConnectorManager.Connectors.Cast<Connector>()
-                            .Single(c=>c.Origin.DistanceTo(expected)<1e-5 && c.PipeSystemType==(hot?PipeSystemType.SupplyHydronic:PipeSystemType.ReturnHydronic));
-                    }
-                    var first=End(from);var last=End(target);
+                    var from=equipment[hot?(target.Branch==null?"pump":target.Key+"-valve"):target.Branch?.Header??"plant"];
+                    var first=End(from,from.Up(target.Key,hot));var last=End(target,target.Up(target.Key,hot));
                     var points=new List<XYZ>{first.Origin};
                     var run=target.Branch?.Circuit;
                     if(run!=null)
@@ -264,6 +296,9 @@ internal sealed partial class ModelSystem
                     elements.Add(target.Key+(hot?"-in":"-out"),pipe);
                 }
             }
+            foreach(var unit in equipment.Values)
+                foreach(var port in unit.Symbol.Ports)
+                    if(!End(unit,port).IsConnected)throw new InvalidDataException("Offener Anschluss · "+unit.Key);
             _=Lengths();
         });
     }
