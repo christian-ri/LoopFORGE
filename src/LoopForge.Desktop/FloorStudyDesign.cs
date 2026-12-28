@@ -141,6 +141,7 @@ internal sealed partial class Workspace
                                 t.Id==type.Id?t with {Assembly=value}:t).ToArray()}}))),
                         selected.FromContour?new Panel():ButtonFor("Wand entfernen",async()=>await Try(()=>DeleteWall(selected))))),pad:10));
             }
+            if(surfaces)toolset.Children.Add(ButtonFor("3D-Bauteilbibliothek",async()=>await Try(EditEquipment)));
             if(surfaces)toolset.Children.Add(ButtonFor("Verlegemuster · "+PatternName(modelPlan.Pattern?.Pattern??CoilPattern.Meander),async()=>await Try(EditPattern)));
             if(surfaces)toolset.Children.Add(ButtonFor(model.Installation==null?"Montagevorgaben ergänzen":"Montagevorgaben bearbeiten",
                 async()=>await Try(EditInstallation)));

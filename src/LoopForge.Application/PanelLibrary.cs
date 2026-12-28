@@ -71,9 +71,9 @@ public static class PanelLibrary
             var input=group.Input;
             if(input.Catalog is not {Audit:null} old || !panels.TryGetValue(old.Id,out var current) ||
                 PanelConversion.Grid(current)==null || old!=(current with {Audit=null}) ||
-                (input with {Resistance=null})!=old.Select(input.Count,input.ViaHeader))return group;
+                (input with {Resistance=null,Ports=null})!=old.Select(input.Count,input.ViaHeader))return group;
             changes++;
-            return group with {Input=current.Select(input.Count,input.ViaHeader) with {Resistance=input.Resistance}};
+            return group with {Input=current.Select(input.Count,input.ViaHeader) with {Resistance=input.Resistance,Ports=input.Ports}};
         }
         var rooms=project.Rooms.Select(room=>{
             if(room.Heating is not {} heating)return room;

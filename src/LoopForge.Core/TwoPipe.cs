@@ -51,6 +51,11 @@ public static class TwoPipe
             p.FeedRoughnessM/p.FeedBoreM>.05 || p.FloorPortResistancePaS2M6<0 || !double.IsFinite(p.FloorPortResistancePaS2M6))
             throw new InvalidDataException("Quelle und Verteilerverluste prüfen.");
         var branches=Branches(design);
+        foreach(var group in branches.Where(x=>x.Header!=null).GroupBy(x=>x.Header))
+        {
+            var limit=group.First().Circuit==null?b.Equipment?.RadiatorHeader.Outlets:b.Equipment?.FloorHeader.Outlets;
+            if(group.Count()>limit)throw new InvalidDataException("Verteiler hat zu wenige Abgänge · "+group.Key);
+        }
         if(branches.Any(x=>x.Circuit!=null) && p.FloorPortResistancePaS2M6<=0)
             throw new InvalidDataException("FBH-Anschlusswiderstand je Kreis ergänzen.");
         var nodes=new List<Node>{new("return",0),new("feed",0),new("supply",0)};

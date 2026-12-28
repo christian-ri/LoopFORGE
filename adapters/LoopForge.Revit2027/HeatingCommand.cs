@@ -98,6 +98,11 @@ internal sealed partial class HeatingWindow : Window
         Add("Zonen einlesen",ImportZones).ToolTip=ZoneTransfer.Help;
         loads=Add("Heizlast prüfen",()=>Calculate(false));
         Add("Heizsysteme je Raum",Edit);
+        Add("3D-Bauteilbibliothek",()=>{
+            var dialog=new EquipmentWindow(project,result){Owner=this};
+            if(dialog.ShowDialog()==true&&dialog.Value is {} updated){project=updated;ShowProject();}
+            return Task.CompletedTask;
+        });
         Add("Anlagendaten",Distribution);
         Add("Vorlauf vergleichen",CompareTemperature);
         emitters=Add("Heizflächen auslegen",()=>Calculate(true));

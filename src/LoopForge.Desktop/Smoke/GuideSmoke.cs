@@ -10,9 +10,13 @@ internal sealed partial class Workspace
     {
         internal async Task VerifyGuide(Func<string,Task> capture,string folder)
         {
+            string GuideStatus()=>$"dirty={dirty}, export={CanExport}, busy={busy}, scheduled={scheduled!=null}, "+
+                $"current={ReferenceEquals(scheduledInput,project)}, sameLoad={ReferenceEquals(heatLoads?.Input,project)}, "+
+                $"rooms={result?.Rooms.Length}, routed={routed}, view={view}, released={released}, "+
+                $"problem={guideProblem}, error={calculationError}, note={note}";
             if(view!=GuideView)throw new InvalidDataException("Guide not available on first use.");
             await automatic;
-            if(!CanExport || !routed || result?.Rooms.Length!=7)throw new InvalidDataException("No automatic design · "+guideProblem);
+            if(!CanExport || !routed || result?.Rooms.Length!=7)throw new InvalidDataException("No automatic design · "+GuideStatus());
             location=Path.Combine(folder,"revision-monitor.lpfg");
             savedHash=ProjectFiles.Save(location,project,null);
             await MonitorRevision();
@@ -55,7 +59,7 @@ internal sealed partial class Workspace
             if(CanExport || result!=null)throw new InvalidDataException("Stale export.");
             Restore(false);
             await Task.WhenAll(invalid,automatic);
-            if(!CanExport || dirty || !ReferenceEquals(heatLoads?.Input,project))throw new InvalidDataException("Newer study lost after undo.");
+            if(!CanExport || dirty || !ReferenceEquals(heatLoads?.Input,project))throw new InvalidDataException("Newer study lost after undo · "+GuideStatus());
             Restore(true);
             await automatic;
             if(CanExport || attention!=PlanningStage.Building || result!=null)throw new InvalidDataException("Missing climate accepted.");

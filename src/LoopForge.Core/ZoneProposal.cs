@@ -26,7 +26,7 @@ public static class ZoneProposal
             throw new InvalidDataException("Offene oder mehrdeutige Raumgrenzen vor dem Zonenvorschlag prüfen.");
         if(request.PerimeterWidthM is not (>=.1 and <=100) ||request.CorridorWidthM is not (>=.1 and <=100)||
             request.PitchM is not (>=.12 and <=.35)||request.Pairs is <1 or >60||
-            request.Pairs>project.Installation?.OutletPairs)throw new InvalidDataException("Zonenbreiten, Raster und Verteilerplätze prüfen.");
+            request.Pairs>project.Installation?.OutletPairs || request.Pairs>project.Equipment?.FloorHeader.Outlets)throw new InvalidDataException("Zonenbreiten, Raster und Verteilerplätze prüfen.");
         var zones=plan.Zones.ToList();
         var occupied=zones.SelectMany(z=>z.ProtectedRegions).ToList();
         var skipped=new List<string>();

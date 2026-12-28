@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Windows;
 using System.Windows.Controls;
 using LoopForge.Core;
+using LoopForge.Application;
 
 namespace LoopForge.Revit2027;
 
@@ -15,7 +16,9 @@ internal sealed class RadiatorWindow:Window
         WindowStartupLocation=WindowStartupLocation.CenterOwner;
         var body=new StackPanel{Margin=new(20)};
         Content=new ScrollViewer{Content=body,VerticalScrollBarVisibility=ScrollBarVisibility.Auto};
-        var entry=old??EmitterInput.From(null);
+        var standard=project.Equipment?.Radiator??new RadiatorSize();
+        var entry=old??EmitterInput.From(null) with {
+            WidthM=standard.WidthM,HeightM=standard.HeightM,DepthM=standard.DepthM,Ports=standard.Ports};
         void Note(string label)=>body.Children.Add(new TextBlock{Text=label,TextWrapping=TextWrapping.Wrap,Margin=new(0,4,0,6)});
         Note(need is double goal?$"Noch zu decken ohne diese Position: {goal:N0} W · {project.FlowC:G}/{project.ReturnC:G} °C":
             "Für den Leistungsabgleich zuerst Standort und Hülle prüfen und die Auslegung aktualisieren.");
@@ -34,6 +37,12 @@ internal sealed class RadiatorWindow:Window
         }
         var model=Entry("Modell");var source=Entry("Quelle und Bereichsnachweis");
         var width=Entry("Breite (mm)");var height=Entry("Höhe (mm)");var depth=Entry("Tiefe (mm)");
+        var form=new SizeForm("Anschlüsse");
+        var ports=form.Connection(entry.Ports??new());
+        var mount=new StackPanel();
+        EquipmentWindow.Bind(mount,form);
+        mount.Children.Add(new TextBlock{Text=EquipmentEditor.PortHelp,TextWrapping=TextWrapping.Wrap});
+        body.Children.Add(new Expander{Header="Anschlusslage und Montage",Content=mount});
         var watts=Entry("Bezugsleistung je Stück (W)");var excess=Entry("Bezugsübertemperatur (K)");
         var exponent=Entry("Exponent");var min=Entry("Min. Übertemperatur (K)");var max=Entry("Max. Übertemperatur (K)");
         var loss=Entry("Widerstand (Pa·s²/m⁶)");
@@ -70,7 +79,9 @@ internal sealed class RadiatorWindow:Window
                 double? Read(TextBox field)=>string.IsNullOrWhiteSpace(field.Text)?null:
                     double.Parse(field.Text.Replace(',','.'),NumberStyles.Float,CultureInfo.InvariantCulture);
                 var value=new EmitterInput(model.Text,source.Text,Read(watts),Read(excess),Read(exponent),Read(min),Read(max),
-                    Read(loss),Count(),header.IsChecked==true,Read(width)/1000,Read(height)/1000,Read(depth)/1000,entry.Catalog);
+                    Read(loss),Count(),header.IsChecked==true,Read(width)/1000,Read(height)/1000,Read(depth)/1000,entry.Catalog){Ports=ports()};
+                if(value is {WidthM:double w,HeightM:double h,DepthM:double d})
+                    value.Ports.Locate("HK",w,d,h,project.Distribution?.FeedBoreM??.015);
                 value.Resolve(0);
                 Value=value;DialogResult=true;
             }

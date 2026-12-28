@@ -25,12 +25,37 @@ internal sealed partial class Workspace
                 using var file=File.Open(Path.Combine(folder,name+".png"),FileMode.CreateNew);
                 image.Save(file);
             }
+            async Task VerifyEquipment(bool calculated)
+            {
+                var beforeEquipment=model;
+                var equipmentEdit=EditEquipment();
+                await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(()=>{},Avalonia.Threading.DispatcherPriority.Background);
+                var equipmentWindow=owner.OwnedWindows.Single(w=>w.Title=="LoopFORGE · Bauteilbibliothek");
+                var editor=(Control)equipmentWindow.Content!;
+                var menu=editor.GetVisualDescendants().OfType<ComboBox>().Single(b=>b.ItemCount==(calculated?8:7));
+                foreach(var section in calculated?new[]{7}:new[]{0,1,2,3,4,5,6})
+                {
+                    menu.SelectedIndex=section;
+                    await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(()=>{},Avalonia.Threading.DispatcherPriority.Background);
+                    editor.UpdateLayout();
+                    if(editor.GetVisualDescendants().OfType<Image>().All(i=>!i.IsVisible||i.Source==null))
+                        throw new InvalidDataException("Missing equipment preview.");
+                    using var capture=new RenderTargetBitmap(new PixelSize((int)editor.Bounds.Width,(int)editor.Bounds.Height));
+                    capture.Render(editor);
+                    using var output=File.Open(Path.Combine(folder,$"equipment-{section}.png"),FileMode.CreateNew);
+                    capture.Save(output);
+                }
+                equipmentWindow.Close(false);await equipmentEdit;
+                if(!ReferenceEquals(model,beforeEquipment))throw new InvalidDataException("Preview changed the project.");
+            }
+            await VerifyEquipment(false);
             await Calculate(false);
             if(result?.Rooms.Length!=7 || result.Hydraulics!=null)throw new InvalidDataException("Building load step failed.");
             await Calculate(true);
             if(result?.Hydraulics==null || result.Rooms.Single(r=>r.Input.Id=="BAD").Input.Name!="Bad" ||
                 !result.Rooms.SelectMany(r=>r.Runs).All(r=>r.CorridorRouted))
                 throw new InvalidDataException("Building circuit step failed.");
+            await VerifyEquipment(true);
             view=PlanView;showIssues=true;Rebuild();await Capture("building-diagnostics");
             showIssues=false;Rebuild();await Capture("bungalow");
             view=RoomView;leads=true;Rebuild();await Capture("bungalow-bath");

@@ -28,9 +28,23 @@ public static class CoilPatterns
         }
         double width=rotate?panel.HeightM:panel.WidthM,height=rotate?panel.WidthM:panel.HeightM;
         double margin=panel.WallClearanceM+panel.OuterDiameterM/2;
+        var segments=Lattice(spec.Pattern,width,height,margin,pitch,rotate);
+        if(segments==null)return null;
+        double length=segments.Sum(s=>s.ArcLength());
+        double k=segments.Where(s=>s.RadiusM>0).Sum(s=>s.Centre==null?spec.HalfTurnK:spec.QuarterTurnK);
+        double flow=Hydraulics.DesignFlow(panel.Fluid,new(panel.LoadW,panel.DeltaK));
+        double drop=Hydraulics.PipeLoss(panel.Fluid,new("coil","a","b",length,panel.BoreM,panel.RoughnessM,k),flow).DropPa;
+        if(!Validation.Positive(drop)||drop>panel.MaxDropPa)return null;
+        return new Circuit(spec.Pattern+"-"+orientation,pitch,length,drop,flow,segments){LocalLossK=k};
+    }
+
+    // GEO-004/006. The preview uses the same path without a synthetic hydraulic calculation.
+    internal static Segment[]? Lattice(CoilPattern pattern,double width,double height,double margin,double pitch,bool rotate)
+    {
+        if(pattern==CoilPattern.Meander||!Enum.IsDefined(pattern))throw new ArgumentOutOfRangeException(nameof(pattern));
         int nx=1+(int)Math.Floor((width-2*margin)/pitch),ny=1+(int)Math.Floor((height-2*margin)/pitch);
         if(nx is <3 or >1000||ny is <3 or >1000||nx*ny>16000)return null;
-        if(spec.Pattern==CoilPattern.DoubleMeander)
+        if(pattern==CoilPattern.DoubleMeander)
         {
             if(nx%2!=0)nx--;
             if(nx<4)return null;
@@ -63,7 +77,7 @@ public static class CoilPatterns
         {
             int right=x+w-1,bottom=y+h-1;
             Go(x,y);Go(right,y);Go(right,bottom);
-            if(Math.Min(w,h)<6||spec.Pattern==CoilPattern.Hybrid&&x>0)
+            if(Math.Min(w,h)<6||pattern==CoilPattern.Hybrid&&x>0)
             {
                 // Even columns allow a path through every node with the exit adjacent to the inlet.
                 for(int i=right-1;i>=x;i--)
@@ -79,7 +93,7 @@ public static class CoilPatterns
             Go(x+1,y+3);Go(x+1,bottom-1);Go(right-1,bottom-1);
             Go(right-1,y+1);Go(x,y+1);
         }
-        if(spec.Pattern==CoilPattern.DoubleMeander)
+        if(pattern==CoilPattern.DoubleMeander)
         {
             int left=nx/2-1;
             for(int j=0;j<ny;j++)
@@ -119,11 +133,6 @@ public static class CoilPatterns
         }
         Straight(At(route[^1]));
         if(segments.Count>4000)return null;
-        double length=segments.Sum(s=>s.ArcLength());
-        double k=segments.Where(s=>s.RadiusM>0).Sum(s=>s.Centre==null?spec.HalfTurnK:spec.QuarterTurnK);
-        double flow=Hydraulics.DesignFlow(panel.Fluid,new(panel.LoadW,panel.DeltaK));
-        double drop=Hydraulics.PipeLoss(panel.Fluid,new("coil","a","b",length,panel.BoreM,panel.RoughnessM,k),flow).DropPa;
-        if(!Validation.Positive(drop)||drop>panel.MaxDropPa)return null;
-        return new Circuit(spec.Pattern+"-"+orientation,pitch,length,drop,flow,[..segments]){LocalLossK=k};
+        return [..segments];
     }
 }

@@ -15,22 +15,30 @@ nav span{font:13px monospace;color:#607d8e}button:hover{background:#eef6fa}butto
 article{min-width:0}.row,footer{padding:20px 24px;flex-wrap:wrap}code{color:#527083;font-size:12px}
 canvas{display:block;width:100%;height:clamp(340px,51vh,700px);background:radial-gradient(#becfd955 1px,transparent 1px) 0 0/19px 19px,#f6fafb;cursor:grab;touch-action:none}
 footer{border-top:1px solid #e4ecf1;color:#405f71;font-size:14px}p{color:#465f70}label{cursor:pointer}input{accent-color:#00777b}
+select{background:white;color:#0b3145;font:inherit;border:1px solid #bacbd5;border-radius:8px;padding:9px;max-width:100%}
+.choices{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+#counts{font-variant-numeric:tabular-nums}nav button{white-space:nowrap}
+details{border-top:1px solid #e4ecf1;padding:13px 24px;color:#405f71;font-size:14px}
+summary{cursor:pointer;color:#00595d;font-weight:650}
+dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:16px;margin:18px 0 6px}
+dt{font-size:13px}dd{font-weight:600;color:#102c40;margin:4px 0;font-variant-numeric:tabular-nums}
 @media(max-width:740px){section{display:block}nav{display:flex;overflow:auto;padding:7px}nav button{padding:11px;width:auto}nav small,nav span{display:none}.row,footer{padding:13px}header small{font-size:10px}}
 </style>
-<header><b>Loop<i>FORGE</i></b><small>Planung &nbsp; / &nbsp; G1</small></header>
+<header><b>Loop<i>FORGE</i></b><small>Planung &nbsp; / &nbsp; G2</small></header>
 <main><h1>Generische Bauteile</h1>
 <section><nav><small>Bibliothek · 06</small></nav>
 <article><div class="row"><div><h2></h2><code></code></div>
-<div><button id="top">Draufsicht</button> <button id="reset">Isometrie</button></div></div>
+<div class="choices"><select id="variant" aria-label="Variante"></select><button id="front">Front</button><button id="top">Draufsicht</button> <button id="reset">Isometrie</button></div></div>
 <canvas tabindex="0" aria-label="Bauteil drehen mit Maus oder Pfeiltasten"></canvas>
 <footer><span id="counts"></span><label><input id="toggle" type="checkbox" checked> Anschlüsse</label>
 <span><b style="color:#df6515">●</b> Vorlauf &nbsp; <b style="color:#087d9a">●</b> Rücklauf</span></footer>
+<details><summary>Modellmaße und Anschlussdaten</summary><dl></dl></details>
 </article></section>
 <p>Ziehen oder Pfeiltasten zum Drehen · Mausrad zum Zoomen</p>
-<p>Schematische Vorschau mit Beispielmaßen. Die Gehäuse geben keine Herstellermaße oder Leistungsdaten vor. In Revit folgen Heizkörper den Projektmaßen und Heizkreise der berechneten Rohrführung.</p></main>
+<p>Generische Modelle zur Vorplanung. Maße und Anschlüsse in LoopFORGE unter „3D-Bauteilbibliothek“ bearbeiten. Leistungsdaten und Einbauvorgaben separat prüfen.</p></main>
 <script>
-const library=__LIBRARY__;
-const names=['Heizkörper','Ventil','Pumpe','Erzeuger','Verteiler','Heizkreis'];
+const variants=__LIBRARY__,library=variants.map(v=>v[0].symbol);
+const names=['Heizkörper','Regelventil','Umwälzpumpe','Wärmeerzeuger','Verteiler','Flächenheizung'];
 const $=q=>document.querySelector(q),canvas=$('canvas'),ctx=canvas.getContext('2d');
 let selected=0,yaw=-.48,tilt=.48,zoom=1,grab=null;
 const tau=Math.PI*2;
@@ -44,33 +52,43 @@ function draw(){
    const pts=vertices.map(rotate);points.push(...pts);
    faces.push({pts,light,color,depth:pts.reduce((a,p)=>a+p[2],0)/pts.length});
  }
- function solid(x,y,z,a,b,c,round,color){
-  let base=round?Array.from({length:32},(_,i)=>[x+a/2*Math.cos(i*tau/32),y+b/2*Math.sin(i*tau/32),z]):
-   [[x-a/2,y-b/2,z],[x+a/2,y-b/2,z],[x+a/2,y+b/2,z],[x-a/2,y+b/2,z]];
-  let lid=base.map(p=>[p[0],p[1],z+c]);
-  face(lid,91,color);face(base,59,color);
-  base.forEach((v,i)=>{let j=(i+1)%base.length;
-   let t=Math.atan2(base[j][1]-v[1],base[j][0]-v[0]);
-   face([v,base[j],lid[j],lid[i]],70+13*Math.cos(t+.65),color)});
+ function solid(x,y,z,a,b,c,round,color,axis='Z'){
+   const n=round?36:4;
+   function ring(i,h){
+     let angle=i*tau/n,co=Math.cos(angle),si=Math.sin(angle);
+     if(axis==='X')return [x+(h-.5)*a,y+b/2*co,z+c/2*(1+si)];
+     if(axis==='Y')return [x+a/2*co,y+(h-.5)*b,z+c/2*(1-si)];
+     return [x+a/2*(round?co:(i==1||i==2?1:-1)),y+b/2*(round?si:(i>=2?1:-1)),z+c*h];
+   }
+   function shade(vertices){
+     const [a,b,c]=vertices.map(rotate),u=b.map((v,i)=>v-a[i]),v=c.map((w,i)=>w-a[i]);
+     const [nx,ny,nz]=[u[1]*v[2]-v[1]*u[2],u[2]*v[0]-v[2]*u[0],u[0]*v[1]-v[0]*u[1]];
+     if(nz>=0)return;
+     const len=Math.hypot(nx,ny,nz),light=.76-(.19*nx+.22*ny+.18*nz)/len;
+     face(vertices,light,color);
+   }
+   let base=Array.from({length:n},(_,i)=>ring(i,0)),lid=base.map((_,i)=>ring(i,1));
+   shade(lid);shade(base.slice().reverse());
+   base.forEach((v,i)=>{let j=(i+1)%n;shade([v,base[j],lid[j],lid[i]])});
  }
- for(let p of s.parts)solid(p.x,p.y,p.z,p.widthM,p.depthM,p.heightM,p.round,
-   ['display','drive','cap','collector'].includes(p.name)?'accent':p.name==='rib'?'rib':'body');
+ for(let p of s.parts)solid(p.x,p.y,p.z,p.widthM,p.depthM,p.heightM,p.round,p.paint,p.axis);
  for(let p of s.ports){
-   let z=p.z+(p.down?-.01:.01);
-   solid(p.x,p.y,Math.min(p.z,z),p.boreM,p.boreM,.01,true,'accent');
-   ends.push([rotate([p.x,p.y,z]),p.supply]);
+   if(p.nx===0)solid(p.x,p.y,Math.min(p.z,p.faceZ),p.boreM,p.boreM,.01,true,'667782');
+   else solid((p.x+p.faceX)/2,p.y,p.z-p.boreM/2,.01,p.boreM,p.boreM,true,'667782','X');
+   ends.push([rotate([p.faceX,p.y,p.faceZ]),p.supply]);
  }
  const track=[];
  for(let seg of s.loop||[]){
    let a=seg.start,b=seg.end,r=seg.radiusM;track.push(rotate([a.x,-a.y,0]));
    if(r>0)for(let k=1;k<24;k++){
-    let angle=Math.atan2(a.y-b.y,a.x-b.x)+(seg.clockwise?1:-1)*k*Math.PI/24;
-    track.push(rotate([(a.x+b.x)/2+r*Math.cos(angle),-(a.y+b.y)/2-r*Math.sin(angle),0]));
+    let cx=seg.centre?.x??(a.x+b.x)/2,cy=seg.centre?.y??(a.y+b.y)/2;
+    let angle=Math.atan2(a.y-cy,a.x-cx)+(seg.clockwise?1:-1)*k*Math.PI/(seg.centre?48:24);
+    track.push(rotate([cx+r*Math.cos(angle),-cy-r*Math.sin(angle),0]));
    }
    track.push(rotate([b.x,-b.y,0]));
  }
- points.push(...track);
- const bounds=i=>{const a=points.map(p=>p[i]);return [Math.min(...a),Math.max(...a)]};
+ for(let p of track)points.push(p);
+ const bounds=i=>points.reduce(([lo,hi],p)=>[Math.min(lo,p[i]),Math.max(hi,p[i])],[Infinity,-Infinity]);
  const [x0,x1]=bounds(0),[y0,y1]=bounds(1),scale=.76*zoom*Math.min(w/(x1-x0),h/(y1-y0));
  const screen=([x,y])=>[w/2+(x-(x0+x1)/2)*scale,h/2+(y-(y0+y1)/2)*scale];
  function line(pts){ctx.beginPath();pts.forEach((p,i)=>{let [x,y]=screen(p);i?ctx.lineTo(x,y):ctx.moveTo(x,y)})}
@@ -95,20 +113,52 @@ function draw(){
    }
  }
  for(const f of faces){
-    const pts=f.pts.map(vertex),tone=f.color==='accent'?[27,132,142]:f.color==='rib'?[203,225,230]:[164,191,205];
-    const rgb=tone.map(c=>c*f.light/81);
+    const pts=f.pts.map(vertex),tone=f.color.match(/../g).map(x=>parseInt(x,16));
+    const rgb=tone.map(c=>c*f.light);
     for(let i=1;i<pts.length-1;i++)triangle(pts[0],pts[i],pts[i+1],rgb);
  }
  surface.putImageData(image,0,0);ctx.drawImage(layer,0,0,w,h);
- if(track.length){line(track);ctx.lineJoin='round';ctx.lineCap='round';ctx.lineWidth=Math.max(2,.016*scale);ctx.strokeStyle='#146078';ctx.stroke();ctx.lineWidth*=.52;ctx.strokeStyle='#439ca4';ctx.stroke()}
+ if(track.length){line(track);ctx.lineJoin='round';ctx.lineCap='round';ctx.lineWidth=Math.max(2,s.outsideM*scale);ctx.strokeStyle='#146078';ctx.stroke();ctx.lineWidth*=.52;ctx.strokeStyle='#439ca4';ctx.stroke()}
  if($('#toggle').checked)for(let [p,hot] of ends){ctx.beginPath();ctx.arc(...screen(p),6,0,tau);ctx.fillStyle=hot?'#ed761f':'#087d9a';ctx.fill();ctx.strokeStyle='white';ctx.lineWidth=2;ctx.stroke()}
 }
-function reset(){yaw=-.48;tilt=selected===5?1:.48;zoom=1;draw()}
+function reset(){yaw=selected===2?.55:-.53;tilt=selected===5?1:selected===2?.14:.29;zoom=1;draw()}
+const dimensions={Width:'Breite',Height:'Höhe',Depth:'Tiefe',Lift:'Unterkante über Ebene',Bore:'Innendurchmesser',
+ BackToAxis:'Achse ab Rückseite',PortCentres:'Achsabstand',EdgeToAxis:'Randabstand',FaceToFace:'Einbaulänge',
+ BodyDiameter:'Gehäusedurchmesser',HeadDiameter:'Handrad',UnionDiameter:'Verschraubung',MotorDiameter:'Motor',
+ Projection:'Ausladung',RowCentres:'Reihenabstand',RailLength:'Balkenlänge',RailDiameter:'Balkendurchmesser',
+ RailCentres:'Balkenabstand',Stagger:'Tiefenversatz',Pitch:'Raster',EndMargin:'Überstand',LowerAxis:'Untere Achse über Ebene',
+ FeedBore:'Hauptanschluss innen',BranchBore:'Abgang innen',OutsideDiameter:'Außendurchmesser',Wall:'Wandstärke',
+ FieldLength:'Rohrlänge im Feld',LeadDepth:'Anbindetiefe'};
+const attributes={Pairs:'Heizkreispaare',ConnectedPairs:'Belegt',FeedSide:'Hauptanschluss',SupplyRail:'Vorlauf',
+ PortLayout:'Anschlüsse',PanelFace:'Front',Controls:'Bedienseite',Display:'Display',Meters:'Durchflussanzeigen',Drains:'Entleerung',Inlet:'Eintritt'};
+const words={Left:'Links',Right:'Rechts',BottomRight:'Unten rechts',BottomLeft:'Unten links',BottomCentre:'Unten Mitte',Top:'Oben',
+ Bottom:'Unten',Lower:'Unten',Upper:'Oben',Smooth:'Glatt',Profiled:'Profiliert',Front:'Vorn',Rear:'Hinten',True:'Ja',False:'Nein'};
+function properties(item){
+ const dl=$('dl');dl.replaceChildren();
+ function add(label,value){
+   const box=document.createElement('div'),dt=document.createElement('dt'),dd=document.createElement('dd');
+   dt.textContent=label;dd.textContent=value;box.append(dt,dd);dl.append(box);
+ }
+ for(const [key,value] of Object.entries(item.dimensionsM)){
+   const field=key==='FieldLength';
+   add(dimensions[key],(field?value:value*1000).toLocaleString('de-DE',{maximumFractionDigits:2})+(field?' m':' mm'));
+ }
+ for(const [key,value] of Object.entries(item.options)){
+   if(key==='SupplyFirst'){
+     const side=['Left','Right'].includes(item.options.PortLayout);
+     add('Vorlauf',value==='True'?(side?'Oben':'Links'):(side?'Unten':'Rechts'));
+   }else add(attributes[key],words[value]??value);
+ }
+}
 function select(i){selected=i;document.querySelectorAll('nav button').forEach((b,j)=>b.setAttribute('aria-pressed',j===i));
- let item=library[i];$('h2').textContent=names[i];$('code').textContent=item.typeId;
- $('#counts').textContent=item.ports.length+' Anschlüsse · Ø '+[...new Set(item.ports.map(p=>Math.round(p.boreM*1000)))].join(' / ')+' mm';reset()}
+ const picker=$('#variant');
+ picker.replaceChildren(...variants[i].map((o,j)=>new Option(o.caption,j)));
+ picker.selectedIndex=variants[i].findIndex(x=>x.symbol===library[i]);
+ picker.onchange=()=>{library[i]=variants[i][picker.selectedIndex].symbol;select(i)};
+ let item=library[i];properties(item);$('h2').textContent=names[i];$('code').textContent=item.typeId;
+ $('#counts').textContent=item.ports.length+' Anschlüsse · Ø '+[...new Set(item.ports.map(p=>(p.boreM*1000).toLocaleString('de-DE',{maximumFractionDigits:2})))].join(' / ')+' mm';reset()}
 names.forEach((name,i)=>{let b=document.createElement('button');b.innerHTML='<span>0'+(i+1)+'</span>'+name;b.onclick=()=>{select(i);history.replaceState(null,"","#"+library[i].kind)};$('nav').append(b)});
-$('#reset').onclick=reset;$('#top').onclick=()=>{yaw=0;tilt=Math.PI/2;zoom=1;draw()};
+$('#front').onclick=()=>{yaw=tilt=0;zoom=1;draw()};$('#reset').onclick=reset;$('#top').onclick=()=>{yaw=0;tilt=Math.PI/2;zoom=1;draw()};
 $('#toggle').onchange=draw;
 canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);grab=[e.clientX,e.clientY,yaw,tilt]};
 canvas.onpointermove=e=>{if(grab){yaw=grab[2]+(e.clientX-grab[0])*.009;tilt=grab[3]+(e.clientY-grab[1])*.009;draw()}};
@@ -117,5 +167,5 @@ canvas.onwheel=e=>{e.preventDefault();zoom=Math.max(.4,Math.min(3,zoom*Math.exp(
 canvas.onkeydown=e=>{if(e.key.startsWith('Arrow')){e.preventDefault();yaw+=e.key==='ArrowRight'?.2:e.key==='ArrowLeft'?-.2:0;tilt+=e.key==='ArrowUp'?.2:e.key==='ArrowDown'?-.2:0;draw()}};
 window.onresize=draw;
 const initial=library.findIndex(s=>s.kind===location.hash.slice(1));
-select(Math.max(initial,0));
+select(initial<0?2:initial);
 </script></html>

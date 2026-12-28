@@ -51,8 +51,9 @@ internal sealed partial class Workspace
                 ButtonFor("U-Werte bearbeiten",async()=>await Try(EditSlabs)))));
             b.Children.Add(Box(Stack(10,T("Heizsystem und Grenzen",17,Ink,true),Note(model.Origin),
                 ButtonFor("Heizsystem bearbeiten",async()=>await Try(EditBuilding)),
+                ButtonFor("3D-Bauteilbibliothek",async()=>await Try(EditEquipment)),
                 Note($"Außen {model.OutsideC:N1} °C · Erdreich {model.GroundC:N1} °C · Vorlauf / Rücklauf {model.FlowC:N1}/{model.ReturnC:N1} °C\n"+
-                $"Rohr 16 × 2 mm · Längengrenze {model.MaxLengthM:N0} m · Rohrdruckverlust bis {model.MaxDropKPa:N0} kPa"))));
+                $"Rohr {model.CoilSize.OuterM*1000:G} × {model.CoilSize.WallM*1000:G} mm · Längengrenze {model.MaxLengthM:N0} m · Rohrdruckverlust bis {model.MaxDropKPa:N0} kPa"))));
             b.Children.Add(Box(Stack(10,T("Materialien und Widerstände",17,Ink,true),
                 AssemblyRow("Dachdecke",model.Roof,x=>model with {Roof=x}),
                 AssemblyRow("Bodenplatte",model.Ground,x=>model with {Ground=x}),

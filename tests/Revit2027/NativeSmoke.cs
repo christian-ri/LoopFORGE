@@ -46,6 +46,15 @@ internal sealed partial class ModelSystem
                 foreach(var (id,unit) in equipment)
                 {
                     var item=(FamilyInstance)read.elements[id];
+                    foreach(var (name,metres) in unit.Symbol.DimensionsM)
+                    {
+                        var parameter=item.Symbol.LookupParameter("LF_G2_"+name);
+                        if(parameter==null||Math.Abs(Metres(parameter.AsDouble())-metres)>1e-8)
+                            throw new InvalidDataException("Type dimension mismatch · "+id+" · "+name);
+                    }
+                    foreach(var (name,value) in unit.Symbol.Options)
+                        if(item.Symbol.LookupParameter("LF_G2_"+name)?.AsString()!=value)
+                            throw new InvalidDataException("Type option mismatch · "+id+" · "+name);
                     var ports=item.MEPModel.ConnectorManager.Connectors.Cast<Connector>().ToArray();
                     if(ports.Length!=unit.Symbol.Ports.Length||ports.Any(c=>!c.IsConnected)||
                         item.LookupParameter("LF_ID").AsString()!=id)

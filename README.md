@@ -24,10 +24,11 @@ Download the two platform archives from a successful [main workflow](https://git
 
 ### Generic 3D equipment and installation studies
 
-Use the [six-part equipment library](docs/generic-equipment.md) for the Revit 2027 placement workflow. To view it offline without Revit, run the following command and open the resulting HTML file.
+Open **3D-Bauteilbibliothek** to edit the [six parametric equipment templates](docs/generic-equipment.md) and inspect calculated assemblies. The desktop and Revit 2027 dialogs share the same project settings. Run either command for an offline viewer. The second includes the bungalow's calculated floor circuits.
 
 ```sh
 dotnet run --project src/LoopForge.Cli -c Release -- library artifacts/library.html
+dotnet run --project src/LoopForge.Cli -c Release -- library examples/bungalow.floor.json artifacts/bungalow.html
 ```
 
 [Floor layout and protection](docs/p1-routing.md) · [Local surface peaks](docs/surface-field.md) · [Risers and part load](docs/plant-duty.md) · [Device and fluid evidence](docs/local-controls.md) · [P1 verification and limits](docs/package-status.md#p1-verification)

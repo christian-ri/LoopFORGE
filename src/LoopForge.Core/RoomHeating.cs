@@ -49,7 +49,11 @@ public record RoomHeating(double FloorShare,RadiatorSelection? Radiator)
     public static string NextId(IReadOnlyCollection<RadiatorGroup> groups) =>
         groups.Count==0?"HK":"G"+Guid.NewGuid().ToString("N");
 }
-public record RadiatorLayout(int Count, bool ViaHeader, double WidthM, double HeightM, double DepthM);
+public record RadiatorLayout(int Count, bool ViaHeader, double WidthM, double HeightM, double DepthM)
+{
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public RadiatorPorts? Ports {get;init;}
+}
 public record RoomHeatingResult(double FloorTargetW,double FloorCreditedW,double RadiatorTargetW,double? RadiatorAvailableW,
     double? RadiatorFlowM3S,double? RadiatorDropPa,double UnmetW,string? Issue)
 {
