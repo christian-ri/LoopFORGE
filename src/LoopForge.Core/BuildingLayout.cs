@@ -10,6 +10,24 @@ public record StoreyDraft(FloorRoom[] Rooms, RoomPartition[] Partitions, Buildin
 
 public record CircuitDownwardBoundary(double TemperatureC,double ResistanceM2KW,string Source)
 {
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
+    public bool GroundLayerEstimate {get;init;}
+
+    // UFH-019. Explicit screening hypothesis, never convert a whole-element U-value.
+    public static CircuitDownwardBoundary? FromLayers(FloorBuilding building,string levelId)
+    {
+        var levels=(building.Layout??BuildingLayout.Default()).Levels;
+        if(levels.OrderBy(l=>l.BaseM).First().Id!=levelId || building.Ground.ReviewedUWm2K!=null ||
+           building.Rooms.Any(r=>r.Below!=null) || building.Ground.Layers.Length==0)return null;
+        var layers=building.Ground.Layers;
+        double resistance=layers.Sum(l=>l.ThicknessM/l.ConductivityWMK);
+        if(resistance is not (>=.01 and <=100))return null;
+        string details=string.Join(", ",layers.Select(l=>FormattableString.Invariant(
+            $"{l.Name} ({l.ThicknessM:R} m / {l.ConductivityWMK:R} W/(m K))")));
+        return new(building.GroundC,resistance,"UFH-019 · Vorplanung · Heizwasser auf Rohrebene, alle Bodenschichten darunter, ohne Übergangswiderstände · "+details)
+            {GroundLayerEstimate=true,WaterReferencedWithInsulatedLeads=true};
+    }
+
     // UFH-003/004. Prior records only documented pipe-plane resistance.
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
     public bool WaterReferencedWithInsulatedLeads {get;init;}

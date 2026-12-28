@@ -147,14 +147,15 @@ internal sealed partial class Workspace
                             $"{heating.RadiatorFlowM3S*3600000:N1} l/h "+(heating.RadiatorDropPa is double drop?$"· {drop/1000:N2} kPa ":"")+heating.Issue));
                 }
                 if(value.UnroutedM2>0)body.Children.Add(Note($"{value.UnroutedM2:N1} m² ohne zulässigen Kreis. "+
-                    (room.SurfaceCharacteristics==null || room.Exchange==null?"Systemkennlinie und Oberflächenwerte im Raum ergänzen.":
+                    (room.FloorSystem is {Bound:null}?"Lokales FBH-System fehlt. Originaldaten laden und Projekt erneut öffnen.":
+                    room.EffectiveCurves==null || room.Exchange==null?"Systemkennlinie und Oberflächenwerte im Raum ergänzen.":
                     ActiveLevel.CircuitBoundary?.WaterReferencedWithInsulatedLeads!=true?"Einbaubedingungen ab Heizwasser prüfen und bestätigen.":
                     "Wärmebedarf, Kennlinie, Oberflächengrenze, Temperatur und Leitungsweg prüfen."),"#A63D20"));
                 foreach(var loop in value.Runs)
                 {
                     double flow=loop.DesignFlowM3S*3600000;
                     body.Children.Add(Box(Stack(6,T($"{loop.Id}    ·    {loop.LengthM:N1} m",15,Ink,true),
-                        Note($"{loop.Coil.SpacingM*1000:N0} mm Abstand · {flow:N1} l/h · {loop.PipeDropPa/1000:N2} kPa Rohrverlust\n" +
+                        Note($"{(loop.Perimeter?"Randzone":"Hauptzone")} · {loop.Coil.SpacingM*1000:G4} mm Abstand · {flow:N1} l/h · {loop.PipeDropPa/1000:N2} kPa Rohrverlust\n" +
                         $"Heizfläche {loop.Coil.LengthM:N1} m · Anbindung {loop.LengthM-loop.Coil.LengthM:N1} m\n" +
                         $"{loop.UsefulW:N0} W nach oben · {loop.DownW:N0} W nach unten · Bodenmittel (Schätzung) {loop.SurfaceC:N1} °C"),
                         loop.SurfaceCalculation is {} thermal

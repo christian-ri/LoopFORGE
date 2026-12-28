@@ -185,11 +185,12 @@ internal sealed partial class Workspace
                 list.Children.Add(StudioAction(groups.Length==0?"Heizkörper hinzufügen":"Heizkörper ergänzen",()=>_=Try(()=>EditRoomHeating(null))));
                 if(share>0)
                 {
-                    bool curve=room.SurfaceCharacteristics?.Length>0 && room.Exchange!=null;
+                    bool curve=room.EffectiveCurves?.Length>0 && room.Exchange!=null;
                     list.Children.Add(Note(curve?"Systemkennlinie hinterlegt.":"Für die Berechnung fehlen Systemkennwerte der Fußbodenheizung.",
                         curve?Muted:"#954315"));
+                    list.Children.Add(StudioAction("FBH-System wählen",()=>_=Try(()=>EditFloorSystem(room)),true));
                     list.Children.Add(StudioAction(curve?"Kennlinie prüfen":"Kennlinie erfassen",
-                        ()=>_=Try(()=>EditSurfaceCharacteristic(room,room.SurfaceCharacteristics?.FirstOrDefault()))));
+                        ()=>_=Try(()=>EditSurfaceCharacteristic(room,room.EffectiveCurves?.FirstOrDefault()))));
                     list.Children.Add(StudioAction("Einbaubedingungen",()=>_=Try(EditCircuitBoundary)));
                 }
                 list.Children.Add(StudioAction("Heizflächen und Zonen",()=>Navigate(SurfacesView)));

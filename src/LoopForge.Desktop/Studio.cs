@@ -121,7 +121,7 @@ internal sealed partial class Workspace
             };
             var context=Row(T(CalculationLabel,12,calculationError!=null?"#A63D20":Muted,true),T(ActiveLevel.Name,13,Muted));
             if(view==LoadsView)context.Children.Add(StudioAction("Heizlast berechnen",()=>_=Try(()=>Calculate(false)),true));
-            if(view==SurfacesView)context.Children.Add(StudioAction("Kreise auslegen",()=>_=Try(()=>Calculate(true)),true));
+            if(view==SurfacesView)context.Children.Add(StudioAction("Kreise auslegen",()=>_=Try(DesignWithSystem),true));
             if(view==GuideView)
             {
                 context=Row(Note(scheduled!=null?"Wird berechnet …":CanExport?CalculationLabel:"Eingaben offen"),
@@ -172,6 +172,12 @@ internal sealed partial class Workspace
             await Form("Einbaubedingungen für "+ActiveLevel.Name,fields,()=>{
                 var boundary=new CircuitDownwardBoundary(ParseNumber(temperature.Text,"Temperatur"),
                     ParseNumber(resistance.Text,"Wärmewiderstand"),source.Text?.Trim()??""){WaterReferencedWithInsulatedLeads=confirmed.IsChecked==true};
+                if(existing is {GroundLayerEstimate:true} && boundary.Source==existing.Source)
+                {
+                    if(resistance.Text==existing.ResistanceM2KW.ToString("G10") && temperature.Text==existing.TemperatureC.ToString("G10")
+                        && confirmed.IsChecked==true)boundary=existing;
+                    else throw new InvalidDataException("Bei eigenen Werten eine eigene Quelle oder Annahme dokumentieren.");
+                }
                 var layout=Layout with {Levels=Layout.Levels.Select(l=>l.Id==levelId?l with {CircuitBoundary=boundary}:l).ToArray()};
                 Change(model with {Layout=layout});
                 return Task.FromResult(true);
@@ -181,23 +187,38 @@ internal sealed partial class Workspace
         async Task EditSurfaceCharacteristic(FloorRoom room, SurfaceCharacteristic? existing = null)
         {
             var fields = Stack(8, Note("Kennwerte aus einer dokumentierten Systemkennlinie übernehmen. Das Rohrmaß muss zur Bauteilbibliothek passen. Verlegeabstand und Belagswiderstand müssen zum Raum passen."));
+            bool local=existing!=null && room.FloorSystem?.Bound?.Contains(existing)==true;
+            if(local)fields.Children.Add(Note("Änderungen lösen diese Kennlinie vom Katalog und speichern sie als eigene Eingabe im Projekt. Nutzungsrechte beachten.","#945017"));
             var source = Entry(fields, "Quelle mit Ausgabe oder Prüfbericht", existing?.Source);
             var assembly = Entry(fields, "System und Aufbau ab Heizrohrebene", existing?.Assembly);
             var pitch = Entry(fields, "Verlegeabstand · mm", existing is {} saved ? (saved.PitchM * 1000).ToString("G10") : null);
             var outside=NumberEntry(fields,"Rohraußendurchmesser · mm",(existing?.PipeOutsideM??model.CoilSize.OuterM)*1000);
             var wall=NumberEntry(fields,"Rohrwand · mm",existing==null?model.CoilSize.WallM*1000:(existing.PipeOutsideM-existing.PipeInsideM)*500);
             var cover = NumberEntry(fields, "Belagswiderstand der Kennlinie · m²K/W", existing?.CoverM2KW ?? room.FinishM2KW);
-            var reference = Entry(fields, "Referenz-Übertemperatur (log. Mittel) · K", existing?.ReferenceExcessK.ToString("G10"));
-            var flux = Entry(fields, "Wärmestromdichte nach oben am Referenzpunkt · W/m²", existing?.ReferenceFluxWM2.ToString("G10"));
-            var exponent = Entry(fields, "Exponent", existing?.Exponent.ToString("G10"));
-            var min = Entry(fields, "Kleinste gültige Übertemperatur · K", existing?.MinExcessK.ToString("G10"));
-            var max = Entry(fields, "Größte gültige Übertemperatur · K", existing?.MaxExcessK.ToString("G10"));
+            var reference = Entry(fields, "Referenz-Übertemperatur (log. Mittel) · K", existing?.ReferenceExcessK.ToString("R"));
+            var flux = Entry(fields, "Wärmestromdichte nach oben am Referenzpunkt · W/m²", existing?.ReferenceFluxWM2.ToString("R"));
+            var exponent = Entry(fields, "Exponent", existing?.Exponent.ToString("R"));
+            var min = Entry(fields, "Kleinste gültige Übertemperatur · K", existing?.MinExcessK.ToString("R"));
+            var max = Entry(fields, "Größte gültige Übertemperatur · K", existing?.MaxExcessK.ToString("R"));
+            var use=new ComboBox{ItemsSource=new[]{"Haupt- und Randzone","Nur Hauptzone","Nur Randzone"},
+                SelectedIndex=(int)(existing?.Use??FieldUse.Both)};
+            fields.Children.Add(use);
+            var perimeter=Entry(fields,"Übertemperatur bis · Randzone in K (optional)",existing?.PerimeterMaxExcessK?.ToString("R"));
+            var supply=Entry(fields,"Maximaler Vorlauf · °C (optional)",existing?.SupplyLimitC?.ToString("R"));
+            var radius=Entry(fields,"Minimaler Biegeradius · mm (optional)",(existing?.MinBendRadiusM*1000)?.ToString("R"));
             fields.Children.Add(Note("Oberfläche · gilt für alle Kennlinien dieses Raums. Ohne feste Rücklauftemperatur folgt jeder Kreis seinem Anteil am Wärmebedarf."));
             var exchange=room.Exchange;
-            var coefficient=Entry(fields,"Konvektion · W/(m² K)",exchange?.ConvectionWM2K.ToString("G10"));
-            var emissivity=Entry(fields,"Emissionsgrad · 0 bis 1",exchange?.Emissivity.ToString("G10"));
-            var radiant=Entry(fields,"Effektive Strahlungstemperatur · °C",(exchange?.RadiantK-273.15)?.ToString("G10"));
-            var evidence=Entry(fields,"Quelle der Oberflächenwerte",exchange?.Source);
+            var mean=new CheckBox{Content="Mittlere Bodenkennlinie für Vorplanung",IsChecked=exchange==null||exchange.MeanFloorCurve};
+            fields.Children.Add(mean);
+            var custom=Stack(6);
+            fields.Children.Add(custom);
+            void UpdateCustom()=>custom.IsVisible=mean.IsChecked!=true;
+            mean.IsCheckedChanged+=(_,_)=>UpdateCustom();
+            UpdateCustom();
+            var coefficient=Entry(custom,"Konvektion · W/(m² K)",exchange?.ConvectionWM2K.ToString("G10"));
+            var emissivity=Entry(custom,"Emissionsgrad · 0 bis 1",exchange?.Emissivity.ToString("G10"));
+            var radiant=Entry(custom,"Effektive Strahlungstemperatur · °C",(exchange?.RadiantK-273.15)?.ToString("G10"));
+            var evidence=Entry(custom,"Quelle der Oberflächenwerte",exchange?.Source);
             var fixedReturn=new CheckBox{Content="Kapazität bei festem Projektrücklauf untersuchen",IsChecked=exchange?.FixedReturn==true};
             fields.Children.Add(fixedReturn);
             var remove = new CheckBox { Content = "Diese Kennlinie entfernen" };
@@ -210,11 +231,47 @@ internal sealed partial class Workspace
                         ParseNumber(pitch.Text, "Verlegeabstand") / 1000, (outside()-2*wall())/1000, outside()/1000, cover(),
                         ParseNumber(reference.Text, "Referenz-Übertemperatur"), ParseNumber(flux.Text, "Wärmestromdichte"),
                         ParseNumber(exponent.Text, "Exponent"), ParseNumber(min.Text, "Kleinste gültige Übertemperatur"),
-                        ParseNumber(max.Text, "Größte gültige Übertemperatur")));
-                var transfer=remove.IsChecked==true?exchange:new FloorExchange(evidence.Text?.Trim()??"",
+                        ParseNumber(max.Text, "Größte gültige Übertemperatur"))
+                    {
+                        PerimeterMaxExcessK=string.IsNullOrWhiteSpace(perimeter.Text)?null:ParseNumber(perimeter.Text,"Randzone"),
+                        Use=(FieldUse)use.SelectedIndex,
+                        SupplyLimitC=string.IsNullOrWhiteSpace(supply.Text)?null:ParseNumber(supply.Text,"Vorlauf"),
+                        MinBendRadiusM=string.IsNullOrWhiteSpace(radius.Text)?null:ParseNumber(radius.Text,"Biegeradius")/1000
+                    });
+                if(existing!=null && remove.IsChecked!=true && outside()==existing.PipeOutsideM*1000 &&
+                    wall()==(existing.PipeOutsideM-existing.PipeInsideM)*500)
+                    other[^1]=other[^1] with {PipeInsideM=existing.PipeInsideM,PipeOutsideM=existing.PipeOutsideM};
+                if(existing!=null && remove.IsChecked!=true && other[^1]!=existing && other[^1].Source==existing.Source)
+                    other[^1]=other[^1] with {Source="Manuell geändert · Referenz "+existing.Source};
+                var transfer=remove.IsChecked==true?exchange:mean.IsChecked==true?
+                    FloorExchange.Screening(room.SetpointC,fixedReturn.IsChecked==true):new FloorExchange(evidence.Text?.Trim()??"",
                     ParseNumber(coefficient.Text,"Konvektion"),ParseNumber(emissivity.Text,"Emissionsgrad"),
                     ParseNumber(radiant.Text,"Strahlungstemperatur")+273.15,fixedReturn.IsChecked==true);
-                ReplaceRoom(room with { Exchange=transfer,SurfaceCharacteristics = other.Count == 0 ? null : other.OrderBy(c => c.PitchM).ToArray() });
+                var link=room.FloorSystem;
+                if(link!=null && existing!=null && link.Bound?.Contains(existing)==true)
+                {
+                    if(remove.IsChecked!=true && other[^1]==existing)other.RemoveAt(other.Count-1);
+                    else
+                    {
+                        var remaining=link.Pitches.Where(p=>p.PitchM!=existing.PitchM).ToArray();
+                        link=remaining.Length==0?null:link with {Pitches=remaining,Bound=link.Bound.Where(c=>c!=existing).ToArray()};
+                    }
+                }
+                if(link is {Bound:null})throw new InvalidDataException("Fehlendes System zuerst unter FBH-System wählen erneut laden.");
+                var updated=room with {FloorSystem=link,Exchange=transfer,
+                    SurfaceCharacteristics=other.Count==0?null:other.OrderBy(c=>c.PitchM).ToArray()};
+                var pitches=model.PitchM;
+                if(remove.IsChecked!=true)
+                {
+                    double step=ParseNumber(pitch.Text,"Verlegeabstand")/1000;
+                    if(step is not (>=.12 and <=.35))throw new InvalidDataException("Im Grundriss sind Abstände von 120 bis 350 mm möglich.");
+                    if(!pitches.Contains(step))pitches=[..pitches,step];
+                    if(pitches.Length>10)throw new InvalidDataException("Maximal zehn Verlegeabstände im Projekt.");
+                    if(Math.Abs(cover()-room.FinishM2KW)>1e-9)throw new InvalidDataException("Belagswiderstand zuerst unter Weitere Raumwerte anpassen.");
+                    if(Math.Abs(outside()/1000-model.CoilSize.OuterM)>1e-9||Math.Abs(wall()/1000-model.CoilSize.WallM)>1e-9)
+                        throw new InvalidDataException("Rohrmaß zuerst in der Bauteilbibliothek anpassen.");
+                }
+                Change(model with {Rooms=model.Rooms.Select(r=>r.Id==room.Id?updated:r).ToArray(),PitchM=pitches});
                 return Task.FromResult(true);
             });
         }

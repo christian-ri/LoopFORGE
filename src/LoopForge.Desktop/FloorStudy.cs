@@ -30,7 +30,7 @@ internal sealed partial class Workspace
         PlanBackdrop? reference;
         Point? first;
         string? draw;
-        bool busy, dirty, leads;
+        bool busy, dirty, leads=true;
         int view;
         const int InputView=0, PlanView=1, LoadsView=2, OverviewView=3, RoomView=4, GraphView=5, SurfacesView=6, OptimizeView=7, ReviewView=8;
         bool routed;
@@ -66,6 +66,15 @@ internal sealed partial class Workspace
             timer.Tick+=async (_,_)=>await MonitorRevision();
             AttachedToVisualTree+=(_,_)=>timer.Start();
             DetachedFromVisualTree+=(_,_)=>timer.Stop();
+            if(input.Rooms.Any(r=>r.FloorSystem!=null)||
+               input.Layout?.Levels.Any(l=>l.Draft?.Rooms.Any(r=>r.FloorSystem!=null)==true)==true)
+            {
+                var catalog=FloorCatalog.Load().GetAwaiter().GetResult();
+                input=FloorSystems.Bind(input,catalog.Products);
+                if(input.Rooms.Concat(input.Layout?.Levels.SelectMany(l=>l.Draft?.Rooms??[])??[])
+                    .Any(r=>r.FloorSystem is {Bound:null}))
+                    note="Lokale Heizkennlinien fehlen. Unter Heizflächen → FBH-System wählen die Herstellerdaten laden und Projekt erneut öffnen.";
+            }
             model=project=savedModel=input;
             RefreshUnderlay(input.Underlay);roomId=model.Rooms.LastOrDefault()?.Id;
             location=existingPath!=null && ProjectFormat.IsCurrent(existingPath)?existingPath:null;

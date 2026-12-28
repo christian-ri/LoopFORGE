@@ -39,6 +39,7 @@ internal static partial class Program
         PanelCases(Test);
         PlantCases(Test);
         EquipmentCases(Test);
+        SurfaceCatalogCases(Test);
         FieldCases(Test);
         PatternCases(Test);
         var two = Read<Network>("two-pipe");

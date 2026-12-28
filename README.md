@@ -6,6 +6,8 @@
 
 The example below compares nine settings of two valves, solves pressure and flow for each, mixes return temperatures and shows the selected operating point in a local interactive report. All example data are synthetic. This preview carries no engineering approval, standards certification or authorization for construction.
 
+The desktop [floor system selector](docs/ufh-catalog.md) reads reviewed heating curves from local manufacturer files. Manual entry remains available. Product data is excluded from distribution.
+
 See the [prioritized backlog](BACKLOG.md) for the comparison with the original project brief, known limitations and acceptance criteria. The [current delivery review](docs/delivery.md) covers each P0–P2 item and the [historical audit](docs/audit.md) records the first five findings.
 
 ## Desktop preview

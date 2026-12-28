@@ -1,8 +1,25 @@
 namespace LoopForge.Core;
 
+public enum FieldUse { Both, Main, Perimeter }
+
 public record SurfaceCharacteristic(string Source, string Assembly, double PitchM, double PipeInsideM,
     double PipeOutsideM, double CoverM2KW, double ReferenceExcessK, double ReferenceFluxWM2,
-    double Exponent, double MinExcessK, double MaxExcessK);
+    double Exponent, double MinExcessK, double MaxExcessK)
+{
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public FieldUse Use {get;init;}
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? PerimeterMaxExcessK {get;init;}
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? SupplyLimitC {get;init;}
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)]
+    public double? MinBendRadiusM {get;init;}
+
+    // UFH-002/010. Perimeter performance requires a designated geometric strip.
+    public bool Applies(bool perimeter)=>Use==FieldUse.Both||Use==(perimeter?FieldUse.Perimeter:FieldUse.Main);
+    public SurfaceCharacteristic ForField(bool perimeter)=>perimeter&&PerimeterMaxExcessK is double high
+        ?this with {MaxExcessK=high,PerimeterMaxExcessK=null}:this;
+}
 
 public enum SurfaceCircuitMode { ReturnTemperature, SupplyVolumeFlow, TargetUsefulPower, AvailablePressure }
 
@@ -32,7 +49,9 @@ public static class SurfaceCircuit
 {
     internal static void ValidateCharacteristic(SurfaceCharacteristic c)
     {
-        if (c == null || string.IsNullOrWhiteSpace(c.Source) || string.IsNullOrWhiteSpace(c.Assembly) ||
+        if (c == null || c.MinBendRadiusM is double radius && radius is not (>0 and <=1) || !Enum.IsDefined(c.Use) || c.SupplyLimitC is double cap && cap is not (>0 and <=120) ||
+            c.PerimeterMaxExcessK is double high && !(high>=c.MaxExcessK && high<=120) ||
+            string.IsNullOrWhiteSpace(c.Source) || string.IsNullOrWhiteSpace(c.Assembly) ||
             !(c.PitchM is >= .01 and <= 1 && c.PipeInsideM is >= .002 and <= .1 &&
               c.PipeOutsideM > c.PipeInsideM && c.PipeOutsideM <= c.PitchM && c.CoverM2KW is >= 0 and <= 5 &&
               c.MinExcessK is >= .01 && c.MaxExcessK <= 120 && c.MinExcessK < c.MaxExcessK &&
@@ -74,6 +93,8 @@ public static class SurfaceCircuit
     {
         var c = input.Characteristic;
         ValidateCharacteristic(c);
+        if(c.SupplyLimitC is double limit&&input.SupplyK>limit+273.15)
+            throw new EngineeringException(Status.INFEASIBLE,"surface.supply-limit","Vorlauftemperatur über Systemgrenze.");
         var pipe = input.Pipe;
         var constant = input.Fluid;
         double cold = Math.Max(input.RoomK, input.BelowK);
