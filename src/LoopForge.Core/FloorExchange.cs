@@ -4,13 +4,20 @@ namespace LoopForge.Core;
 public record FloorExchange(string Source,double ConvectionWM2K,double Emissivity,double RadiantK,
     bool FixedReturn=false)
 {
+    [System.Text.Json.Serialization.JsonIgnore(Condition=System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingDefault)]
+    public bool MeanFloorCurve {get;init;}
+
+    public static FloorExchange Screening(double roomC,bool fixedReturn=false)=>
+        new("UFH-019 · Uponor, Klett-Auslegung · mittlere Fußbodentemperatur, Vorplanung",0,0,roomC+273.15,fixedReturn)
+        {MeanFloorCurve=true};
+
     const double Sigma=5.670374419e-8; // W/(m² K⁴), rulebook S18
 
     internal void Validate()
     {
         if(string.IsNullOrWhiteSpace(Source) || !double.IsFinite(ConvectionWM2K) ||
             ConvectionWM2K<0 || Emissivity is not (>=0 and <=1) ||
-            (ConvectionWM2K==0 && Emissivity==0) || RadiantK is not (>=233.15 and <=333.15))
+            (MeanFloorCurve?ConvectionWM2K!=0||Emissivity!=0:ConvectionWM2K==0&&Emissivity==0) || RadiantK is not (>=233.15 and <=333.15))
             throw new InvalidDataException("Wärmeübergang, Emissionsgrad, Strahlungstemperatur und Quelle prüfen.");
     }
 
@@ -19,6 +26,13 @@ public record FloorExchange(string Source,double ConvectionWM2K,double Emissivit
         Validate();
         if(!Validation.Positive(fluxWM2) || airK is not (>=233.15 and <=333.15) ||
            !double.IsFinite(limitK) || limitK<airK)return null;
+        if(MeanFloorCurve)
+        {
+            // UFH-019. Total upward flux, no second convection or radiation path.
+            // https://www.uponor.com/de-de/unternehmen/presse/fachbeitraege/fa-uponor-klett-auslegung
+            double mean=airK+Math.Pow(fluxWM2/8.92,1/1.1);
+            return mean<=limitK?mean:null;
+        }
         double Flux(double t)=>ConvectionWM2K*(t-airK)+
             Emissivity*Sigma*(t-RadiantK)*(t+RadiantK)*(t*t+RadiantK*RadiantK);
         double lo=Math.Min(airK,RadiantK),hi=limitK;

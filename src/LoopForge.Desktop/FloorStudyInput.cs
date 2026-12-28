@@ -73,9 +73,9 @@ internal sealed partial class Workspace
             return !dirty;
         }
 
-        async Task<bool> Form(string name,Control form,Func<Task<bool>> apply,string label="Übernehmen")
+        async Task<bool> Form(string name,Control form,Func<Task<bool>> apply,string label="Übernehmen",double width=530,double height=590,Control? confirmation=null)
         {
-            var w=new Window{Title=name,Width=530,Height=590,MinHeight=420,WindowStartupLocation=WindowStartupLocation.CenterOwner,
+            var w=new Window{Title=name,Width=width,Height=height,MinHeight=420,WindowStartupLocation=WindowStartupLocation.CenterOwner,
                 ShowInTaskbar=false,Background=B(Paper)};
             var alert=Note("", "#A44121");
             var accept=ButtonFor(label,async()=>{
@@ -84,7 +84,13 @@ internal sealed partial class Workspace
             },true);
             var toolbar=Row(ButtonFor("Abbrechen",()=>w.Close(false)),accept);
             toolbar.HorizontalAlignment=HorizontalAlignment.Right;
-            var panel=Vertical("Auto,*,Auto,Auto",T(name,19,Ink,true),new ScrollViewer{Content=form},alert,toolbar);
+            Control actions=toolbar;
+            if(confirmation!=null)
+            {
+                w.MinWidth=590;
+                actions=GridOf("*,Auto",confirmation,toolbar);
+            }
+            var panel=Vertical("Auto,*,Auto,Auto",T(name,19,Ink,true),new ScrollViewer{Content=form},alert,actions);
             panel.Margin=new(18);
             w.Content=panel;
             return await w.ShowDialog<bool>(owner);

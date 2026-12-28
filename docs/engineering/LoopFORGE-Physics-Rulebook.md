@@ -291,6 +291,14 @@ For positive room target P_target, capacity ratio = Φ_available/P_target; predi
 
 Check geometry, hydraulic pressure and flow, product temperature/pressure, floor finish, assembly, maximum local/mean surface temperature where applicable, comfort/zone rules and actual coverage. A room with 100% calculated nominal capacity but unrouted area, missing characteristic, unverified local surface peak or unavailable hydraulic operating point remains a review case. No unsupported positive compliance verdict.
 
+### UFH-019 — Local floor systems and mean-temperature screening (MODEL/DATA, P1)
+
+Use UFH-002 with the exact selected assembly, tube, finish and pitch. For straight heating lines apply the measured slope to logarithmic water excess. Enforce both tabulated maximum excess and output. Apply a perimeter limit only on explicitly designated perimeter geometry. Respect actual installation limits and reserve the lead pair under GEO-005.
+
+For a uniform, heated floor the published [Uponor basic curve](https://www.uponor.com/de-de/unternehmen/presse/fachbeitraege/fa-uponor-klett-auslegung) permits a screening mean. Invert the positive upward room flux as $T_m=T_i+(q''/8.92)^{1/1.1}$ with flux in W/m², differences in K and coefficient in W/(m² K^1.1). Reject a result above supply or the room screening limit. This replaces the separate UFH-006 inversion for this estimate only. It adds no heat. It cannot verify peaks or serve as the boundary of a resolved slab simulation.
+
+Use the explicit water-referenced UFH-003 boundary or a confirmed ground-only series resistance estimate under the [documented assumptions and source limits](../ufh-catalog.md). Invalidate changed assumptions. Require independent input review before use outside preliminary studies.
+
 ## 5. Hydraulics of pipes, fittings, valves and networks
 
 ### HYD-001 — Pressure datum and energy head (LAW/MODEL, P0)

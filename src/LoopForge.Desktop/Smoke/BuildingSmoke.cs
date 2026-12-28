@@ -15,6 +15,20 @@ internal sealed partial class Workspace
     {
         internal async Task Verify(string folder)
         {
+            if(Environment.GetEnvironmentVariable("LOOPFORGE_UFH_SMOKE")=="1")
+            {
+                if(Environment.GetEnvironmentVariable("LOOPFORGE_UFH_DOWNLOAD_SMOKE")=="1")
+                {
+                    var fetch=await FloorCatalog.Load(true,System.IO.Path.Combine(folder,"local-ufh"));
+                    if(fetch.Errors.Length>0)throw new InvalidDataException(string.Join(" / ",fetch.Errors));
+                }
+                var catalog=await FloorCatalog.Load();
+                foreach(var product in catalog.Products)
+                    Console.WriteLine($"{product.Supplier} · {product.Name} · {product.Curves.Length}");
+                if(catalog.Errors.Length>0||catalog.Products.Length!=7||catalog.Products.Sum(p=>p.Curves.Length)!=62)
+                    throw new InvalidDataException("Local UFH import failed. "+string.Join(" / ",catalog.Errors));
+                await VerifyFloorCatalog(folder);
+            }
             async Task Capture(string name)
             {
                 await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(()=>{},Avalonia.Threading.DispatcherPriority.Background);

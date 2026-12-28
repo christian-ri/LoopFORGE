@@ -65,7 +65,7 @@ public static class ModelSync
             }
             merged.Add(r with {SetpointC=previous.SetpointC,AirChangesPerHour=previous.AirChangesPerHour,
                 Finish=previous.Finish,FinishM2KW=previous.FinishM2KW,SurfaceLimitC=previous.SurfaceLimitC,
-                RoomTypeId=previous.RoomTypeId,Heating=previous.Heating,SurfaceCharacteristics=previous.SurfaceCharacteristics,
+                RoomTypeId=previous.RoomTypeId,Heating=previous.Heating,SurfaceCharacteristics=previous.SurfaceCharacteristics,FloorSystem=previous.FloorSystem,
                 Exchange=previous.Exchange,LoadInputs=previous.LoadInputs});
         }
         // A changed common boundary, construction or insertion can affect either side.

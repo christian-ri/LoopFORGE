@@ -55,8 +55,8 @@ internal sealed partial class Workspace
             }
             Button Tool(string name,string action)=>StudioAction(name,()=>StartDraw(action),draw==action);
             var toolbar=surfaces?
-                WrapPanelFor(Tool("Verlegefläche","panel"),Tool("Randzone","perimeter"),Tool("Zuleitungszone","corridor"),
-                    Tool("Aussparung","exclusion"),Tool("Verteiler","manifold")):
+                WrapPanelFor(Tool("Hauptzone","panel"),Tool("Randzone","perimeter"),Tool("Zuleitungszone","corridor"),
+                    Tool("Blindfläche","exclusion"),Tool("Verteiler","manifold")):
                 WrapPanelFor(StudioAction("Auswahl",()=>{CancelDrawing();Rebuild();}),Tool("Raumkontur","room"),
                     Room?.Contour==null?Tool("Wand","wall"):new Panel(),Tool("Teilwand","partition"),
                     Tool("Fenster","window"),Tool("Tür","door"),Tool("Durchgang","passage"),
@@ -66,10 +66,12 @@ internal sealed partial class Workspace
             if(surfaces)
             {
                 toolset.Children.Add(Note($"{ActiveLevel.Name} · eigener Geschossverteiler"));
+                toolset.Children.Add(StudioAction("FBH-System wählen",()=>_=Try(()=>EditFloorSystem()),true));
+                toolset.Children.Add(Note("Ohne eigene Hauptzone gilt die Heizfläche des Raums. Randzonen werden separat belegt. Zuleitungszonen und Blindflächen bleiben frei von Heizschlangen."));
                 toolset.Children.Add(StudioAction("Einbaubedingungen",()=>_=Try(EditCircuitBoundary)));
                 if(ActiveLevel.CircuitBoundary is {} boundary)
                     toolset.Children.Add(Note($"Unter der Heizfläche {boundary.TemperatureC:N1} °C · R {boundary.ResistanceM2KW:N3} m²K/W"));
-                else if(ActiveLevel.BaseM>0 || Layout.Levels.Any(l=>l.BaseM<ActiveLevel.BaseM) || model.Rooms.Any(r=>r.SurfaceCharacteristics!=null))
+                else if(ActiveLevel.BaseM>0 || Layout.Levels.Any(l=>l.BaseM<ActiveLevel.BaseM) || model.Rooms.Any(r=>r.EffectiveCurves!=null))
                     toolset.Children.Add(Note("Temperatur und Wärmewiderstand unter der Heizfläche sind für dieses Geschoss noch offen.","#945017"));
                 if(routed && result?.Rooms.SelectMany(r=>r.Runs).Any(run=>!run.CorridorRouted)==true)
                     toolset.Children.Add(Note("Anbindungen schematisch · Zuleitungszonen für eine Trassenprüfung erfassen.","#945017"));
@@ -95,9 +97,12 @@ internal sealed partial class Workspace
             {
                 if(surfaces)
                 {
-                    toolset.Children.Add(StudioAction("Systemkennlinie hinzufügen",()=>_=Try(()=>EditSurfaceCharacteristic(roomSelection))));
-                    foreach (var curve in roomSelection.SurfaceCharacteristics ?? [])
-                        toolset.Children.Add(StudioAction($"{curve.PitchM * 1000:N0} mm · {curve.Assembly}",
+                    if(roomSelection.FloorSystem is {} assigned)
+                        toolset.Children.Add(Note($"{assigned.Supplier} · {assigned.Assembly}"+
+                            (assigned.Bound==null?" · Lokale Datei fehlt oder hat einen anderen Stand.":"")));
+                    toolset.Children.Add(StudioAction("Eigene Kennlinie hinzufügen",()=>_=Try(()=>EditSurfaceCharacteristic(roomSelection))));
+                    foreach (var curve in roomSelection.EffectiveCurves ?? [])
+                        toolset.Children.Add(StudioAction($"{curve.PitchM * 1000:G4} mm · {curve.Use switch { FieldUse.Main=>"Hauptzone",FieldUse.Perimeter=>"Randzone",_=>"Beide Zonen" }}",
                             ()=>_=Try(()=>EditSurfaceCharacteristic(roomSelection,curve))));
                     toolset.Children.Add(Details());
                 }

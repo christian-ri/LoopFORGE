@@ -14,6 +14,25 @@ internal sealed class LeadRouting
     readonly Dictionary<string,Dictionary<Cell,bool>> masks=[];
     readonly Dictionary<string,Dictionary<Cell,int>> components=[];
     readonly List<Point[]> installed=[];
+    PlanBox[] protectedFields=[];
+    double Separation=>.026+Math.Max(0,building.CoilSize.OuterM-.016);
+
+    // GEO-005. A far strip must not take its shortcut across a neighbouring coil.
+    // Keep the coil envelope plus the same centreline separation used between leads.
+    public void ProtectOtherFields(FloorRoom room,PlanPiece[] fields,PlanBox target,double clearance)
+    {
+        if(fields.Length<2||!fields.Any(f=>f.MaxPitchM.HasValue))
+        {
+            protectedFields=[];
+            return;
+        }
+        masks.Remove(room.Id);
+        components.Remove(room.Id);
+        double inset=clearance+building.CoilSize.OuterM/2-Separation;
+        protectedFields=fields.Select(f=>f.Area).Where(b=>b.Overlap(target)<=1e-9 &&
+            b.Width>2*inset&&b.Height>2*inset).Select(b=>new PlanBox(
+                b.X+inset,b.Y+inset,b.Width-2*inset,b.Height-2*inset)).ToArray();
+    }
     int Capacity=>Math.Min(building.Equipment?.FloorHeader.Outlets??60,Math.Min(building.Installation?.OutletPairs??60,plan.OutletPairs??60));
     public bool Full=>installed.Count>=2*Capacity;
 
@@ -45,7 +64,7 @@ internal sealed class LeadRouting
             double t=Math.Clamp(((p.X-a.X)*dx+(p.Y-a.Y)*dy)/(dx*dx+dy*dy),0,1);
             return BuildingGeometry.Distance(p,new(a.X+t*dx,a.Y+t*dy));
         }
-        double separation=.026+Math.Max(0,building.CoilSize.OuterM-.016);
+        double separation=Separation;
         foreach(var (a,b) in lhs.Zip(lhs.Skip(1)))
         foreach(var (c,d) in rhs.Zip(rhs.Skip(1)))
         {
@@ -75,7 +94,8 @@ internal sealed class LeadRouting
         {
             foreach(var (a,b) in path.Zip(path.Skip(1)))
             {
-                if(blocked.Any(box=>PanelGeometry.Intersects(box,a,b,Buffer)))return false;
+                if(blocked.Any(box=>PanelGeometry.Intersects(box,a,b,Buffer))||
+                    protectedFields.Any(box=>PanelGeometry.Intersects(box,a,b,0)))return false;
                 foreach(var (w,depth,length,doors) in walls)
                 {
                     if(Math.Max(a.X,b.X)<Math.Min(w.Start.X,w.End.X)-depth-2*Buffer ||
@@ -100,7 +120,7 @@ internal sealed class LeadRouting
         }
         bool Allowed(Point p)
         {
-            if(blocked.Any(b=>In(b,p,-Buffer)))return false;
+            if(blocked.Any(b=>In(b,p,-Buffer))||protectedFields.Any(b=>In(b,p,0)))return false;
             bool allowed=!exploring && room.Contour is {} contour && RoomContour.Contains(contour,p) &&
                 RoomContour.Edges(contour).All(e=>BuildingGeometry.Distance(p,RoomContour.Closest(p,e.Start,e.End))>=Buffer)
                 || usable.Any(b=>In(b,p,Buffer)) ||

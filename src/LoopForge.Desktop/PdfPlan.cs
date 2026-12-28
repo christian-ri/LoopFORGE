@@ -12,6 +12,37 @@ internal static class PdfPlan
 
     internal static int Count(byte[] content) => Open(content, GetPageCount);
 
+    internal static string ReadPage(byte[] content,int number)=>Open(content,document=>
+    {
+        var page=LoadPage(document,number-1);
+        if(page==IntPtr.Zero)throw new InvalidDataException("PDF-Seite fehlt.");
+        try
+        {
+            var text=LoadTextPage(page);
+            if(text==IntPtr.Zero)throw new InvalidDataException("PDF-Text fehlt.");
+            try
+            {
+                int count=CountChars(text);
+                if(count is <1 or >500000)throw new InvalidDataException("PDF-Textlänge prüfen.");
+                var buffer=new ushort[count+1];
+                int actual=GetText(text,0,count,buffer);
+                if(actual<=1||actual>buffer.Length)throw new InvalidDataException("PDF-Text unlesbar.");
+                return new string(buffer.Take(actual-1).Select(c=>(char)c).ToArray());
+            }
+            finally { CloseTextPage(text); }
+        }
+        finally { ClosePage(page); }
+    });
+
+    [DllImport(Library, EntryPoint = "FPDFText_LoadPage", CallingConvention = CallingConvention.Cdecl)]
+    static extern IntPtr LoadTextPage(IntPtr page);
+    [DllImport(Library, EntryPoint = "FPDFText_ClosePage", CallingConvention = CallingConvention.Cdecl)]
+    static extern void CloseTextPage(IntPtr text);
+    [DllImport(Library, EntryPoint = "FPDFText_CountChars", CallingConvention = CallingConvention.Cdecl)]
+    static extern int CountChars(IntPtr text);
+    [DllImport(Library, EntryPoint = "FPDFText_GetText", CallingConvention = CallingConvention.Cdecl)]
+    static extern int GetText(IntPtr text,int first,int count,[Out] ushort[] buffer);
+
     internal static Bitmap Render(byte[] content, int pageIndex) => Open(content, document =>
     {
         var page = LoadPage(document, pageIndex);

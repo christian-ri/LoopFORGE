@@ -31,6 +31,12 @@ public record RoomAirFlows(double UnrecoveredM3H, double BalancedM3H, double Rec
     public double EffectiveM3H => UnrecoveredM3H + BalancedM3H * (1 - RecoveryPercent / 100);
 }
 
+public record PitchSelection(double PitchM,FieldUse Use);
+public record FloorSystemLink(string Supplier,string Digest,string Assembly,double CoverM2KW,PitchSelection[] Pitches)
+{
+    [JsonIgnore] public SurfaceCharacteristic[]? Bound {get;init;}
+}
+
 public record FloorRoom(string Id, string Name, PlanBox[] Outline, PlanBox[] HeatingAreas, PlanFace[] Exterior,
     double SetpointC, double HeightM, double AirChangesPerHour, string Finish, double FinishM2KW,
     double SurfaceLimitC, Point Access)
@@ -67,6 +73,10 @@ public record FloorRoom(string Id, string Name, PlanBox[] Outline, PlanBox[] Hea
     public RoomHeating? Heating { get; init; }
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SurfaceCharacteristic[]? SurfaceCharacteristics { get; init; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public FloorSystemLink? FloorSystem {get;init;}
+    [JsonIgnore] public SurfaceCharacteristic[]? EffectiveCurves=>FloorSystem==null?SurfaceCharacteristics:
+        FloorSystem.Bound==null?null:SurfaceCharacteristics==null?FloorSystem.Bound:[..FloorSystem.Bound,..SurfaceCharacteristics];
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public FloorExchange? Exchange {get;init;}
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
@@ -165,6 +175,8 @@ public record FloorRun(string Id, string Room, PlanBox Panel, Circuit Coil, Poin
     double LengthM, double DesignFlowM3S, double PipeDropPa, double UsefulW, double DownW, double SurfaceC)
 {
     public bool CorridorRouted { get; init; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingDefault)]
+    public bool Perimeter {get;init;}
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)]
     public SurfaceCircuitReport? SurfaceCalculation { get; init; }
 }
@@ -285,7 +297,13 @@ public static class BuildingFloor
             foreach(var group in room.Heating?.Groups()??[])
                 if(group.Input is {Ports:{} ports,WidthM:double width,HeightM:double height,DepthM:double depth})
                     ports.Locate(group.Id,width,depth,height,input.Distribution?.FeedBoreM??.015);
-            if (room.SurfaceCharacteristics is {} curves)
+            if(room.FloorSystem is {} link && (string.IsNullOrWhiteSpace(link.Supplier) ||
+                string.IsNullOrWhiteSpace(link.Assembly)||string.IsNullOrWhiteSpace(link.Digest)||
+                link.Pitches is not {Length:>0 and <=16} || link.CoverM2KW is not (>=0 and <=.4) ||
+                link.Pitches.Any(item=>item==null||item.PitchM is not (>=.12 and <=.35)||!Enum.IsDefined(item.Use)) ||
+                link.Pitches.DistinctBy(item=>item.PitchM).Count()!=link.Pitches.Length))
+                throw new InvalidDataException("Lokale Systemauswahl prüfen.");
+            if (room.EffectiveCurves is {} curves)
             {
                 if (curves.Length is < 1 or > 16)
                     throw new InvalidDataException("Pro Raum sind 1 bis 16 Kennlinien zulässig.");
@@ -386,18 +404,19 @@ public static class BuildingFloor
         foreach (double pitch in pitches.Distinct().OrderDescending())
         {
             if(b.Installation is {} limits && !limits.FixingPitchesM.Any(p=>Math.Abs(p-pitch)<1e-9))continue;
-            var curve = r.SurfaceCharacteristics?.FirstOrDefault(c =>
-                Math.Abs(c.PitchM - pitch) <= 1e-9 &&
+            var curve = r.EffectiveCurves?.FirstOrDefault(c =>
+                c.Applies(piece.MaxPitchM!=null) && Math.Abs(c.PitchM - pitch) <= 1e-9 &&
                 Math.Abs(c.CoverM2KW - r.FinishM2KW) <= 1e-9 &&
                 Math.Abs(c.PipeInsideM - bore) <= 1e-9 && Math.Abs(c.PipeOutsideM - outside) <= 1e-9);
             double supplyK = b.FlowC + 273.15, returnK = b.ReturnC + 273.15;
             double roomK = r.SetpointC + 273.15, belowK = boundary.TemperatureC + 273.15;
-            if(curve==null || supplyK<=Math.Max(roomK,belowK))continue;
+            if(curve==null || b.FlowC>curve.SupplyLimitC || supplyK<=Math.Max(roomK,belowK))continue;
+            curve=curve.ForField(piece.MaxPitchM!=null);
             if(exchange.FixedReturn && !SurfaceCircuit.Covers(curve,supplyK,returnK,roomK,belowK))continue;
 
             // GEO-005. A supplied minimum can tighten the screening envelope.
             double margin=Math.Max(Clearance,b.Installation?.PanelClearanceM??0);
-            double bend=Math.Max(BendRadius,b.Installation?.CoilBendRadiusM??0);
+            double bend=Math.Max(curve.MinBendRadiusM??0,Math.Max(BendRadius,b.Installation?.CoilBendRadiusM??0));
             if(pitch<2*bend||Math.Min(box.Width,box.Height)<=2*margin+outside)continue;
             var panel = new FloorInput(1,r.Id,b.Origin,box.Width,box.Height,margin,bend,pitch,pitch,[pitch],
                 bore,outside,Roughness,BendLoss,1,b.FlowC-b.ReturnC,1e9,b.Fluid);
@@ -448,7 +467,7 @@ public static class BuildingFloor
                     if (flow > 0 && watts > 0 && surface <= r.SurfaceLimitC && drop <= b.MaxDropKPa * 1000)
                     {
                         options.Add((new("",r.Id,box,coil,supply,ret,length,flow,drop,watts,down,surface)
-                            { CorridorRouted=pair!=null, SurfaceCalculation=report },pair?.Reserve));
+                            { CorridorRouted=pair!=null, Perimeter=piece.MaxPitchM.HasValue, SurfaceCalculation=report },pair?.Reserve));
                         break;
                     }
                 }
@@ -483,6 +502,9 @@ public static class BuildingFloor
         if(!IfcReview.Current(building))throw new InvalidDataException(IfcReview.Message);
         if (NeedsEnvelope(building))
             throw new InvalidDataException("Für diesen Gebäudeaufbau fehlen überprüfte thermische Hüllflächen. Die Heizlastberechnung ist für diese Geometrie noch gesperrt.");
+        if(route && building.Layout?.Levels.Single().CircuitBoundary is {GroundLayerEstimate:true} estimate &&
+            estimate!=CircuitDownwardBoundary.FromLayers(building,BuildingLayout.GroundId))
+            throw new InvalidDataException("Schichtansatz im FBH-System erneut prüfen.");
         if(route) RequireRouteGeometry(building);
         return BuildingDistribution.Evaluate(CalculatePlan(building,route,boundary:building.Layout?.Levels.Single().CircuitBoundary));
     }
@@ -496,7 +518,7 @@ public static class BuildingFloor
             plan.Plan?.Zones.Any(z=>z.Kind==FloorZoneKind.Exclusion)==true ||
             plan.Rooms.Any(r=>r.Contour!=null && r.Outline.Length==0 && r.Heating is not { FloorShare:0 })) &&
             plan.Plan?.Zones.Any(z=>z.Kind==FloorZoneKind.Corridor)!=true)
-            throw new InvalidDataException("Für Aussparungen, Teilwände und schräge Räume eine Zuleitungszone am Verteiler festlegen.");
+            throw new InvalidDataException("Für Blindflächen, Teilwände und schräge Räume eine Zuleitungszone am Verteiler festlegen.");
     }
 
     public static BuildingFloorResult DesignStorey(BuildingHeatLoadResult loads,string id,CircuitObjective? objective=null)
@@ -510,6 +532,9 @@ public static class BuildingFloor
         var plan=scoped.Study.Input;
         var level=loads.Input.Layout?.Levels.Single(l=>l.Id==id);
         var boundary=level?.CircuitBoundary;
+        if(boundary?.GroundLayerEstimate==true && (!loads.Storeys.All(x=>x.BaseM>=scoped.BaseM) ||
+            boundary!=CircuitDownwardBoundary.FromLayers(plan with {Layout=loads.Input.Layout},id)))
+            throw new InvalidDataException("Bodenaufbau oder Lage geändert. Schichtansatz im FBH-System erneut prüfen.");
         bool lowest=loads.Storeys.All(other=>other.BaseM>=scoped.BaseM);
         if(boundary==null && (!lowest || scoped.BaseM>0) && plan.Rooms.Any(r=>r.Heating is not {FloorShare:0}))
             throw new InvalidDataException($"Für „{scoped.Name}“ fehlen Temperatur und Wärmewiderstand unter der Heizfläche. „Einbaubedingungen“ öffnen und die belegten Werte erfassen.");
@@ -520,7 +545,7 @@ public static class BuildingFloor
         FloorTransfer[] incoming=[];
         var next=loads.Storeys.ElementAtOrDefault(Array.IndexOf(loads.Storeys,scoped)+1);
         if(next!=null && next.Study.Rooms.Any(r=>r.Loss.LowerContacts.Length>0 &&
-            r.Input.Exchange!=null && r.Input.SurfaceCharacteristics!=null && r.Input.Heating is not {FloorShare:0}) &&
+            r.Input.Exchange!=null && r.Input.EffectiveCurves!=null && r.Input.Heating is not {FloorShare:0}) &&
             loads.Input.Layout?.Levels.Single(l=>l.Id==next.Id).CircuitBoundary?.WaterReferencedWithInsulatedLeads==true)
             incoming=FloorAccounting.Transfers(RouteStorey(loads,next.Id,null,routed)).ToArray();
         var study=CalculatePlan(plan,true,losses,boundary,incoming);
@@ -547,7 +572,7 @@ public static class BuildingFloor
         Check(building);
         if (route && boundary == null && building.Rooms.Any(r=>r.Below!=null && r.Heating is not { FloorShare:0 }))
             throw new InvalidDataException("Für Heizflächen über unbeheizten Räumen unter „Einbaubedingungen“ die Randbedingungen der Heizfläche angeben.");
-        if (route && boundary == null && building.Rooms.Any(r => r.SurfaceCharacteristics != null && r.Heating is not { FloorShare: 0 }))
+        if (route && boundary == null && building.Rooms.Any(r => r.EffectiveCurves != null && r.Heating is not { FloorShare: 0 }))
             throw new InvalidDataException("Für die Systemkennlinie unter „Einbaubedingungen“ Temperatur, effektiven Widerstand ab Heizwasser und Quelle erfassen.");
         var rooms = new List<RoomFloor>();
         var routing=route&&building.Plan?.Zones.Any(z=>z.Kind==FloorZoneKind.Corridor)==true?new LeadRouting(building):null;
@@ -566,15 +591,19 @@ public static class BuildingFloor
             var fromAbove=incoming?.Where(x=>x.ToRoom==room.Id).ToArray()??[];
             double planned=FloorAccounting.Credit(loss,areas.Select(p=>p.Area));
             double designLoad=new RoomFloor(room,loss,[],0){PlannedFloorLossW=planned,FromAbove=fromAbove}.FloorTargetW;
-            bool wrongTube=room.SurfaceCharacteristics is {Length:>0} curves&&!curves.Any(c=>
+            bool wrongTube=room.EffectiveCurves is {Length:>0} curves&&!curves.Any(c=>
                 Math.Abs(c.PipeInsideM-building.CoilSize.Bore())<=1e-9&&Math.Abs(c.PipeOutsideM-building.CoilSize.OuterM)<=1e-9);
-            bool incomplete=wrongTube||room.SurfaceCharacteristics==null || room.Exchange==null ||
+            bool incomplete=wrongTube||room.EffectiveCurves==null || room.Exchange==null ||
                 boundary is not {WaterReferencedWithInsulatedLeads:true};
+            // Only a perimeter with a usable curve competes with the main field for lead access.
+            bool dualField=routing!=null&&!incomplete&&areas.Any(a=>a.MaxPitchM is double cap&&
+                room.EffectiveCurves!.Any(c=>c.Applies(true)&&c.PitchM<=cap));
             void Place(PlanPiece piece,int level)
             {
                 var box=piece.Area;
-                if(incomplete || routing?.Full==true || placed>=building.Equipment?.FloorHeader.Outlets || piece.MaxPitchM is double cap && !room.SurfaceCharacteristics!.Any(c=>c.PitchM<=cap))
+                if(incomplete || routing?.Full==true || placed>=building.Equipment?.FloorHeader.Outlets || piece.MaxPitchM is double cap && !room.EffectiveCurves!.Any(c=>c.Applies(true)&&c.PitchM<=cap))
                 {unrouted.Add(box);return;}
+                routing?.ProtectOtherFields(room,dualField?areas:[],box,Math.Max(Clearance,building.Installation?.PanelClearanceM??0));
                 var contacts=loss.LowerContacts.Where(x=>x.Area(box)>0).ToArray();
                 var temperatures=contacts.Select(x=>x.RoomC).Distinct().ToList();
                 if(contacts.Length==0 || box.Area-contacts.Sum(x=>x.Area(box))>1e-8)
@@ -610,9 +639,10 @@ public static class BuildingFloor
                 }
             }
             if(route && designLoad>0)
-                foreach(var area in areas.OrderByDescending(a=>Distance(a.Area.Center,room.Access)).ThenByDescending(a=>a.Area.Area))Place(area,0);
+                foreach(var area in areas.OrderBy(a=>a.MaxPitchM.HasValue && dualField)
+                    .ThenByDescending(a=>Distance(a.Area.Center,room.Access)).ThenByDescending(a=>a.Area.Area))Place(area,0);
             bool missingPitch=!incomplete && areas.Any(a=>a.MaxPitchM is double cap &&
-                !room.SurfaceCharacteristics!.Any(c=>c.PitchM<=cap));
+                !room.EffectiveCurves!.Any(c=>c.Applies(true)&&c.PitchM<=cap));
             var result=new RoomFloor(room,loss,[..circuits],unrouted.Sum(a=>a.Area)) {
                 PlannedFloorLossW=route?FloorAccounting.Credit(loss,circuits.Select(run=>run.Panel)):planned,
                 FromAbove=fromAbove,

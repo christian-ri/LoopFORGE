@@ -244,18 +244,20 @@ public static partial class BuildingExport
             foreach(var duty in r.HeatingResult?.Duties??[])
                 html.Append($"<p>{duty.Count} × {Escape(duty.Model)} · Kapazität {duty.CapacityW?.ToString("N0")??"–"} W · Bedarf {duty.RequestedW?.ToString("N0")??"–"} W · Auslegung {duty.LoadW?.ToString("N0")??"–"} W · Überschuss {duty.ExcessW?.ToString("N1")??"–"} W · Rücklauf {duty.ReturnC?.ToString("N1")??"–"} °C · {Escape(duty.Issue??"")}</p>");
             if(r.Input.Exchange is {} exchange)
-                html.Append($"<p>UFH-006 · {Escape(exchange.Source)} · Konvektion {exchange.ConvectionWM2K:G} W/(m² K) · ε {exchange.Emissivity:G} · Strahlung {exchange.RadiantK-273.15:N1} °C</p>");
+                html.Append(exchange.MeanFloorCurve
+                    ?$"<p>UFH-006/019 · {Escape(exchange.Source)} · Lokale Spitzen nicht geprüft.</p>"
+                    :$"<p>UFH-006 · {Escape(exchange.Source)} · Konvektion {exchange.ConvectionWM2K:G} W/(m² K) · ε {exchange.Emissivity:G} · Strahlung {exchange.RadiantK-273.15:N1} °C</p>");
             foreach(var gain in r.FromAbove)
                 html.Append($"<p>UFH-003 · {Escape(gain.FromStorey)} / {Escape(gain.Circuit)} · {gain.AreaM2:N2} m² · {gain.DownwardW:N1} W statt {gain.ReplacedW:N1} W</p>");
             if(r.RoutingIssue!=null)
-                html.Append(r.Input.SurfaceCharacteristics==null || r.Input.Exchange==null
+                html.Append(r.Input.EffectiveCurves==null || r.Input.Exchange==null
                     ? "<p class='bad'>Systemkennlinie und Oberflächenwerte fehlen oder sind unvollständig.</p>"
                     : "<p class='bad'>Kennlinien, Verlegeabstände, Belagswiderstände, Temperaturen und Kreisgrenzen für unverlegte Teilflächen prüfen.</p>");
             html.Append("<div class='frame'><table><tr><th>Kreis</th><th>Abstand mm</th><th>Länge m</th><th>l/h</th><th>Rohrverlust kPa</th><th>Abgabe W</th><th>Nach unten W</th><th>Bodenmittel °C (Schätzung)</th><th>Leistungsmodell</th></tr>");
             foreach(var c in r.Runs)
             {
                 string method = c.SurfaceCalculation is {} thermal
-                    ? $"{Escape(thermal.Case.Input.Characteristic.Assembly)} · {Escape(thermal.Case.Input.Characteristic.Source)} · Rücklauf {thermal.Point.Water.ReturnK-273.15:N2} °C · ΔT log {thermal.Point.Water.ExcessK:N2} K · {(thermal.Case.Mode==SurfaceCircuitMode.TargetUsefulPower?"Raumbedarf":"Fester Rücklauf")} · UFH-005 / UFH-006"
+                    ? $"{(c.Perimeter?"Randzone":"Hauptzone")} · {Escape(thermal.Case.Input.Characteristic.Assembly)} · {Escape(thermal.Case.Input.Characteristic.Source)} · Rücklauf {thermal.Point.Water.ReturnK-273.15:N2} °C · ΔT log {thermal.Point.Water.ExcessK:N2} K · {(thermal.Case.Mode==SurfaceCircuitMode.TargetUsefulPower?"Raumbedarf":"Fester Rücklauf")} · UFH-005 / UFH-006"
                     : "Vereinfachte Abschätzung";
                 html.Append($"<tr><th>{c.Id}</th><td>{c.Coil.SpacingM*1000:N0}</td><td>{c.LengthM:N1}</td><td>{c.DesignFlowM3S*3600000:N1}</td><td>{c.PipeDropPa/1000:N2}</td>" +
                     $"<td>{c.UsefulW:N0}</td><td>{c.DownW:N0}</td><td>{c.SurfaceC:N1}</td><td>{method}</td></tr>");

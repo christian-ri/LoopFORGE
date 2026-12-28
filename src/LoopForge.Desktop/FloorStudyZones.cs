@@ -1,5 +1,6 @@
 using Avalonia.Controls;
 using LoopForge.Core;
+using LoopForge.Application;
 using Point = LoopForge.Core.Point;
 
 namespace LoopForge.Desktop;
@@ -21,7 +22,7 @@ internal sealed partial class Workspace
         }
 
         static string ZoneName(FloorZoneKind kind)=>kind switch
-        { FloorZoneKind.Corridor=>"Zuleitungszone",FloorZoneKind.Perimeter=>"Randzone",FloorZoneKind.Heating=>"Verlegefläche",_=>"Aussparung" };
+        { FloorZoneKind.Corridor=>"Zuleitungszone",FloorZoneKind.Perimeter=>"Randzone",FloorZoneKind.Heating=>"Hauptzone",_=>"Blindfläche" };
 
         static string ObstacleName(ObstacleKind kind)=>kind switch
         {
@@ -55,7 +56,7 @@ internal sealed partial class Workspace
                 var options=Stack(8,Note($"Grundfläche · {zone.AreaM2:N2} m²"),choose,
                     Note("Die gesamte Fläche bleibt für Heizkreise und Zuleitungen gesperrt. Einen zusätzlichen Schutzabstand nach Planvorgabe eingeben. Fugen dürfen hier nicht gekreuzt werden."));
                 var gap=NumberEntry(options,"Zusätzlicher Schutzabstand · mm",0);
-                await Form("Aussparung festlegen",options,()=>{
+                await Form("Blindfläche festlegen",options,()=>{
                     zone=zone with {Obstacle=kinds[choose.SelectedIndex],SetbackM=gap()/1000};
                     Save(null);
                     return Task.FromResult(true);
@@ -64,7 +65,7 @@ internal sealed partial class Workspace
             }
             if(kind!=FloorZoneKind.Perimeter){Save(null);return;}
             var fields=Stack(8,Note($"{zone.AreaM2:N2} m²"));
-            var pitchInput=NumberEntry(fields,"Maximaler Rohrabstand · cm",12);
+            var pitchInput=NumberEntry(fields,"Maximaler Rohrabstand · cm",FloorSystems.PreferredEdge(model,Room)*100);
             await Form(ZoneName(kind),fields,()=>{Save(pitchInput()/100);return Task.FromResult(true);});
         }
 
@@ -129,7 +130,7 @@ internal sealed partial class Workspace
             var active=model with {Plan=PlanData};
             var fields=Stack(8,Note("Die Maße sind Projektvorgaben. Der Vorschlag ergänzt freie Bereiche an Außenwänden. Ohne vorhandene Trasse sucht er Wege ab dem Verteiler durch Türen und Durchgänge."));
             var width=Entry(fields,"Breite der Randzone · cm",null);
-            var pitch=NumberEntry(fields,"Maximaler Rohrabstand · cm",active.PitchM.Min()*100);
+            var pitch=NumberEntry(fields,"Maximaler Rohrabstand · cm",active.Rooms.Where(r=>r.Heating is not {FloorShare:0}).Select(r=>FloorSystems.PreferredEdge(active,r)).DefaultIfEmpty(active.PitchM.Min()).Max()*100);
             var corridor=Entry(fields,"Breite der Zuleitungszone · cm",null);
             var pairs=Entry(fields,"Anzahl der Verteilerpaare",(active.Plan!.OutletPairs??active.Installation?.OutletPairs??active.Equipment?.FloorHeader.Outlets)?.ToString());
             ProposedZones? proposal=null;
