@@ -50,7 +50,7 @@ public static partial class Engine
         loopforge compile <snapshot.json> <enrichment.json> <new-network.json>
         loopforge products <radiators.csv|xml> <evidence.json> <YYYY-MM-DD> <new-batch.json>
         loopforge field <building.lpfg> <storey> <circuit> <local.surface.json> <new-study.json>
-        loopforge library <new-gallery.html|new-library.json>
+        loopforge library [building.lpfg] <new-gallery.html|new-library.json> [--storey ID]
         loopforge plant <network.json|building.lpfg> <local-duty.json> <new-study.json>
         loopforge transfer <domains.json> <new-study.json>
         loopforge manifold <zones.json> <new-network.json>
@@ -141,17 +141,15 @@ public static partial class Engine
                 Console.WriteLine($"{check.Status} · {check.Fine.PeakK-273.15:F2} °C peak · {check.PeakChangeK:F3} K mesh change");
                 return 0;
             }
-            if(args is ["library",var libraryPath])
+            if(args is ["library",_] or ["library",_,_] or ["library",_,_,"--storey",_])
             {
-                var data=JsonSerializer.Serialize(GenericEquipment.Gallery(),Json);
-                if(Path.GetExtension(libraryPath).Equals(".html",StringComparison.OrdinalIgnoreCase))
-                {
-                    using var reader=new StreamReader(typeof(Engine).Assembly.GetManifestResourceStream("LoopForge.Equipment.html")!);
-                    data=reader.ReadToEnd().Replace("__LIBRARY__",data,StringComparison.Ordinal);
-                }
-                else if(!Path.GetExtension(libraryPath).Equals(".json",StringComparison.OrdinalIgnoreCase))
+                var libraryPath=args.Length==2?args[1]:args[2];
+                bool html=Path.GetExtension(libraryPath).Equals(".html",StringComparison.OrdinalIgnoreCase);
+                if(!html&&!Path.GetExtension(libraryPath).Equals(".json",StringComparison.OrdinalIgnoreCase))
                     throw new InvalidDataException("Choose .html or .json for the generic equipment library.");
-                WriteNew(libraryPath,data);
+                var study=args.Length==2?null:BuildingCalculation.Design(
+                    BuildingCalculation.Calculate(Parse<FloorBuilding>(Read(args[1]))),args.Length==5?args[4]:null);
+                WriteNew(libraryPath,EquipmentLibrary.Render(html,study));
                 return 0;
             }
             if(args is ["plant",var modelPath,var dutyPath,var studyPath])

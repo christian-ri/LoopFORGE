@@ -14,7 +14,9 @@ internal sealed partial class Workspace
         {
             if(Room is not {} room)return;
             var groups=room.Heating?.Groups().ToList()??[];
-            var old=group?.Input??EmitterInput.From(null);
+            var standard=model.Equipment?.Radiator??new RadiatorSize();
+            var old=group?.Input??EmitterInput.From(null) with {
+                WidthM=standard.WidthM,HeightM=standard.HeightM,DepthM=standard.DepthM,Ports=standard.Ports};
             var catalog=old.Catalog;
             var fields=Stack(10);
             fields.Children.Add(Note("0 % bedeutet Heizkörper. Bei 100 % mit Heizkörper wird nur die Restlast zugeordnet."));
@@ -39,6 +41,12 @@ internal sealed partial class Workspace
             var width=Number("Breite je Heizkörper · mm",old.WidthM*1000);
             var height=Number("Höhe · mm",old.HeightM*1000);
             var depth=Number("Tiefe · mm",old.DepthM*1000);
+            var geometry=new SizeForm("Anschlüsse");
+            var connection=geometry.Connection(old.Ports??new());
+            var connectionFields=Stack(8,Note(EquipmentEditor.PortHelp));
+            SizeFields(connectionFields,geometry);
+            fields.Children.Add(new Expander{Header="Anschlusslage und Montage",Content=connectionFields,
+                HorizontalAlignment=HorizontalAlignment.Stretch});
             var watts=Number("Bezugsleistung · W",old.Watts);
             var excess=Number("Mittlere Übertemperatur am Bezugspunkt · K",old.Excess);
             var exponent=Number("Kennlinienexponent",old.Exponent);
@@ -98,7 +106,7 @@ internal sealed partial class Workspace
                 if(quantity!=Math.Truncate(quantity) || quantity is <1 or >40)throw new InvalidDataException("Ganze Anzahl von 1 bis 40 angeben.");
                 double floor=share()/100;
                 var entry=new EmitterInput(id.Text,evidence.Text,Read(watts),Read(excess),Read(exponent),Read(minimum),
-                    Read(maximum),Read(resistance),(int)quantity,header.IsChecked==true,Read(width)/1000,Read(height)/1000,Read(depth)/1000,catalog);
+                    Read(maximum),Read(resistance),(int)quantity,header.IsChecked==true,Read(width)/1000,Read(height)/1000,Read(depth)/1000,catalog){Ports=connection()};
                 var updated=groups.ToList();
                 if(group!=null)
                 {

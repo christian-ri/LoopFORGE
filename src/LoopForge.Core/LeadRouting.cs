@@ -4,7 +4,7 @@ namespace LoopForge.Core;
 internal sealed class LeadRouting
 {
     internal const double GridM=.04;
-    const double Buffer=.018;
+    readonly double Buffer;
     const int SearchLimit=60000;
     readonly FloorBuilding building;
     readonly PlanBox[] corridors;
@@ -14,7 +14,7 @@ internal sealed class LeadRouting
     readonly Dictionary<string,Dictionary<Cell,bool>> masks=[];
     readonly Dictionary<string,Dictionary<Cell,int>> components=[];
     readonly List<Point[]> installed=[];
-    int Capacity=>Math.Min(building.Installation?.OutletPairs??60,plan.OutletPairs??60);
+    int Capacity=>Math.Min(building.Equipment?.FloorHeader.Outlets??60,Math.Min(building.Installation?.OutletPairs??60,plan.OutletPairs??60));
     public bool Full=>installed.Count>=2*Capacity;
 
     readonly record struct Cell(int X,int Y);
@@ -25,6 +25,7 @@ internal sealed class LeadRouting
     public LeadRouting(FloorBuilding building,bool explore=false)
     {
         this.building=building;
+        Buffer=.018+Math.Max(0,building.CoilSize.OuterM-.016)/2;
         exploring=explore;
         plan=building.Plan!;
         corridors=plan.Zones.Where(z=>z.Kind==FloorZoneKind.Corridor).SelectMany(z=>z.Regions).ToArray();
@@ -35,7 +36,7 @@ internal sealed class LeadRouting
     static bool In(PlanBox b,Point p,double margin)=>
         p.X>=b.X+margin && p.X<=b.X+b.Width-margin && p.Y>=b.Y+margin && p.Y<=b.Y+b.Height-margin;
 
-    static bool Separated(Point[] lhs,Point[] rhs)
+    bool Separated(Point[] lhs,Point[] rhs)
     {
         static double Cross(Point a,Point b,Point p)=>(b.X-a.X)*(p.Y-a.Y)-(b.Y-a.Y)*(p.X-a.X);
         static double DistanceTo(Point a,Point b,Point p)
@@ -44,7 +45,7 @@ internal sealed class LeadRouting
             double t=Math.Clamp(((p.X-a.X)*dx+(p.Y-a.Y)*dy)/(dx*dx+dy*dy),0,1);
             return BuildingGeometry.Distance(p,new(a.X+t*dx,a.Y+t*dy));
         }
-        const double separation=.026;
+        double separation=.026+Math.Max(0,building.CoilSize.OuterM-.016);
         foreach(var (a,b) in lhs.Zip(lhs.Skip(1)))
         foreach(var (c,d) in rhs.Zip(rhs.Skip(1)))
         {

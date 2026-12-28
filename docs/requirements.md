@@ -8,6 +8,7 @@ Each implemented ID below also appears in the console test output. Paths without
 
 | ID | Priority | Observable requirement | Module and evidence |
 | --- | --- | --- | --- |
+| BIM-G2 | P1 | Persist metric equipment settings across hosts. Generate distinct connector faces, count occupied and capped outlets separately and propagate the selected tube through routing, thermal eligibility and network losses. | [Type dimensions and port tests](../tests/LoopForge.Tests/EquipmentCases.cs), [assumptions](generic-equipment.md) and [host readback](../tests/Revit2027/NativeSmoke.cs). Native host gate outstanding |
 | BIM-G1 | P1 | Generate six generic 3D assemblies from measured or explicitly illustrative geometry. Keep levels, connector directions, bore sizes and branch identities separate from manufacturer performance. | [EquipmentCases](../tests/LoopForge.Tests/EquipmentCases.cs) and mixed lab fixture. Native host gate outstanding |
 | BIM-15 | P1 | Reject invalid shells. Retain the actual volume and upper and wall areas of supported faceted spaces. | [Faceted geometry](ifc-shells.md) · 28.8 m³ independent room |
 | GEO-003/004/005/006, UFH-010 | P1 | Respect excluded and transit areas and project fixing limits. Preserve analytic lengths, bend radii, terminal directions and outlet capacity. | [Floor checks](p1-routing.md) · trapezoid, protected square, segment tangency, 75 mm turn, twelve corners and a blocked door |

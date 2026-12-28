@@ -180,10 +180,12 @@ internal sealed partial class Workspace
 
         async Task EditSurfaceCharacteristic(FloorRoom room, SurfaceCharacteristic? existing = null)
         {
-            var fields = Stack(8, Note("Kennwerte aus einer dokumentierten Systemkennlinie übernehmen. Die Geschossauslegung verwendet aktuell Rohre 16 × 2 mm. Verlegeabstand und Belagswiderstand müssen zum Raum passen."));
+            var fields = Stack(8, Note("Kennwerte aus einer dokumentierten Systemkennlinie übernehmen. Das Rohrmaß muss zur Bauteilbibliothek passen. Verlegeabstand und Belagswiderstand müssen zum Raum passen."));
             var source = Entry(fields, "Quelle mit Ausgabe oder Prüfbericht", existing?.Source);
             var assembly = Entry(fields, "System und Aufbau ab Heizrohrebene", existing?.Assembly);
             var pitch = Entry(fields, "Verlegeabstand · mm", existing is {} saved ? (saved.PitchM * 1000).ToString("G10") : null);
+            var outside=NumberEntry(fields,"Rohraußendurchmesser · mm",(existing?.PipeOutsideM??model.CoilSize.OuterM)*1000);
+            var wall=NumberEntry(fields,"Rohrwand · mm",existing==null?model.CoilSize.WallM*1000:(existing.PipeOutsideM-existing.PipeInsideM)*500);
             var cover = NumberEntry(fields, "Belagswiderstand der Kennlinie · m²K/W", existing?.CoverM2KW ?? room.FinishM2KW);
             var reference = Entry(fields, "Referenz-Übertemperatur (log. Mittel) · K", existing?.ReferenceExcessK.ToString("G10"));
             var flux = Entry(fields, "Wärmestromdichte nach oben am Referenzpunkt · W/m²", existing?.ReferenceFluxWM2.ToString("G10"));
@@ -205,7 +207,7 @@ internal sealed partial class Workspace
                 var other = (room.SurfaceCharacteristics ?? []).Where(c => c != existing).ToList();
                 if (remove.IsChecked != true)
                     other.Add(new(source.Text?.Trim() ?? "", assembly.Text?.Trim() ?? "",
-                        ParseNumber(pitch.Text, "Verlegeabstand") / 1000, .012, .016, cover(),
+                        ParseNumber(pitch.Text, "Verlegeabstand") / 1000, (outside()-2*wall())/1000, outside()/1000, cover(),
                         ParseNumber(reference.Text, "Referenz-Übertemperatur"), ParseNumber(flux.Text, "Wärmestromdichte"),
                         ParseNumber(exponent.Text, "Exponent"), ParseNumber(min.Text, "Kleinste gültige Übertemperatur"),
                         ParseNumber(max.Text, "Größte gültige Übertemperatur")));

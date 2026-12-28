@@ -54,7 +54,7 @@ internal sealed partial class ModelSystem
             throw new InvalidDataException("Geprüfte Kreisgeometrie fehlt.");
         level=doc.GetElement(input.EnvelopeSource!.LevelId) as Level??throw new InvalidDataException("Ebene fehlt.");
         revision=Hash(project);
-        geometry=Hash(new {project.SourceDocument,project.Manifold,project.LeadDepthM,profile.FeedBoreM,
+        geometry=Hash(new {Series="LF-G2",Sizes=project.Equipment,project.SourceDocument,project.Manifold,project.LeadDepthM,profile.FeedBoreM,
             Level=level.UniqueId,Elevation=level.ProjectElevation,
             Equipment=branches.Select(b=>new {b.Id,b.RoomId,b.Header,b.Layout,b.Radiator?.ProductId,
                 b.Circuit?.Coil.Segments,b.Circuit?.Supply,b.Circuit?.Return})});
@@ -172,24 +172,29 @@ internal sealed partial class ModelSystem
         var z=level.ProjectElevation;
         var outlets=Headers.Select(h=>(h,profile.FeedBoreM))
             .Concat(branches.Where(b=>b.Header==null).Select(b=>(b.Id,Bore(b)))).ToArray();
-        var library=GenericEquipment.Plant(outlets,profile.FeedBoreM);
-        var plant=new Equipment("plant",pick("Position für Erzeuger / Startpunkt wählen"),library.Source);
+        var sizes=project.Equipment??new EquipmentSizes();
+        var library=GenericEquipment.Plant(outlets,profile.FeedBoreM,sizes);
+        var plant=new Equipment("plant",pick("Position für Erzeuger / Startpunkt wählen")
+            +XYZ.BasisZ*Feet(sizes.Cabinet.BaseM),library.Source);
         var pump=new Equipment("pump",plant.Origin+new XYZ(0,Feet(library.PumpY),Feet(library.PumpZ)),library.Pump);
         var equipment=new Dictionary<string,Equipment>{{plant.Key,plant},{pump.Key,pump}};
         foreach(var header in Headers)
         {
             var point=header=="FBH"?Plan(project.Manifold,z):pick("Heizkörperverteiler platzieren");
             equipment.Add(header,new(header,point,GenericEquipment.Manifold(new[]{(header,profile.FeedBoreM)}
-                .Concat(branches.Where(b=>b.Header==header).Select(b=>(b.Id,Bore(b)))).ToArray())));
+                .Concat(branches.Where(b=>b.Header==header).Select(b=>(b.Id,Bore(b)))).ToArray(),
+                header=="FBH"?sizes.FloorHeader:sizes.RadiatorHeader)));
         }
         foreach(var b in branches)
         {
             var parent=equipment[b.Header??"pump"];
-            var origin=parent.Face(parent.Up(b.Id,true))+XYZ.BasisZ*Feet(EquipmentSymbol.PadM);
+            var outlet=parent.Outlet(b.Id,true);
+            var symbol=GenericEquipment.Valve(b.Id,Bore(b),sizes.Valve,outlet.Down);
+            var origin=parent.Face(outlet)-LocalFace(symbol.Ports[0]);
             string valve=b.Id+"-valve";
-            equipment.Add(valve,new(valve,origin,GenericEquipment.Valve(b.Id,Bore(b))));
+            equipment.Add(valve,new(valve,origin,symbol));
             if(b.Circuit!=null)
-                equipment.Add(b.Id,FloorUnit(b,z,Bore(b)));
+                equipment.Add(b.Id,FloorUnit(b,z,Bore(b),project.LeadDepthM));
             else
             {
                 var position=pick($"Heizkörper · {Name(b)} · {b.Id} · Mittelpunkt wählen");
@@ -198,8 +203,9 @@ internal sealed partial class ModelSystem
                     -Metres(position.Y)>=box.Y && -Metres(position.Y)<=box.Y+box.Height))
                     throw new InvalidDataException($"Position liegt außerhalb von {room.Name}.");
                 var layout=b.Layout??throw new InvalidDataException("Heizkörperabmessungen fehlen.");
-                equipment.Add(b.Id,new(b.Id,position,GenericEquipment.Radiator(b.Id,layout.WidthM,
-                    layout.DepthM,layout.HeightM,Bore(b)),b));
+                var placement=layout.Ports??new RadiatorPorts();
+                equipment.Add(b.Id,new(b.Id,position+XYZ.BasisZ*Feet(placement.LiftM),GenericEquipment.Radiator(b.Id,layout.WidthM,
+                    layout.DepthM,layout.HeightM,Bore(b),placement),b));
             }
         }
         return equipment;
@@ -212,7 +218,7 @@ internal sealed partial class ModelSystem
         string folder=Path.Combine(Path.GetDirectoryName(typeof(ModelSystem).Assembly.Location)!,"families",Guid.NewGuid().ToString("N"));
         Directory.CreateDirectory(folder);
         // Equivalent types share one family within this operation. Instance IDs are never type keys.
-        string Shape(Equipment i)=>Hash(new {i.Symbol.TypeId,i.Symbol.Parts,i.Symbol.Loop,
+        string Shape(Equipment i)=>Hash(new {i.Symbol.TypeId,i.Symbol.Parts,i.Symbol.Loop,i.Symbol.OutsideM,i.Symbol.DimensionsM,i.Symbol.Options,
             Ports=i.Symbol.Ports.Select(p=>p with {Key=""})});
         var files=equipment.Values.GroupBy(Shape).ToDictionary(g=>g.Key,g=>Generate(doc.Application,g.First(),folder,template));
         check();
@@ -258,8 +264,11 @@ internal sealed partial class ModelSystem
             }
             void Mount(Equipment parent,string outlet,Equipment child)
             {
-                var a=End(parent,parent.Up(outlet,true));
-                var b=End(child,child.Symbol.Ports.Single(p=>p.Down));
+                var up=parent.Outlet(outlet,true);var down=child.Symbol.Ports[0];
+                if(Normal(up).DotProduct(Normal(down))>-.999||Math.Abs(up.BoreM-down.BoreM)>1e-8)
+                    throw new InvalidDataException("Gegenanschluss prüfen · "+child.Key);
+                var a=End(parent,up);
+                var b=End(child,down);
                 if(a.Origin.DistanceTo(b.Origin)>1e-6 || a.IsConnected || b.IsConnected)
                     throw new InvalidDataException("Einbauposition prüfen · "+child.Key);
                 a.ConnectTo(b);
@@ -274,7 +283,8 @@ internal sealed partial class ModelSystem
                 foreach(bool hot in new[]{true,false})
                 {
                     var from=equipment[hot?(target.Branch==null?"pump":target.Key+"-valve"):target.Branch?.Header??"plant"];
-                    var first=End(from,from.Up(target.Key,hot));
+                    var start=from.Outlet(target.Key,hot);
+                    var first=End(from,start);
                     var port=target.Symbol.Ports.Single(p=>p.Key==target.Key&&p.Supply==hot);
                     var last=End(target,port);
                     var points=new List<XYZ>{first.Origin};
@@ -288,7 +298,7 @@ internal sealed partial class ModelSystem
                         }
                     }
                     points.Add(last.Origin);
-                    var pipe=FlexPipe.Create(doc,(hot?supply:ret).Id,pipeType.Id,level.Id,XYZ.BasisZ,port.Down?XYZ.BasisZ:-XYZ.BasisZ,points);
+                    var pipe=FlexPipe.Create(doc,(hot?supply:ret).Id,pipeType.Id,level.Id,Normal(start),-Normal(port),points);
                     pipe.get_Parameter(BuiltInParameter.RBS_PIPE_DIAMETER_PARAM).Set(first.Radius*2);
                     doc.Regenerate();
                     Connect(pipe,first);Connect(pipe,last);

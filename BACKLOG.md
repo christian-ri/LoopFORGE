@@ -146,7 +146,8 @@ The P0 recovery checkpoint is tracked under UX-02 below.
 - [x] **UFH-02 · Multiple circuits.** Generate meander, double meander, bifilar and hybrid panels, with different pitches between perimeter and interior. Enforce mounting limits, outlet counts, length and pressure budgets. Recalculate the network and preserve partial results. [Spatial peak check](docs/surface-field.md).
 - [ ] **UFH-02 · Advanced routing.** Qualify continuous mixed-pitch and free contour paths, installation bends, physical collector ports and local peak temperatures with actual assembly data.
 - [x] **BIM-G1 · Generic equipment.** Provide a [six-part 3D library](docs/generic-equipment.md), offline preview and Revit 2027 generation and placement code. Match branch identities, supply and return faces and coil depths.
-- [ ] **BIM-G1 · Native acceptance.** Run the disposable Revit 2027 mixed fixture with local templates. Verify family generation and reuse, connections, flex lengths, collision review, rollback and reopening under BIM-02.
+- [x] **BIM-G2 · Parametric equipment.** Shared metric editor, six [generic model types](docs/generic-equipment.md), project and offline views, independent radiator positions and manifold settings, tube-aware hydraulic branches, generated type dimensions and native lab readback assertions.
+- [ ] **BIM-G1/G2 · Native acceptance.** Run the disposable Revit 2027 mixed fixture with local templates. Verify family generation and reuse, connections, flex lengths, collision review, rollback and reopening under BIM-02.
 
 ## P2
 

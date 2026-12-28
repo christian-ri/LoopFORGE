@@ -118,7 +118,7 @@ internal sealed partial class Workspace
                 var limits=new InstallationLimits(n,ParseNumber(lower.Text,"Kleinste Anbindetiefe")/1000,
                     ParseNumber(upper.Text,"Größte Anbindetiefe")/1000,raster,evidence.Text??"")
                     {CoilBendRadiusM=Optional(bend,"Mindestbiegeradius"),PanelClearanceM=Optional(margin,"Randabstand")};
-                limits.Validate(model.LeadDepthM);
+                limits.Validate(model.LeadDepthM,model.CoilSize.OuterM);
                 Change(model with {Installation=limits});
                 return Task.FromResult(true);
             });
@@ -131,7 +131,7 @@ internal sealed partial class Workspace
             var width=Entry(fields,"Breite der Randzone · cm",null);
             var pitch=NumberEntry(fields,"Maximaler Rohrabstand · cm",active.PitchM.Min()*100);
             var corridor=Entry(fields,"Breite der Zuleitungszone · cm",null);
-            var pairs=Entry(fields,"Anzahl der Verteilerpaare",(active.Plan!.OutletPairs??active.Installation?.OutletPairs)?.ToString());
+            var pairs=Entry(fields,"Anzahl der Verteilerpaare",(active.Plan!.OutletPairs??active.Installation?.OutletPairs??active.Equipment?.FloorHeader.Outlets)?.ToString());
             ProposedZones? proposal=null;
             if(!await Form("Zonen vorschlagen",fields,async()=>{
                 double w=ParseNumber(width.Text,"Breite der Randzone"),c=ParseNumber(corridor.Text,"Breite der Zuleitungszone");

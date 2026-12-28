@@ -13,20 +13,23 @@ internal static class EquipmentFamily
 {
     internal record Equipment(string Key,XYZ Origin,EquipmentSymbol Symbol,Branch? Branch=null)
     {
-        public XYZ Face(SymbolPort port)=>Origin+new XYZ(Feet(port.X),Feet(port.Y),
-            Feet(port.Z+(port.Down?-1:1)*EquipmentSymbol.PadM));
-        public SymbolPort Up(string key,bool supply)=>Symbol.Ports.Single(p=>p.Key==key&&p.Supply==supply&&!p.Down);
+        public XYZ Face(SymbolPort port)=>Origin+LocalFace(port);
+        public SymbolPort Outlet(string key,bool supply)=>Symbol.Kind==EquipmentKind.ControlValve
+            ?Symbol.Ports[1]:Symbol.Ports.Single(p=>p.Key==key&&p.Supply==supply);
     }
+    internal static XYZ LocalFace(SymbolPort port)=>new(Feet(port.FaceX),Feet(port.Y),Feet(port.FaceZ));
+    internal static XYZ Normal(SymbolPort port)=>new(port.Nx,0,port.Nz);
     internal static double Feet(double metres)=>UnitUtils.ConvertToInternalUnits(metres,UnitTypeId.Meters);
     internal static double Metres(double feet)=>UnitUtils.ConvertFromInternalUnits(feet,UnitTypeId.Meters);
     internal static XYZ Plan(Point p,double z)=>new(Feet(p.X),-Feet(p.Y),z);
     internal static readonly string[] Fields=["ID","Raum","Modell","Leistung_W","Laenge_m","Volumenstrom_l_h","Druckverlust_Pa",
         "Einstellung","Vorlauf_C","Ruecklauf_C","Revision","Status"];
 
-    internal static Equipment FloorUnit(Branch branch,double elevation,double bore)
+    internal static Equipment FloorUnit(Branch branch,double elevation,double bore,double leadDepth)
     {
-        var segments=branch.Circuit!.Coil.Segments;
-        return new(branch.Id,Plan(segments[0].Start,elevation),GenericEquipment.Circuit(branch.Id,segments,bore),branch);
+        var coil=branch.Circuit!.Coil;
+        var segments=coil.Segments;
+        return new(branch.Id,Plan(segments[0].Start,elevation),GenericEquipment.Circuit(branch.Id,segments,bore,branch.Circuit.SurfaceCalculation!.Case.Input.Characteristic.PipeOutsideM,coil.SpacingM,leadDepth),branch);
     }
 
     static CurveLoop Centreline(Equipment item)
@@ -52,18 +55,32 @@ internal static class EquipmentFamily
                 throw new InvalidDataException("Abweichende Bogenlänge · "+item.Key);
             var tangent=first.ComputeDerivatives(0,true).BasisX.Normalize();
             var plane=Plane.CreateByNormalAndOrigin(tangent,first.GetEndPoint(0));
-            var radius=Feet(BuildingFloor.PanelOuterDiameterM)/2;
+            var radius=Feet(item.Symbol.OutsideM!.Value)/2;
             var profile=CurveLoop.Create([Arc.Create(plane,radius,0,Math.PI),Arc.Create(plane,radius,Math.PI,2*Math.PI)]);
             var solid=GeometryCreationUtilities.CreateSweptGeometry(path,0,first.GetEndParameter(0),[profile]);
             FreeFormElement.Create(family,solid);
             return;
         }
+        var paints=new Dictionary<string,ElementId>();
         foreach(var part in item.Symbol.Parts)
         {
             var centre=new XYZ(Feet(part.X),Feet(part.Y),Feet(part.Z));
-            var plane=Plane.CreateByNormalAndOrigin(XYZ.BasisZ,centre);
+            double length=part.HeightM;
+            double radius=Feet(part.WidthM)/2,d=Feet(part.DepthM)/2;
+            var axis=XYZ.BasisZ;
+            if(part.Axis==PartAxis.X)
+            {
+                axis=XYZ.BasisX;length=part.WidthM;radius=d;
+                centre+=new XYZ(-Feet(length)/2,0,Feet(part.HeightM)/2);
+            }
+            else if(part.Axis==PartAxis.Y)
+            {
+                axis=XYZ.BasisY;length=part.DepthM;
+                centre+=new XYZ(0,-Feet(length)/2,Feet(part.HeightM)/2);
+            }
+            var plane=Plane.CreateByNormalAndOrigin(axis,centre);
             var loop=new CurveArray();
-            double w=Feet(part.WidthM)/2,d=Feet(part.DepthM)/2;
+            double w=radius;
             if(part.Round)
             {
                 loop.Append(Arc.Create(plane,w,0,Math.PI));
@@ -75,14 +92,23 @@ internal static class EquipmentFamily
                 for(int i=0;i<4;i++)loop.Append(Line.CreateBound(centre+corners[i],centre+corners[(i+1)%4]));
             }
             var shape=new CurveArrArray();shape.Append(loop);
-            family.FamilyCreate.NewExtrusion(true,shape,SketchPlane.Create(family,plane),Feet(part.HeightM));
+            var solid=family.FamilyCreate.NewExtrusion(true,shape,SketchPlane.Create(family,plane),Feet(length));
+            if(!paints.TryGetValue(part.Paint,out var paint))
+            {
+                paint=Material.Create(family,"LF-G2-"+part.Paint);
+                var rgb=Convert.FromHexString(part.Paint);
+                ((Material)family.GetElement(paint)).Color=new Color(rgb[0],rgb[1],rgb[2]);
+                paints.Add(part.Paint,paint);
+            }
+            var field=solid.get_Parameter(BuiltInParameter.MATERIAL_ID_PARAM);
+            if(field is {IsReadOnly:false})field.Set(paint);
         }
     }
 
     static void Port(Document family,SymbolPort port)
     {
         var point=new XYZ(Feet(port.X),Feet(port.Y),Feet(port.Z));
-        var plane=Plane.CreateByNormalAndOrigin(port.Down?-XYZ.BasisZ:XYZ.BasisZ,point);
+        var plane=Plane.CreateByNormalAndOrigin(Normal(port),point);
         var loop=new CurveArray();
         double radius=Feet(port.BoreM)/2;
         loop.Append(Arc.Create(plane,radius,0,Math.PI));loop.Append(Arc.Create(plane,radius,Math.PI,2*Math.PI));
@@ -90,7 +116,7 @@ internal static class EquipmentFamily
         var pad=family.FamilyCreate.NewExtrusion(true,profile,SketchPlane.Create(family,plane),Feet(EquipmentSymbol.PadM));
         family.Regenerate();
         var face=pad.get_Geometry(new Options{ComputeReferences=true}).OfType<Solid>()
-            .SelectMany(s=>s.Faces.Cast<Face>()).OfType<PlanarFace>().Single(f=>f.FaceNormal.Z*(port.Down?-1:1)>.999);
+            .SelectMany(s=>s.Faces.Cast<Face>()).OfType<PlanarFace>().Single(f=>f.FaceNormal.DotProduct(Normal(port))>.999);
         var connector=ConnectorElement.CreatePipeConnector(family,port.Supply?PipeSystemType.SupplyHydronic:PipeSystemType.ReturnHydronic,face.Reference);
         var size=connector.get_Parameter(BuiltInParameter.CONNECTOR_RADIUS);
         if(size is { IsReadOnly:false })size.Set(radius);
@@ -109,6 +135,18 @@ internal static class EquipmentFamily
             if(family.FamilyManager.CurrentType==null)family.FamilyManager.NewType(item.Symbol.TypeId);
             foreach(string name in Fields)
                 family.FamilyManager.AddParameter("LF_"+name,GroupTypeId.Data,SpecTypeId.String.Text,true);
+            // Typed design snapshots. Rebuild geometry in LoopFORGE, never drive it from a text override.
+            var manager=family.FamilyManager;
+            foreach(var (name,metres) in item.Symbol.DimensionsM)
+            {
+                var field=manager.AddParameter("LF_G2_"+name,GroupTypeId.Data,SpecTypeId.Length,false);
+                manager.Set(field,Feet(metres));
+            }
+            foreach(var (name,value) in item.Symbol.Options)
+            {
+                var field=manager.AddParameter("LF_G2_"+name,GroupTypeId.Data,SpecTypeId.String.Text,false);
+                manager.Set(field,value);
+            }
             Body(family,item);
             foreach(var port in item.Symbol.Ports)Port(family,port);
             if(tx.Commit()!=TransactionStatus.Committed)throw new InvalidDataException("Familienerstellung abgebrochen.");

@@ -89,12 +89,12 @@ public record InstallationLimits(int OutletPairs,double MinLeadDepthM,double Max
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public double? PanelClearanceM {get;init;}
 
-    public void Validate(double depthM)
+    public void Validate(double depthM,double outsideM=BuildingFloor.PanelOuterDiameterM)
     {
         if(OutletPairs is <1 or >60 || !Validation.Positive(MinLeadDepthM)||!Validation.Positive(MaxLeadDepthM)||
             !double.IsFinite(depthM)||depthM<MinLeadDepthM||depthM>MaxLeadDepthM||
             FixingPitchesM is not {Length:>0} || FixingPitchesM.Any(p=>p is not (>=.12 and <=.35)) ||
-            CoilBendRadiusM is double r&&(!Validation.Positive(r)||2*r<=BuildingFloor.PanelOuterDiameterM)||
+            CoilBendRadiusM is double r&&(!Validation.Positive(r)||2*r<=outsideM)||
             PanelClearanceM is double gap&&!Validation.Positive(gap)|| string.IsNullOrWhiteSpace(Evidence))
             throw new InvalidDataException("Verteiler, Anbindetiefe, Befestigungsraster, Biegeradius, Randabstand und Quelle prüfen.");
     }
@@ -107,6 +107,9 @@ public record FloorBuilding(int SchemaVersion, string Name, string Origin, Floor
 {
     [JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)]
     public CircuitObjective CircuitObjective { get; init; }
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public EquipmentSizes? Equipment {get;init;}
+    [JsonIgnore] public CoilSize CoilSize=>Equipment?.Coil??new();
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
     public InstallationLimits? Installation {get;init;}
     [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
@@ -236,7 +239,7 @@ public static class BuildingFloor
     static double Distance(Point a, Point b) => Math.Sqrt(Math.Pow(a.X - b.X, 2) + Math.Pow(a.Y - b.Y, 2));
     static bool Finite(double x) => double.IsFinite(x);
     static bool Temperature(double x) => x is >= -60 and <= 80;
-    const double PipeBore = .012, PipeOutside = .016, Roughness = .000007, BendLoss = .45;
+    const double PipeOutside = .016, Roughness = .000007, BendLoss = .45;
     public const double PanelOuterDiameterM = PipeOutside;
     const double Clearance = .065, BendRadius = .06, LeadK = 3;
 
@@ -248,6 +251,7 @@ public static class BuildingFloor
 
     internal static void Check(FloorBuilding input)
     {
+        input.Equipment?.Validate();
         bool assembly(AssemblyInput a) => a.Layers.Length is > 0 and <= 20 && a.BoundaryM2KW is >= 0 and <= 2 &&
             a.Layers.All(l => Validation.Positive(l.ThicknessM) && Validation.Positive(l.ConductivityWMK)) &&
             a.Resistance is >= .01 and <= 100;
@@ -278,6 +282,9 @@ public static class BuildingFloor
                     throw new InvalidDataException($"„{room.Name}“ · Temperatur und Quelle für unbeheizten Nachbarraum ergänzen.");
             room.Exchange?.Validate();
             RoomHeatingDesign.Validate(room.Heating);
+            foreach(var group in room.Heating?.Groups()??[])
+                if(group.Input is {Ports:{} ports,WidthM:double width,HeightM:double height,DepthM:double depth})
+                    ports.Locate(group.Id,width,depth,height,input.Distribution?.FeedBoreM??.015);
             if (room.SurfaceCharacteristics is {} curves)
             {
                 if (curves.Length is < 1 or > 16)
@@ -371,6 +378,9 @@ public static class BuildingFloor
     {
         if(r.Exchange is not {} exchange || boundary is not {WaterReferencedWithInsulatedLeads:true})return null;
         var box=piece.Area;
+        // GEO-005, UFH-002, HYD-002/003. Use the same tube in the field and the final network.
+        var tube=b.CoilSize;
+        double bore=tube.Bore(),outside=tube.OuterM;
         var options = new List<(FloorRun Run,Action? Reserve)>();
         var pitches=piece.MaxPitchM is double cap?b.PitchM.Append(cap).Where(p=>p<=cap):b.PitchM;
         foreach (double pitch in pitches.Distinct().OrderDescending())
@@ -379,7 +389,7 @@ public static class BuildingFloor
             var curve = r.SurfaceCharacteristics?.FirstOrDefault(c =>
                 Math.Abs(c.PitchM - pitch) <= 1e-9 &&
                 Math.Abs(c.CoverM2KW - r.FinishM2KW) <= 1e-9 &&
-                Math.Abs(c.PipeInsideM - PipeBore) <= 1e-9 && Math.Abs(c.PipeOutsideM - PipeOutside) <= 1e-9);
+                Math.Abs(c.PipeInsideM - bore) <= 1e-9 && Math.Abs(c.PipeOutsideM - outside) <= 1e-9);
             double supplyK = b.FlowC + 273.15, returnK = b.ReturnC + 273.15;
             double roomK = r.SetpointC + 273.15, belowK = boundary.TemperatureC + 273.15;
             if(curve==null || supplyK<=Math.Max(roomK,belowK))continue;
@@ -388,9 +398,9 @@ public static class BuildingFloor
             // GEO-005. A supplied minimum can tighten the screening envelope.
             double margin=Math.Max(Clearance,b.Installation?.PanelClearanceM??0);
             double bend=Math.Max(BendRadius,b.Installation?.CoilBendRadiusM??0);
-            if(pitch<2*bend||Math.Min(box.Width,box.Height)<=2*margin+PipeOutside)continue;
+            if(pitch<2*bend||Math.Min(box.Width,box.Height)<=2*margin+outside)continue;
             var panel = new FloorInput(1,r.Id,b.Origin,box.Width,box.Height,margin,bend,pitch,pitch,[pitch],
-                PipeBore,PipeOutside,Roughness,BendLoss,1,b.FlowC-b.ReturnC,1e9,b.Fluid);
+                bore,outside,Roughness,BendLoss,1,b.FlowC-b.ReturnC,1e9,b.Fluid);
             // Probe both orientations. The panel router supplies circular U-bends.
             foreach (bool rotate in new[] { false, true })
             {
@@ -419,7 +429,7 @@ public static class BuildingFloor
                     double length=coil.LengthM+LeadLength(supply,b.LeadDepthM)+LeadLength(ret,b.LeadDepthM);
                     if (length > b.MaxLengthM) continue;
                     double k = LeadMinor(supply,pair!=null)+LeadMinor(ret,pair!=null)+(coil.LocalLossK??coil.Segments.Count(s=>s.RadiusM>0)*BendLoss);
-                    var pipe = new Pipe("trial","a","b",length,PipeBore,Roughness,k);
+                    var pipe = new Pipe("trial","a","b",length,bore,Roughness,k);
                     // UFH-001..006, THM-001/002. The room fixes useful duty unless a
                     // fixed-return capacity study was explicitly requested.
                     var input=new SurfaceCircuitInput(curve,box.Area,supplyK,roomK,belowK,
@@ -479,7 +489,7 @@ public static class BuildingFloor
 
     static void RequireRouteGeometry(FloorBuilding plan)
     {
-        plan.Installation?.Validate(plan.LeadDepthM);
+        plan.Installation?.Validate(plan.LeadDepthM,plan.CoilSize.OuterM);
         if(plan.Installation!=null&&plan.Plan?.Zones.Any(z=>z.Kind==FloorZoneKind.Corridor)!=true)
             throw new InvalidDataException("Für die Montagevorgaben eine Zuleitungszone am Verteiler festlegen.");
         if((plan.Plan?.Walls.Any(w=>w.Form==WallForm.Partition)==true ||
@@ -542,6 +552,7 @@ public static class BuildingFloor
         var rooms = new List<RoomFloor>();
         var routing=route&&building.Plan?.Zones.Any(z=>z.Kind==FloorZoneKind.Corridor)==true?new LeadRouting(building):null;
         // Keep the placement order deterministic and route large panels before smaller branches close off their access.
+        int placed=0;
         var placement=routing==null?building.Rooms:
             building.Rooms.OrderByDescending(r=>r.HeatingAreas.Sum(a=>a.Area)).ThenByDescending(r=>Distance(building.Manifold,r.Access)).ToArray();
         foreach (var room in placement)
@@ -555,12 +566,14 @@ public static class BuildingFloor
             var fromAbove=incoming?.Where(x=>x.ToRoom==room.Id).ToArray()??[];
             double planned=FloorAccounting.Credit(loss,areas.Select(p=>p.Area));
             double designLoad=new RoomFloor(room,loss,[],0){PlannedFloorLossW=planned,FromAbove=fromAbove}.FloorTargetW;
-            bool incomplete=room.SurfaceCharacteristics==null || room.Exchange==null ||
+            bool wrongTube=room.SurfaceCharacteristics is {Length:>0} curves&&!curves.Any(c=>
+                Math.Abs(c.PipeInsideM-building.CoilSize.Bore())<=1e-9&&Math.Abs(c.PipeOutsideM-building.CoilSize.OuterM)<=1e-9);
+            bool incomplete=wrongTube||room.SurfaceCharacteristics==null || room.Exchange==null ||
                 boundary is not {WaterReferencedWithInsulatedLeads:true};
             void Place(PlanPiece piece,int level)
             {
                 var box=piece.Area;
-                if(incomplete || routing?.Full==true || piece.MaxPitchM is double cap && !room.SurfaceCharacteristics!.Any(c=>c.PitchM<=cap))
+                if(incomplete || routing?.Full==true || placed>=building.Equipment?.FloorHeader.Outlets || piece.MaxPitchM is double cap && !room.SurfaceCharacteristics!.Any(c=>c.PitchM<=cap))
                 {unrouted.Add(box);return;}
                 var contacts=loss.LowerContacts.Where(x=>x.Area(box)>0).ToArray();
                 var temperatures=contacts.Select(x=>x.RoomC).Distinct().ToList();
@@ -579,6 +592,7 @@ public static class BuildingFloor
                         var input = report.Case.Input;
                         report = report with { Case = report.Case with { Input = input with { Pipe = input.Pipe with { Id = id } } } };
                     }
+                    placed++;
                     circuits.Add(pick with { Id = id, SurfaceCalculation = report });
                     return;
                 }
@@ -604,10 +618,10 @@ public static class BuildingFloor
                 FromAbove=fromAbove,
                 // UFH-009: only installed panels can carry downward losses after routing.
                 HeatedFloorFraction=route ? Math.Min(1,circuits.Sum(run=>run.Panel.Area)/room.FloorAreaM2) : heated,
-                RoutingIssue=unrouted.Count==0?null:incomplete
+                RoutingIssue=unrouted.Count==0?null:wrongTube?"UFH-002: Rohrmaß der Systemkennlinie stimmt nicht mit der Bauteilbibliothek überein.":incomplete
                     ?"UFH-002/003/006: missing characteristic, water boundary or surface exchange data."
                     :missingPitch?"UFH-006: no characteristic at or below the perimeter pitch limit."
-                    :routing?.Full==true?"UFH-010: distributor port capacity exhausted."
+                    :routing?.Full==true||placed>=building.Equipment?.FloorHeader.Outlets?"UFH-010: distributor port capacity exhausted."
                     :"UFH-005/010: no qualified operating point or route within the configured limits.",
                 UnroutedAreas=[..unrouted]
             };
@@ -626,6 +640,7 @@ public static class BuildingFloor
             "-coil"=>run.Coil.LocalLossK??BendLoss*run.Coil.Segments.Count(s=>s.RadiusM>0),
             _=>throw new ArgumentException("Unknown circuit segment.",nameof(suffix))
         };
-        return new(run.Id+suffix,from,to,length,PipeBore,Roughness,local);
+        var pipe=run.SurfaceCalculation?.Case.Input.Pipe??throw new InvalidDataException("Kreisrohr fehlt · "+run.Id);
+        return new(run.Id+suffix,from,to,length,pipe.DiameterM,pipe.RoughnessM,local);
     }
 }

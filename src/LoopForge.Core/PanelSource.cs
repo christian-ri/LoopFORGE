@@ -21,13 +21,16 @@ public sealed record EmitterInput(string? Product,string? Source,double? Watts,d
     double? Minimum,double? Maximum,double? Resistance,int Count,bool ViaHeader,double? WidthM,double? HeightM,
     double? DepthM,PanelSource? Catalog)
 {
+    [JsonIgnore(Condition=JsonIgnoreCondition.WhenWritingNull)]
+    public RadiatorPorts? Ports {get;init;}
+
     public static EmitterInput From(RoomHeating? heating)
     {
         if(heating?.Draft is {} draft)return draft;
         var p=heating?.Radiator;
         var layout=heating?.Layout;
         return new(p?.ProductId,p?.Evidence,p?.RatedWatts,p?.RatedExcessK,p?.Exponent,p?.MinimumExcessK,p?.MaximumExcessK,
-            p?.ResistancePaS2M6,layout?.Count??1,layout?.ViaHeader??false,layout?.WidthM,layout?.HeightM,layout?.DepthM,heating?.Catalog);
+            p?.ResistancePaS2M6,layout?.Count??1,layout?.ViaHeader??false,layout?.WidthM,layout?.HeightM,layout?.DepthM,heating?.Catalog){Ports=layout?.Ports};
     }
 
     public RoomHeating Resolve(double share)
@@ -36,7 +39,7 @@ public sealed record EmitterInput(string? Product,string? Source,double? Watts,d
         if(new[]{Watts,Excess,Exponent,Minimum,Maximum,Resistance,WidthM,HeightM,DepthM}.Any(v=>v is double x && !Validation.Positive(x)))
             throw new InvalidDataException("Fehlende Kennwerte leer lassen. Angegebene Werte müssen positiv sein.");
         bool sized=WidthM.HasValue && HeightM.HasValue && DepthM.HasValue;
-        bool needsSize=ViaHeader || Count>1 || WidthM.HasValue || HeightM.HasValue || DepthM.HasValue;
+        bool needsSize=Ports!=null && Ports!=new RadiatorPorts() || ViaHeader || Count>1 || WidthM.HasValue || HeightM.HasValue || DepthM.HasValue;
         if(Catalog?.Audit!=null && (Minimum!=null || Maximum!=null) && Source==Catalog.Reference)
             throw new InvalidDataException("Für eine manuelle Kennlinie eine eigenständige Quelle angeben. Sonst Min. und Max. leer lassen.");
         var grid=Catalog is {} c && Minimum==null && Maximum==null && Source==c.Reference &&
@@ -47,7 +50,7 @@ public sealed record EmitterInput(string? Product,string? Source,double? Watts,d
         var selected=new RadiatorSelection(Product.Trim(),Source.Trim(),Watts.Value,Excess.Value,Exponent.Value,
             Minimum,Maximum,Resistance){Grid=grid};
         var heating=new RoomHeating(share,selected){Catalog=Catalog,Layout=sized?
-            new(Count,ViaHeader,WidthM!.Value,HeightM!.Value,DepthM!.Value):null};
+            new(Count,ViaHeader,WidthM!.Value,HeightM!.Value,DepthM!.Value){Ports=Ports}:null};
         RoomHeatingDesign.Validate(heating);
         return heating;
     }
